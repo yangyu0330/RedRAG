@@ -1,0 +1,6 @@
+# Versions used for local reference-contract checks, not the future service stack.
+fastapi==0.162.2
+pydantic==2.14.3
+starlette==1.10.0
+httpx==0.28.1
+jsonschema==4.26.0
