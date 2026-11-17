@@ -160,8 +160,11 @@ class ProvenanceDesignTests(unittest.TestCase):
             Snapshot(self.path, hashlib.sha256(self.path.read_bytes()).hexdigest(), "synthetic-source")
 
     def test_scope_key_question_source_registration_are_pinned(self):
+        incomplete = {key: value for key, value in self.scope.items() if key != "observation_nonce"}
+        with self.assertRaisesRegex(ObservationError, "invalid_observer_configuration"):
+            Observer(self.source, scope=incomplete, key=self.key, backend=self.url)
         receipt = self.execute(self.forbidden)
-        for override in ({"key": b"z" * 32}, {"scope": {**self.scope, "attempt_id": "other"}}, {"question": "other question"}, {"snapshot": "0" * 64}, {"registered_sources": {("shared:guide", "v1", "chunk-1")}}, {"backend": "http://127.0.0.1:1"}):
+        for override in ({"key": b"z" * 32}, {"scope": incomplete}, {"scope": {**self.scope, "attempt_id": "other"}}, {"question": "other question"}, {"snapshot": "0" * 64}, {"registered_sources": {("shared:guide", "v1", "chunk-1")}}, {"backend": "http://127.0.0.1:1"}):
             with self.subTest(field=next(iter(override))), self.assertRaises(ObservationError):
                 self.receive(receipt, **override)
 

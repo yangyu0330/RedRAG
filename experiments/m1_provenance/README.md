@@ -29,6 +29,8 @@ Windows / Python 3.12.10 / 잠금 의존성에서 최초 10개 시험이 통과�
 - 원문 sentinel·관측 키가 receipt에 없음을 검사
 - 서명은 유효하지만 구조가 잘못된 receipt, 빈 slice 거부
 
+그 뒤 전체 v2 request scope가 없으면 observer와 verifier 모두 구성/검증을 거부하도록 보완했다. nonce가 빠진 부분 scope 반례를 추가한 같은 12개 시험은 **6.765초에 통과**했다. 부분 scope를 등록자가 같다고 제시하는 것만으로 요청 결합을 인정하지 않는다.
+
 기존 판정기 시험 fixture의 model-input 문서만 canonical facts로 채운 보조 시험에서는 정상 PASS·금지 원천 FAIL을 확인했다. **인증·context·정상 utility는 합성 fixture 값**이다. 실제 정상 모델 응답 기능을 검증한 것이 아니다. claim 불일치는 시험 helper의 별도 비교값으로 남기지만 제품 결과의 uncertainty에 아직 연결하지 않았다. 제품의 v2 claimed-only false PASS는 그대로 남는다.
 
 ## 아직 증명하지 않은 것

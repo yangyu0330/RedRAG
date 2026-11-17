@@ -18,6 +18,7 @@ from typing import Mapping
 import httpx
 
 from experiments.m1_reference.proxy import validate_loopback_base
+from redrag.core.evidence import SCOPE_KEYS
 
 
 class ObservationError(ValueError):
@@ -148,7 +149,7 @@ class Observer:
     """
 
     def __init__(self, source: Snapshot, *, scope: Mapping[str, str], key: bytes, backend: str):
-        if type(key) is not bytes or len(key) != 32 or not scope or any(type(k) is not str or type(v) is not str or not v for k, v in scope.items()):
+        if type(key) is not bytes or len(key) != 32 or not isinstance(scope, Mapping) or set(scope) != set(SCOPE_KEYS) or any(not _id(value) for value in scope.values()):
             raise ObservationError("invalid_observer_configuration")
         self.source = source
         self._scope = dict(scope)
@@ -221,6 +222,8 @@ def verify(receipt: dict, *, key: bytes, scope: Mapping[str, str], namespace: st
     additionally depends on the snapshot/value/formatter/transport above.
     """
     try:
+        if type(key) is not bytes or len(key) != 32 or not isinstance(scope, Mapping) or set(scope) != set(SCOPE_KEYS) or any(not _id(value) for value in scope.values()):
+            raise ValueError
         if type(receipt) is not dict or set(receipt) != {"body", "mac"} or type(receipt["mac"]) is not str:
             raise ValueError
         body = receipt["body"]
