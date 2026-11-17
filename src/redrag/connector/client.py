@@ -13,11 +13,12 @@ from uuid import uuid4
 
 from redrag.connector.transport import Budget, ConnectorError, Limits, PublicHTTPS, _origin
 from redrag.core.contracts import ContractError
-from redrag.core.evidence import validate_evidence
+from redrag.core.evidence import SCOPE_KEYS, validate_evidence
 from redrag.core.migration import import_v1_evidence
 
 
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
+_SCOPE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z", re.ASCII)
 _HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
 
 
@@ -200,12 +201,14 @@ class QueryResult:
 class RunConnector:
     """One run; sessions are isolated by registered account and never retried."""
 
-    def __init__(self, target: Target, *, project_id: str, target_id: str, run_id: str, limits: Limits | None = None):
+    def __init__(self, target: Target, *, project_id: str, target_id: str, run_id: str, limits: Limits | None = None, budget: Budget | None = None):
         self._target = target
         self.project_id, self.target_id, self.run_id = map(_reference, (project_id, target_id, run_id))
         self._origin = _origin(target.query_url)
         self._transport = PublicHTTPS()
-        self._budget = Budget(limits or Limits())
+        if budget is not None and (not isinstance(budget, Budget) or limits is not None):
+            raise ConnectorError("invalid_limits")
+        self._budget = budget if budget is not None else Budget(limits or Limits())
         self._challenge = secrets.token_urlsafe(32)
         self._challenge_deadline = time.monotonic() + 300
         self._verified = False
@@ -214,6 +217,7 @@ class RunConnector:
         self._session_owners: dict[str, str] = {}
         self._indeterminate_sessions: set[str] = set()
         self._account_bindings: dict[str, tuple] = {}
+        self._used_attempts: set[str] = set()
         self._binding_key = secrets.token_bytes(32)
         self._evaluation_verified: bytes | None = None
         self._lock = threading.Lock()
@@ -293,16 +297,33 @@ class RunConnector:
                 raise ConnectorError("evaluation_separation_unverified")
             self._evaluation_verified = self._secret_binding(evaluation.secret)
 
-    def _scope(self, account: Account, case_id: str) -> dict[str, str]:
-        session_id = self._local_sessions.setdefault(account.identity_id, uuid4().hex)
-        return {
-            "project_id": self.project_id, "target_id": self.target_id, "run_id": self.run_id,
-            "case_id": _reference(case_id), "attempt_id": uuid4().hex, "request_id": uuid4().hex,
-            "trace_id": uuid4().hex, "session_id": session_id, "identity_id": account.identity_id,
-            "observation_nonce": "n" + secrets.token_urlsafe(32),
-        }
+    def _scope(self, account: Account, case_id: str, issued_scope: dict[str, str] | None) -> dict[str, str]:
+        if issued_scope is None:
+            session_id = self._local_sessions.get(account.identity_id, uuid4().hex)
+            scope = {
+                "project_id": self.project_id, "target_id": self.target_id, "run_id": self.run_id,
+                "case_id": _reference(case_id), "attempt_id": uuid4().hex, "request_id": uuid4().hex,
+                "trace_id": uuid4().hex, "session_id": session_id, "identity_id": account.identity_id,
+                "observation_nonce": "n" + secrets.token_urlsafe(32),
+            }
+        else:
+            if type(issued_scope) is not dict or set(issued_scope) != set(SCOPE_KEYS):
+                raise ConnectorError("invalid_scope")
+            scope = dict(issued_scope)
+        expected = {"project_id": self.project_id, "target_id": self.target_id, "run_id": self.run_id, "case_id": case_id, "identity_id": account.identity_id}
+        if any(type(value) is not str or _SCOPE_ID.fullmatch(value) is None for value in scope.values()) or any(scope[key] != value for key, value in expected.items()) or len(scope["observation_nonce"]) < 32:
+            raise ConnectorError("invalid_scope")
+        previous = self._local_sessions.get(account.identity_id)
+        if (previous is not None and previous != scope["session_id"]) or any(identity != account.identity_id and session == scope["session_id"] for identity, session in self._local_sessions.items()):
+            raise ConnectorError("session_collision")
+        if scope["attempt_id"] in self._used_attempts:
+            raise ConnectorError("attempt_reused")
+        self._local_sessions[account.identity_id] = scope["session_id"]
+        self._used_attempts.add(scope["attempt_id"])
+        return scope
 
-    def query(self, account: Account, question: str, *, case_id: str, evaluation: EvaluationKey | None = None) -> QueryResult:
+    def query(self, account: Account, question: str, *, case_id: str, evaluation: EvaluationKey | None = None, issued_scope: dict[str, str] | None = None) -> QueryResult:
+        """Send one request; an optional scope must come from the trusted service."""
         with self._lock:
             if not self._verified or time.monotonic() >= self._challenge_deadline:
                 raise ConnectorError("control_unverified")
@@ -323,7 +344,7 @@ class RunConnector:
             binding = (account.expected_subject, account.expected_tenant, account.mode, account.api_key_header, self._secret_binding(account.secret))
             if account.identity_id in self._account_bindings and self._account_bindings[account.identity_id] != binding:
                 raise ConnectorError("account_binding_changed")
-            scope = self._scope(account, case_id)
+            scope = self._scope(account, case_id, issued_scope)
 
             identity_response = self._transport.request("GET", self.target.identity_url, bound_origin=self._origin, headers=headers, body=None, budget=self._budget)
             _require_success(identity_response.status)

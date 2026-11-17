@@ -202,6 +202,30 @@ class HttpConnectorTests(unittest.TestCase):
         self.assertEqual(result.scope["observation_nonce"], "n-" + "a" * 42)
         self.assertEqual(result.evidence_status, "request_identity_compared")
 
+    def test_server_issued_scope_is_bound_before_account_credentials_are_sent(self):
+        connector = self.connector()
+        scope = {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-a", "attempt_id": "attempt-a", "request_id": "request-a", "trace_id": "trace-a", "session_id": "session-a", "identity_id": "member-a", "observation_nonce": "n" + "z" * 43}
+        result = connector.query(self.a, "question", case_id="case-a", issued_scope=scope)
+        self.assertEqual(result.scope, scope)
+        self.assertEqual(result.evidence_status, "request_identity_compared")
+        before = len(self.server.records)
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a", issued_scope=scope)
+        self.assertEqual(caught.exception.code, "attempt_reused")
+        foreign = {**scope, "attempt_id": "attempt-b", "project_id": "another-project"}
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a", issued_scope=foreign)
+        self.assertEqual(caught.exception.code, "invalid_scope")
+        cross_session = {**scope, "attempt_id": "attempt-c", "identity_id": "member-b", "case_id": "case-b"}
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.b, "question", case_id="case-b", issued_scope=cross_session)
+        self.assertEqual(caught.exception.code, "session_collision")
+        short_nonce = {**scope, "attempt_id": "attempt-d", "observation_nonce": "short"}
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a", issued_scope=short_nonce)
+        self.assertEqual(caught.exception.code, "invalid_scope")
+        self.assertEqual(len(self.server.records), before)
+
     def test_missing_or_other_attempt_evidence_is_not_substituted(self):
         connector = self.connector()
         self.server.omit_evidence = True

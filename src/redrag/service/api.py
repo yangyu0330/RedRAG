@@ -19,7 +19,7 @@ _STATUS = {
     "unauthorized": 401, "not_found": 404, "nonce_used": 409,
     "attempt_closed": 409, "invalid_state": 409, "policy_revision_conflict": 409,
     "queue_full": 429, "invalid_evidence": 400, "invalid_policy": 400,
-    "invalid_configuration": 400, "invalid_budget": 400,
+    "invalid_configuration": 400, "invalid_budget": 400, "invalid_manifest": 400,
 }
 
 
@@ -97,10 +97,10 @@ def create_api(store: Store) -> FastAPI:
         if failure is not None:
             return failure
         payload = await _json_body(request, 8192)
-        keys = {"target_id", "policy_id", "policy_revision", "case_limit", "call_limit", "run_seconds"}
+        keys = {"target_id", "policy_id", "policy_revision", "cases", "call_limit", "run_seconds"}
         if payload is None or set(payload) != keys:
             return _reply({"error": "invalid_configuration"}, 400)
-        run_id, failure = await _call(store.enqueue, project_id, payload["target_id"], payload["policy_id"], payload["policy_revision"], case_limit=payload["case_limit"], call_limit=payload["call_limit"], run_seconds=payload["run_seconds"])
+        run_id, failure = await _call(store.enqueue, project_id, payload["target_id"], payload["policy_id"], payload["policy_revision"], cases=payload["cases"], call_limit=payload["call_limit"], run_seconds=payload["run_seconds"])
         return failure or _reply({"run_id": run_id, "status": "queued"}, 202)
 
     @app.get("/v1/projects/{project_id}/runs/{run_id}")

@@ -1,0 +1,9 @@
+{
+  "kind": "synthetic-local-postgres-restart",
+  "postgres_server_version": 170011,
+  "host_port_changed": true,
+  "result_sha256_before": "bfae2780bdda9dad439077c0c8310dc2147e12e70061bd48c5f1c1a5c971426c",
+  "result_sha256_after": "bfae2780bdda9dad439077c0c8310dc2147e12e70061bd48c5f1c1a5c971426c",
+  "status": "passed",
+  "probe_sha256": "51d065f26aec475f4f54e3e0e268c3548b6beaefb4460a41ee30a6b92e238e16"
+}

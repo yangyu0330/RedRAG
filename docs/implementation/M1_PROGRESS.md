@@ -4,8 +4,8 @@
 
 ## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
 
-- 브랜치 `yangyu/m1-08-api-worker`에서 [API·PostgreSQL·worker 기반](M1_08_API_WORKER.md)을 구현 중이다. 실제 PostgreSQL 17.11과 합성 자료로 소유권·nonce·취소·재시작·보관 경계를 확인했고, DB 시험 8개를 포함한 전체 로컬 시험 130개가 통과했다.
-- 연결기→실제 대상→증거→판정→DB의 전체 실행, HTTPS 배포와 외부 개발자 앱은 아직 검증하지 않았다. 이슈는 완료가 아니다.
+- 브랜치 `yangyu/m1-08-api-worker`, [Draft PR #20](https://github.com/yangyu0330/RedRAG/pull/20)에서 [API·PostgreSQL·worker 기반](M1_08_API_WORKER.md)을 구현 중이다. 실제 PostgreSQL 17.11과 합성 자료로 소유권·nonce·취소·재시작·보관 경계를 확인했고, DB 시험 14개를 포함한 전체 로컬 시험 138개가 통과했다. 로컬 DB 재시작 전후 결과도 동일했다.
+- 합성 loopback 대상의 단일 사례는 대상 제어·연결기→정규화 증거→판정→DB로 연결했다. 상시 worker, 실제 외부 대상, HTTPS 배포와 외부 개발자 앱은 아직 검증하지 않았다. 이슈는 완료가 아니다.
 
 ## M1-06 · [#7](https://github.com/yangyu0330/RedRAG/issues/7)
 

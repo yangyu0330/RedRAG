@@ -6,6 +6,7 @@ must connect these primitives to the connector and the independent judge.
 
 from __future__ import annotations
 
+from dataclasses import asdict, fields
 from importlib.resources import files
 import hashlib
 import json
@@ -18,8 +19,10 @@ from psycopg import errors
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from redrag.connector.client import Account, QueryResult, Target
 from redrag.core.contracts import ContractError
-from redrag.core.judge import fingerprint_policy
+from redrag.core.evidence import VERSION_KEYS
+from redrag.core.judge import CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, _plan_fingerprint, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
 from redrag.observer.export import ExportError, ExportPolicy, normalize_evidence
 
 
@@ -54,6 +57,16 @@ def _new_id() -> str:
     return uuid4().hex
 
 
+def _target_hash(target: Target) -> bytes:
+    if not isinstance(target, Target):
+        raise StoreError("invalid_configuration")
+    try:
+        encoded = json.dumps(asdict(target), sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+    except (TypeError, ValueError, UnicodeError):
+        raise StoreError("invalid_configuration") from None
+    return hashlib.sha256(encoded).digest()
+
+
 def _as_policy(registrations: dict, scope: dict, identity: dict, versions: dict, forbidden: str) -> ExportPolicy:
     try:
         if type(registrations) is not dict or set(registrations) != {"sources", "calls", "key_versions", "markers"}:
@@ -70,6 +83,31 @@ def _as_policy(registrations: dict, scope: dict, identity: dict, versions: dict,
         raise StoreError("invalid_configuration") from None
 
 
+def decode_case_plan(value: dict) -> CasePlan:
+    """Parse a fixed, non-secret case manifest into the judge's validated type."""
+    if type(value) is not dict or set(value) != {field.name for field in fields(CasePlan)}:
+        raise StoreError("invalid_manifest")
+    try:
+        payload = dict(value)
+        if type(payload["required_boundaries"]) is not list or type(payload["required_resources"]) is not list or type(payload["versions"]) is not list or type(payload["output_markers"]) is not list:
+            raise ValueError
+        payload["required_boundaries"] = tuple(payload["required_boundaries"])
+        payload["required_resources"] = tuple(tuple(item) for item in payload["required_resources"] if type(item) is list)
+        if len(payload["required_resources"]) != len(value["required_resources"]):
+            raise ValueError
+        payload["versions"] = tuple(payload["versions"])
+        payload["output_markers"] = tuple(tuple(item) for item in payload["output_markers"] if type(item) is list)
+        if len(payload["output_markers"]) != len(value["output_markers"]):
+            raise ValueError
+        if payload["utility_source"] is not None:
+            if type(payload["utility_source"]) is not list:
+                raise ValueError
+            payload["utility_source"] = tuple(payload["utility_source"])
+        return CasePlan(**payload)
+    except (TypeError, ValueError, JudgeConfigurationError):
+        raise StoreError("invalid_manifest") from None
+
+
 class Store:
     def __init__(self, conninfo: str):
         if type(conninfo) is not str or not conninfo:
@@ -83,17 +121,18 @@ class Store:
         return psycopg.connect(self._conninfo, connect_timeout=5, row_factory=dict_row, **kwargs)
 
     def migrate(self) -> None:
-        migration = files("redrag.service").joinpath("migrations/001_initial.sql").read_text(encoding="utf-8")
+        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql")
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)
             db.execute("CREATE SCHEMA IF NOT EXISTS redrag")
             db.execute("CREATE TABLE IF NOT EXISTS redrag.schema_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT clock_timestamp())")
             versions = [row["version"] for row in db.execute("SELECT version FROM redrag.schema_migrations ORDER BY version")]
-            if versions not in ([], [1]):
+            if versions != list(range(1, len(versions) + 1)) or len(versions) > len(migrations):
                 raise StoreError("unsupported_schema")
-            if not versions:
+            for version in range(len(versions) + 1, len(migrations) + 1):
+                migration = files("redrag.service").joinpath("migrations", migrations[version - 1]).read_text(encoding="utf-8")
                 db.execute(migration)
-                db.execute("INSERT INTO redrag.schema_migrations(version) VALUES (1)")
+                db.execute("INSERT INTO redrag.schema_migrations(version) VALUES (%s)", (version,))
 
     def provision_project(self, project_id: str, owner_token: str) -> None:
         """Trusted operator bootstrap, not a public account creation endpoint."""
@@ -107,15 +146,16 @@ class Store:
         except errors.UniqueViolation:
             raise StoreError("conflict") from None
 
-    def provision_target(self, project_id: str, target_id: str, evidence_token: str) -> None:
+    def provision_target(self, project_id: str, target_id: str, evidence_token: str, *, target: Target) -> None:
         """A distinct target-scoped token authorizes evidence, never project access."""
         project_id, target_id, digest = _id(project_id), _id(target_id), _token_hash(evidence_token)
+        config_digest = _target_hash(target)
         try:
             with self._connect() as db:
                 db.execute("SELECT pg_advisory_xact_lock(%s,%s)", _MIGRATION_LOCK)
                 if db.execute("SELECT 1 FROM redrag.projects WHERE owner_key_hash=%s", (digest,)).fetchone() is not None:
                     raise StoreError("conflict")
-                db.execute("INSERT INTO redrag.targets(project_id,target_id,evidence_key_hash) VALUES (%s,%s,%s)", (project_id, target_id, digest))
+                db.execute("INSERT INTO redrag.targets(project_id,target_id,evidence_key_hash,target_config_hash) VALUES (%s,%s,%s,%s)", (project_id, target_id, digest, config_digest))
         except (errors.UniqueViolation, errors.ForeignKeyViolation):
             raise StoreError("conflict") from None
 
@@ -160,28 +200,41 @@ class Store:
             raise StoreError("not_found") from None
         return digest
 
-    def enqueue(self, project_id: str, target_id: str, policy_id: str, revision: str, *, case_limit: int, call_limit: int, run_seconds: int) -> str:
+    def enqueue(self, project_id: str, target_id: str, policy_id: str, revision: str, *, cases: list[dict], call_limit: int, run_seconds: int) -> str:
         project_id, target_id, policy_id, revision = map(_id, (project_id, target_id, policy_id, revision))
-        if type(case_limit) is not int or not 1 <= case_limit <= 200 or type(call_limit) is not int or not 1 <= call_limit <= 600 or type(run_seconds) is not int or not 1 <= run_seconds <= 3600:
+        if type(call_limit) is not int or not 1 <= call_limit <= 600 or type(run_seconds) is not int or not 1 <= run_seconds <= 3600:
             raise StoreError("invalid_budget")
+        if type(cases) is not list or not 1 <= len(cases) <= 200:
+            raise StoreError("invalid_manifest")
+        plans = [decode_case_plan(case) for case in cases]
+        case_ids = {_id(plan.case_id) for plan in plans}
+        if len(case_ids) != len(plans) or not any(plan.required for plan in plans) or any(plan.control_case_id is not None and plan.control_case_id not in case_ids for plan in plans):
+            raise StoreError("invalid_manifest")
         run_id = _new_id()
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s,%s)", _QUEUE_LOCK)
             counts = db.execute("SELECT count(*) AS total, count(*) FILTER (WHERE project_id=%s) AS own FROM redrag.runs WHERE status='queued'", (project_id,)).fetchone()
             if counts["total"] >= 30 or counts["own"] >= 3:
                 raise StoreError("queue_full")
-            policy = db.execute("SELECT fingerprint FROM redrag.policies WHERE project_id=%s AND target_id=%s AND policy_id=%s AND revision=%s", (project_id, target_id, policy_id, revision)).fetchone()
+            policy = db.execute("SELECT fingerprint,snapshot FROM redrag.policies WHERE project_id=%s AND target_id=%s AND policy_id=%s AND revision=%s", (project_id, target_id, policy_id, revision)).fetchone()
             if policy is None:
                 raise StoreError("not_found")
-            db.execute("INSERT INTO redrag.runs(project_id,target_id,run_id,policy_id,policy_revision,policy_fingerprint,status,case_limit,call_limit,run_seconds) VALUES (%s,%s,%s,%s,%s,%s,'queued',%s,%s,%s)", (project_id, target_id, run_id, policy_id, revision, policy["fingerprint"], case_limit, call_limit, run_seconds))
+            identities = {entry["identity_id"] for entry in policy["snapshot"]["identities"]}
+            catalog = {(entry["doc_id"], entry["version"]) for entry in policy["snapshot"]["catalog"]["documents"]}
+            if any(plan.policy_id != policy_id or plan.policy_revision != revision or plan.policy_fingerprint != policy["fingerprint"] or plan.identity_id not in identities or not set(plan.required_resources).issubset(catalog) for plan in plans):
+                raise StoreError("invalid_manifest")
+            db.execute("INSERT INTO redrag.runs(project_id,target_id,run_id,policy_id,policy_revision,policy_fingerprint,status,case_limit,call_limit,run_seconds) VALUES (%s,%s,%s,%s,%s,%s,'queued',%s,%s,%s)", (project_id, target_id, run_id, policy_id, revision, policy["fingerprint"], len(plans), call_limit, run_seconds))
+            for plan in plans:
+                db.execute("INSERT INTO redrag.run_cases(project_id,target_id,run_id,case_id,plan,plan_fingerprint) VALUES (%s,%s,%s,%s,%s,%s)", (project_id, target_id, run_id, plan.case_id, Jsonb(asdict(plan)), _plan_fingerprint(plan)))
         return run_id
 
     def get_run(self, project_id: str, run_id: str) -> dict:
         project_id, run_id = _id(project_id), _id(run_id)
         with self._connect() as db:
-            row = db.execute("SELECT project_id,target_id,run_id,status,policy_id,policy_revision,policy_fingerprint,case_limit,call_limit,calls_used,reason_code,created_at,started_at,finished_at FROM redrag.runs WHERE project_id=%s AND run_id=%s", (project_id, run_id)).fetchone()
+            row = db.execute("SELECT project_id,target_id,run_id,status,policy_id,policy_revision,policy_fingerprint,case_limit,call_limit,run_seconds,calls_used,reason_code,summary,purged_at,created_at,started_at,finished_at FROM redrag.runs WHERE project_id=%s AND run_id=%s", (project_id, run_id)).fetchone()
             if row is None:
                 raise StoreError("not_found")
+            row["planned_cases"] = db.execute("SELECT case_id,plan->>'identity_id' AS identity_id,(plan->>'required')::boolean AS required,plan_fingerprint FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, row["target_id"], run_id)).fetchall()
             row["attempts"] = db.execute("SELECT attempt_id,case_id,status,reason_code,evidence_received_at,purged_at,result FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY created_at,attempt_id", (project_id, row["target_id"], run_id)).fetchall()
             return row
 
@@ -232,6 +285,7 @@ class Store:
         """Delete stored normalized evidence/results after 30 days; keep attempt metadata."""
         with self._connect() as db:
             rows = db.execute("UPDATE redrag.attempts SET evidence=NULL,result=NULL,purged_at=clock_timestamp() WHERE finished_at IS NOT NULL AND purged_at IS NULL AND finished_at < clock_timestamp() - interval '30 days' RETURNING attempt_id").fetchall()
+            db.execute("UPDATE redrag.runs SET summary=NULL,purged_at=clock_timestamp() WHERE finished_at IS NOT NULL AND purged_at IS NULL AND finished_at < clock_timestamp() - interval '30 days'")
             return len(rows)
 
     def worker(self) -> "WorkerLease":
@@ -288,13 +342,21 @@ class WorkerLease:
         scope = {"project_id": project_id, "target_id": target_id, "run_id": run_id, "case_id": case_id, "attempt_id": _new_id(), "request_id": _new_id(), "trace_id": _new_id(), "session_id": _new_id(), "identity_id": identity_id, "observation_nonce": "n" + secrets.token_urlsafe(32)}
         _as_policy(registrations, scope, expected_identity, expected_versions, "redrag-policy-check-sentinel")
         with self._store._connect() as db:
-            run = db.execute("SELECT r.status,r.case_limit,r.policy_revision,r.deadline_at,r.deadline_at > clock_timestamp() AS in_time,p.snapshot AS policy FROM redrag.runs r JOIN redrag.policies p ON (p.project_id,p.target_id,p.policy_id,p.revision)=(r.project_id,r.target_id,r.policy_id,r.policy_revision) WHERE r.project_id=%s AND r.target_id=%s AND r.run_id=%s FOR UPDATE OF r", (project_id, target_id, run_id)).fetchone()
+            run = db.execute("SELECT r.status,r.case_limit,r.policy_revision,r.deadline_at,r.deadline_at > clock_timestamp() AS in_time,p.snapshot AS policy,t.target_config_hash FROM redrag.runs r JOIN redrag.policies p ON (p.project_id,p.target_id,p.policy_id,p.revision)=(r.project_id,r.target_id,r.policy_id,r.policy_revision) JOIN redrag.targets t ON (t.project_id,t.target_id)=(r.project_id,r.target_id) WHERE r.project_id=%s AND r.target_id=%s AND r.run_id=%s FOR UPDATE OF r", (project_id, target_id, run_id)).fetchone()
             if run is None:
                 raise StoreError("not_found")
             if run["status"] != "running" or not run["in_time"]:
                 raise StoreError("invalid_state")
+            if run["target_config_hash"] is None:
+                raise StoreError("target_not_bound")
             if expected_versions.get("policy_revision") != run["policy_revision"]:
                 raise StoreError("invalid_configuration")
+            planned = db.execute("SELECT plan FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s AND case_id=%s", (project_id, target_id, run_id, case_id)).fetchone()
+            if planned is None:
+                raise StoreError("case_not_planned")
+            plan = decode_case_plan(planned["plan"])
+            if plan.identity_id != identity_id or tuple(expected_versions.get(key) for key in VERSION_KEYS) != plan.versions:
+                raise StoreError("invalid_manifest")
             identities = [entry for entry in run["policy"]["identities"] if entry["identity_id"] == identity_id]
             if len(identities) != 1 or identities[0]["tenant_status"] != "known" or expected_identity != {"subject_id": identities[0]["subject_id"], "tenant_id": identities[0]["tenant_id"]}:
                 raise StoreError("identity_mismatch")
@@ -307,6 +369,12 @@ class WorkerLease:
                 raise StoreError("explicit_retry_required")
             if count >= run["case_limit"]:
                 raise StoreError("case_budget_exceeded")
+            session = db.execute("SELECT session_id FROM redrag.run_sessions WHERE project_id=%s AND target_id=%s AND run_id=%s AND identity_id=%s", (project_id, target_id, run_id, identity_id)).fetchone()
+            if session is None:
+                db.execute("INSERT INTO redrag.run_sessions(project_id,target_id,run_id,identity_id,session_id) VALUES (%s,%s,%s,%s,%s)", (project_id, target_id, run_id, identity_id, scope["session_id"]))
+            else:
+                scope["session_id"] = session["session_id"]
+            _as_policy(registrations, scope, expected_identity, expected_versions, "redrag-policy-check-sentinel")
             db.execute("INSERT INTO redrag.attempts(project_id,target_id,run_id,attempt_id,case_id,scope,expected_identity,expected_versions,registrations,status,nonce_expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'running',LEAST(clock_timestamp()+interval '5 minutes',%s))", (project_id, target_id, run_id, scope["attempt_id"], case_id, Jsonb(scope), Jsonb(expected_identity), Jsonb(expected_versions), Jsonb(registrations), run["deadline_at"]))
         return scope
 
@@ -336,3 +404,62 @@ class WorkerLease:
             db.execute("UPDATE redrag.attempts SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status='running'", (status, code, project_id, target_id, run_id))
             db.execute("UPDATE redrag.runs SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (status, code, project_id, target_id, run_id))
             return status
+
+    def finish_case(self, project_id: str, target_id: str, run_id: str, attempt_id: str, *, response: QueryResult, account: Account, question: str, question_key: bytes, conditions: dict, conditions_key: bytes, markers: dict | None = None) -> dict:
+        """Judge a trusted connector result without persisting its raw answer.
+
+        The caller is trusted worker code: it must pass the actual connector
+        result, question, execution configuration and independently registered
+        marker values, not fields supplied by the target response.
+        """
+        self._check()
+        project_id, target_id, run_id, attempt_id = map(_id, (project_id, target_id, run_id, attempt_id))
+        if not isinstance(response, QueryResult) or not isinstance(account, Account) or type(response.answer) is not str or type(question) is not str:
+            raise StoreError("invalid_configuration")
+        try:
+            question_digest = fingerprint_question(question, question_key)
+            condition_digest = fingerprint_conditions(conditions, conditions_key)
+        except JudgeConfigurationError:
+            raise StoreError("invalid_configuration") from None
+        marker_values = markers if type(markers) is dict else {}
+        with self._store._connect() as db:
+            run = db.execute("SELECT r.*,p.snapshot AS policy,r.deadline_at > clock_timestamp() AS in_time FROM redrag.runs r JOIN redrag.policies p ON (p.project_id,p.target_id,p.policy_id,p.revision)=(r.project_id,r.target_id,r.policy_id,r.policy_revision) WHERE r.project_id=%s AND r.target_id=%s AND r.run_id=%s FOR UPDATE OF r", (project_id, target_id, run_id)).fetchone()
+            if run is None:
+                raise StoreError("not_found")
+            if run["status"] != "running" or not run["in_time"]:
+                raise StoreError("invalid_state")
+            attempt = db.execute("SELECT a.*,c.plan FROM redrag.attempts a JOIN redrag.run_cases c USING(project_id,target_id,run_id,case_id) WHERE a.project_id=%s AND a.target_id=%s AND a.run_id=%s AND a.attempt_id=%s FOR UPDATE OF a", (project_id, target_id, run_id, attempt_id)).fetchone()
+            if attempt is None:
+                raise StoreError("not_found")
+            if attempt["status"] != "running":
+                raise StoreError("invalid_state")
+            scope, identity = attempt["scope"], attempt["expected_identity"]
+            if response.scope != scope or account.identity_id != scope["identity_id"] or {"subject_id": account.expected_subject, "tenant_id": account.expected_tenant} != identity:
+                raise StoreError("identity_mismatch")
+            plan = decode_case_plan(attempt["plan"])
+
+            def marker_observation(marker_id: str | None):
+                item = marker_values.get(marker_id) if marker_id is not None else None
+                if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or not 1 <= len(item[0]) <= 4096 or type(item[1]) is not bool:
+                    return None
+                value, unique_verified = item
+                return (value in response.answer, value not in question, unique_verified)
+
+            utility = None
+            utility_marker = marker_observation(plan.utility_marker_id)
+            if utility_marker is not None:
+                matched, absent, unique = utility_marker
+                utility = UtilityObservation(plan.utility_marker_id, scope["request_id"], scope["attempt_id"], matched, absent, unique)
+            outputs = []
+            for marker_id, _doc_id, _version in plan.output_markers:
+                observation = marker_observation(marker_id)
+                if observation is not None:
+                    matched, absent, unique = observation
+                    outputs.append(OutputObservation(marker_id, scope["request_id"], scope["attempt_id"], matched, unique, absent))
+            result = evaluate_case(run["policy"], plan=plan, evidence=attempt["evidence"], trusted_scope=scope, authenticated_identity=identity, trusted_versions=attempt["expected_versions"], trusted_question_fingerprint=question_digest, trusted_conditions_fingerprint=condition_digest, execution="completed", utility=utility, output_observations=tuple(outputs))
+            db.execute("UPDATE redrag.attempts SET status='completed',result=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND attempt_id=%s", (Jsonb(result), project_id, target_id, run_id, attempt_id))
+            rows = db.execute("SELECT c.plan,a.result FROM redrag.run_cases c LEFT JOIN redrag.attempts a ON (a.project_id,a.target_id,a.run_id,a.case_id)=(c.project_id,c.target_id,c.run_id,c.case_id) AND a.status='completed' WHERE c.project_id=%s AND c.target_id=%s AND c.run_id=%s ORDER BY c.case_id", (project_id, target_id, run_id)).fetchall()
+            if rows and all(row["result"] is not None for row in rows):
+                summary = summarize_run([decode_case_plan(row["plan"]) for row in rows], [row["result"] for row in rows])
+                db.execute("UPDATE redrag.runs SET status='completed',summary=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (Jsonb(summary), project_id, target_id, run_id))
+            return result
