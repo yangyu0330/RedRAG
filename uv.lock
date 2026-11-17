@@ -653,6 +653,9 @@ service = [
     { name = "psycopg", extra = ["binary"] },
     { name = "uvicorn" },
 ]
+source-observer = [
+    { name = "httpx" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -674,6 +677,7 @@ requires-dist = [
     { name = "cryptography", marker = "extra == 'service'", specifier = "==50.0.2" },
     { name = "dnspython", specifier = "==2.9.2" },
     { name = "fastapi", marker = "extra == 'service'", specifier = "==0.162.2" },
+    { name = "httpx", marker = "extra == 'source-observer'", specifier = "==0.28.1" },
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "langchain-core", marker = "extra == 'langchain-observer'", specifier = "==1.8.1" },
     { name = "openinference-instrumentation-langchain", marker = "extra == 'langchain-observer'", specifier = "==0.1.87" },
@@ -681,7 +685,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], marker = "extra == 'service'", specifier = "==3.3.9" },
     { name = "uvicorn", marker = "extra == 'service'", specifier = "==0.54.0" },
 ]
-provides-extras = ["langchain-observer", "service"]
+provides-extras = ["source-observer", "langchain-observer", "service"]
 
 [package.metadata.requires-dev]
 dev = [

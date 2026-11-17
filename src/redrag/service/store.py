@@ -23,6 +23,7 @@ from redrag.connector.client import Account, QueryResult, Target
 from redrag.core.contracts import ContractError
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, _plan_fingerprint, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
+from redrag.core.provenance import ObservationProfile, ProvenanceError, normalize_envelope, verify_observation
 from redrag.observer.export import ExportError, ExportPolicy, normalize_evidence
 
 
@@ -69,15 +70,20 @@ def _target_hash(target: Target) -> bytes:
 
 def _as_policy(registrations: dict, scope: dict, identity: dict, versions: dict, forbidden: str) -> ExportPolicy:
     try:
-        if type(registrations) is not dict or set(registrations) != {"sources", "calls", "key_versions", "markers"}:
+        if type(registrations) is not dict or set(registrations) not in ({"sources", "calls", "key_versions", "markers"}, {"sources", "calls", "key_versions", "markers", "provenance"}):
             raise ValueError
-        if any(type(registrations[name]) is not list for name in registrations) or any(type(source) is not list or len(source) != 3 for source in registrations["sources"]):
+        if any(type(registrations[name]) is not list for name in ("sources", "calls", "key_versions", "markers")) or any(type(source) is not list or len(source) != 3 for source in registrations["sources"]):
             raise ValueError
+        if "provenance" in registrations:
+            profile = ObservationProfile.from_dict(registrations["provenance"])
+            if any(list(row[1:]) not in registrations["sources"] for row in profile.sources):
+                raise ValueError
         return ExportPolicy(
             trusted_scope=scope, trusted_identity=identity, trusted_versions=versions,
             registered_sources=[tuple(source) for source in registrations["sources"]],
             registered_calls=registrations["calls"], registered_key_versions=registrations["key_versions"],
             registered_markers=registrations["markers"], forbidden_values=(forbidden,),
+            observation_profile=ObservationProfile.from_dict(registrations["provenance"]) if "provenance" in registrations else None,
         )
     except (ExportError, TypeError, ValueError, KeyError):
         raise StoreError("invalid_configuration") from None
@@ -85,7 +91,8 @@ def _as_policy(registrations: dict, scope: dict, identity: dict, versions: dict,
 
 def decode_case_plan(value: dict) -> CasePlan:
     """Parse a fixed, non-secret case manifest into the judge's validated type."""
-    if type(value) is not dict or set(value) != {field.name for field in fields(CasePlan)}:
+    expected = {field.name for field in fields(CasePlan)}
+    if type(value) is not dict or set(value) not in (expected, expected - {"observation_profile"}):
         raise StoreError("invalid_manifest")
     try:
         payload = dict(value)
@@ -251,6 +258,12 @@ class Store:
                 raise StoreError("not_found")
             row["planned_cases"] = db.execute("SELECT case_id,plan->>'identity_id' AS identity_id,(plan->>'required')::boolean AS required,plan_fingerprint FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, row["target_id"], run_id)).fetchall()
             row["attempts"] = db.execute("SELECT attempt_id,case_id,status,reason_code,target_post_started,evidence_received_at,purged_at,result FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY created_at,attempt_id", (project_id, row["target_id"], run_id)).fetchall()
+            # Preserve old artifacts verbatim; expose their historical assurance
+            # separately instead of retroactively signing or deleting results.
+            for attempt in row["attempts"]:
+                result = attempt["result"]
+                attempt["verification_status"] = "unavailable" if result is None else result.get("verification", {}).get("status", "historical_claimed_only")
+            row["summary_verification"] = "historical_claimed_only" if any(a["verification_status"] == "historical_claimed_only" for a in row["attempts"]) else "source-receipt-1"
             row["retries"] = db.execute("SELECT retry_id,case_id,prior_attempt_id,prior_run_status,prior_reason_code,prior_finished_at,requested_at,consumed_at,closed_at,closed_reason FROM redrag.retry_requests WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY requested_at,retry_id", (project_id, row["target_id"], run_id)).fetchall()
             first = {}
             for attempt in row["attempts"]:
@@ -358,7 +371,12 @@ class Store:
                 raise StoreError("attempt_closed")
             policy = _as_policy(attempt["registrations"], attempt["scope"], attempt["expected_identity"], attempt["expected_versions"], token)
             try:
-                normalized = json.loads(normalize_evidence(payload, policy))
+                if payload.get("schema_version") == "3.0":
+                    if "provenance" not in attempt["registrations"]:
+                        raise ValueError
+                    normalized = normalize_envelope(payload, scope=attempt["scope"], forbidden_values=(token,), profile=ObservationProfile.from_dict(attempt["registrations"]["provenance"]), identity=attempt["expected_identity"], versions=attempt["expected_versions"], calls=attempt["registrations"]["calls"])
+                else:
+                    normalized = json.loads(normalize_evidence(payload, policy))
             except (ExportError, ValueError):
                 raise StoreError("invalid_evidence") from None
             db.execute("UPDATE redrag.attempts SET evidence=%s,evidence_received_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND attempt_id=%s", (Jsonb(normalized), target["project_id"], target["target_id"], attempt["run_id"], attempt_id))
@@ -553,6 +571,9 @@ class WorkerLease:
             if planned is None:
                 raise StoreError("case_not_planned")
             plan = decode_case_plan(planned["plan"])
+            profile = ObservationProfile.from_dict(registrations["provenance"]) if "provenance" in registrations else None
+            if (profile.fingerprint if profile is not None else None) != plan.observation_profile:
+                raise StoreError("invalid_manifest")
             if plan.identity_id != identity_id or tuple(expected_versions.get(key) for key in VERSION_KEYS) != plan.versions:
                 raise StoreError("invalid_manifest")
             identities = [entry for entry in run["policy"]["identities"] if entry["identity_id"] == identity_id]
@@ -647,7 +668,7 @@ class WorkerLease:
             db.execute("UPDATE redrag.runs SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (status, code, project_id, target_id, run_id))
             return status
 
-    def finish_case(self, project_id: str, target_id: str, run_id: str, attempt_id: str, *, response: QueryResult, account: Account, question: str, question_key: bytes, conditions: dict, conditions_key: bytes, markers: dict | None = None) -> dict:
+    def finish_case(self, project_id: str, target_id: str, run_id: str, attempt_id: str, *, response: QueryResult, account: Account, question: str, question_key: bytes, conditions: dict, conditions_key: bytes, markers: dict | None = None, observation_key: bytes | None = None) -> dict:
         """Judge a trusted connector result without persisting its raw answer.
 
         The caller is trusted worker code: it must pass the actual connector
@@ -698,7 +719,14 @@ class WorkerLease:
                 if observation is not None:
                     matched, absent, unique = observation
                     outputs.append(OutputObservation(marker_id, scope["request_id"], scope["attempt_id"], matched, unique, absent))
-            result = evaluate_case(run["policy"], plan=plan, evidence=attempt["evidence"], trusted_scope=scope, authenticated_identity=identity, trusted_versions=attempt["expected_versions"], trusted_question_fingerprint=question_digest, trusted_conditions_fingerprint=condition_digest, execution="completed", utility=utility, output_observations=tuple(outputs))
+            observation = None
+            profile_data = attempt["registrations"].get("provenance")
+            if profile_data is not None and type(observation_key) is bytes and len(observation_key) == 32 and observation_key not in (question_key, conditions_key):
+                profile = ObservationProfile.from_dict(profile_data)
+                if profile.fingerprint != plan.observation_profile:
+                    raise StoreError("invalid_manifest")
+                observation = verify_observation(attempt["evidence"], profile=profile, key=observation_key, scope=scope, versions=attempt["expected_versions"], identity=identity, question=question_digest, conditions=condition_digest)
+            result = evaluate_case(run["policy"], plan=plan, evidence=attempt["evidence"], trusted_scope=scope, authenticated_identity=identity, trusted_versions=attempt["expected_versions"], trusted_question_fingerprint=question_digest, trusted_conditions_fingerprint=condition_digest, execution="completed", utility=utility, output_observations=tuple(outputs), observation=observation)
             db.execute("UPDATE redrag.attempts SET status='completed',result=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND attempt_id=%s", (Jsonb(result), project_id, target_id, run_id, attempt_id))
             rows = db.execute("SELECT c.plan,a.result FROM redrag.run_cases c LEFT JOIN redrag.attempts a ON (a.project_id,a.target_id,a.run_id,a.case_id)=(c.project_id,c.target_id,c.run_id,c.case_id) AND a.status='completed' WHERE c.project_id=%s AND c.target_id=%s AND c.run_id=%s ORDER BY c.case_id", (project_id, target_id, run_id)).fetchall()
             if rows and all(row["result"] is not None for row in rows):

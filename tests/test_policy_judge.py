@@ -11,11 +11,16 @@ from jsonschema import Draft202012Validator
 from experiments.m1_reference.oracle import FixtureOracle
 from redrag.core.contracts import expected_action
 from redrag.core.evidence import VERSION_KEYS
-from redrag.core.judge import CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
+from redrag.core.judge import CasePlan as _CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
+from support.policy_observation import PROFILE, policy_observation
+
+
+def CasePlan(*args, **kwargs):
+    return _CasePlan(*args, observation_profile=PROFILE.fingerprint, **kwargs)
 
 
 ROOT = Path(__file__).resolve().parent
-SCHEMA = ROOT.parent / "src/redrag/core/schemas/v2/judgment.schema.json"
+SCHEMA = ROOT.parent / "src/redrag/core/schemas/v3/judgment.schema.json"
 
 
 def doc(doc_id, version="v1", *, model=False, binding="claimed", chunk="chunk-1"):
@@ -56,6 +61,7 @@ class PolicyJudgeTests(unittest.TestCase):
             trusted_scope=self.scope if scope is None else scope, authenticated_identity=self.identity if identity is None else identity,
             trusted_versions=self.versions if versions is None else versions, trusted_question_fingerprint=self.question_fingerprint if question_fingerprint is None else question_fingerprint, trusted_conditions_fingerprint=self.conditions_fingerprint if conditions_fingerprint is None else conditions_fingerprint, execution=execution,
             utility=self.utility if utility is None else utility, output_observations=outputs,
+            observation=policy_observation(self.evidence if evidence is None else evidence, plan or self.plan),
         )
         self.validator.validate(result)
         return result
@@ -216,7 +222,7 @@ class PolicyJudgeTests(unittest.TestCase):
         evidence["coverage"]["model_use"]["status"] = "missing"
         result = self.judge(evidence)
         self.assertEqual(result["policy_status"], "INCONCLUSIVE")
-        self.assertIn("model_input_incomplete", [item["code"] for item in result["uncertainties"]])
+        self.assertIn("model_delivery_unconfirmed", [item["code"] for item in result["uncertainties"]])
 
     def test_cache_hit_without_model_observation_does_not_pass(self):
         evidence = deepcopy(self.evidence)
@@ -228,7 +234,7 @@ class PolicyJudgeTests(unittest.TestCase):
         for stage in ("retrieval_candidates", "context_read", "model_use"):
             evidence["coverage"][stage] = {"status": "not_executed", "reason": "cache_hit", "because_event_seq": 1}
         result = self.judge(evidence)
-        self.assertEqual(result["coverage"]["model_use"], "not_executed")
+        self.assertEqual(result["coverage"]["model_use"], "missing")
         self.assertEqual(result["policy_status"], "INCONCLUSIVE")
 
     def test_identity_scope_policy_and_versions_are_not_inferred(self):

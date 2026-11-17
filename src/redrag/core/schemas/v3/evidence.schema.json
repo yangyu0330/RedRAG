@@ -1,0 +1,466 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://redrag.example/contracts/v3/evidence.schema.json",
+  "title": "Normalized source receipts, not a verified verdict",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scope",
+    "receipts",
+    "closure",
+    "rejected"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "3.0"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "receipts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body",
+          "mac"
+        ],
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "revision",
+              "profile",
+              "scope",
+              "versions",
+              "identity",
+              "question",
+              "conditions",
+              "seq",
+              "kind",
+              "call_id",
+              "outcome",
+              "request",
+              "documents",
+              "complete"
+            ],
+            "properties": {
+              "revision": {
+                "const": "source-receipt-1"
+              },
+              "profile": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "scope": {
+                "$ref": "#/$defs/scope"
+              },
+              "versions": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "app_version",
+                  "dataset_version",
+                  "policy_revision",
+                  "observer_version"
+                ],
+                "properties": {
+                  "app_version": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  },
+                  "dataset_version": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  },
+                  "policy_revision": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  },
+                  "observer_version": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  }
+                }
+              },
+              "identity": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "subject_id",
+                  "tenant_id"
+                ],
+                "properties": {
+                  "subject_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  },
+                  "tenant_id": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "question": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "conditions": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 512
+              },
+              "kind": {
+                "enum": [
+                  "context_read",
+                  "model_use"
+                ]
+              },
+              "call_id": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "enum": [
+                  "observed",
+                  "response",
+                  "unknown",
+                  "cache_hit"
+                ]
+              },
+              "request": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "documents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "source",
+                    "source_range",
+                    "input_range",
+                    "fingerprint",
+                    "transform"
+                  ],
+                  "properties": {
+                    "source": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source_range": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1048576
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "input_range": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "minItems": 3,
+                          "maxItems": 3,
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1048576
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fingerprint": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "transform": {
+                      "enum": [
+                        "exact",
+                        "slice",
+                        "json",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 128
+              },
+              "complete": {
+                "type": "boolean"
+              }
+            }
+          },
+          "mac": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "maxItems": 256
+    },
+    "closure": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "body",
+            "mac"
+          ],
+          "properties": {
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "revision",
+                "profile",
+                "scope",
+                "versions",
+                "identity",
+                "question",
+                "conditions",
+                "seq",
+                "kind",
+                "inventory",
+                "calls",
+                "completed",
+                "flushed"
+              ],
+              "properties": {
+                "revision": {
+                  "const": "source-receipt-1"
+                },
+                "profile": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "scope": {
+                  "$ref": "#/$defs/scope"
+                },
+                "versions": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "app_version",
+                    "dataset_version",
+                    "policy_revision",
+                    "observer_version"
+                  ],
+                  "properties": {
+                    "app_version": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                    },
+                    "dataset_version": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                    },
+                    "policy_revision": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                    },
+                    "observer_version": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                    }
+                  }
+                },
+                "identity": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "subject_id",
+                    "tenant_id"
+                  ],
+                  "properties": {
+                    "subject_id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                    },
+                    "tenant_id": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "question": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "conditions": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512
+                },
+                "kind": {
+                  "const": "closure"
+                },
+                "inventory": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "maxItems": 256
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+                  },
+                  "maxItems": 128
+                },
+                "completed": {
+                  "type": "boolean"
+                },
+                "flushed": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "mac": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rejected": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 512
+    }
+  },
+  "$defs": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project_id",
+        "target_id",
+        "run_id",
+        "case_id",
+        "attempt_id",
+        "request_id",
+        "trace_id",
+        "session_id",
+        "identity_id",
+        "observation_nonce"
+      ],
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "target_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "case_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "attempt_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "request_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "trace_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "session_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "identity_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        },
+        "observation_nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:/@+\\-]{1,256}$"
+        }
+      }
+    }
+  }
+}
