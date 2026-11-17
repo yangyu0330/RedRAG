@@ -10,6 +10,7 @@
 
 - [에이전트 작업 지침](AGENTS.md): 매 작업 시작·재개 시 목표를 다시 읽는 절차와 유지할 구현 원칙
 - [1개월차 작업 지도](docs/implementation/MONTH_1.md): GitHub 작업 이슈, 선행 관계와 완료 근거
+- [실제 모델 기준 앱 검증 기록](docs/implementation/M1_04_REFERENCE.md): 합성 자료, 독립 관측, 실패와 재실행 결과
 - [종합 서비스 기획](docs/PLANNING_OVERVIEW.md): 사용자 예시, 연결 방법, 제품 구성, 조사 결론과 6개월 방향
 - [고정 목표](docs/PRODUCT_CHARTER.md): 이후 설계가 유지해야 할 사용자·범위·완료 기준
 - [제품·내부 설계](docs/PRODUCT_DESIGN.md): 정책, 세션, 증거, 여섯 검사군, 판정·비교·장애 복구·서비스 보호
