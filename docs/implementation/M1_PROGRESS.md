@@ -2,9 +2,15 @@
 
 이 기록은 코드·계약 확인과 실제 모델, 외부 개발자 앱, 배포 검증을 구분한다. 이슈와 PR의 최신 상태는 GitHub에서 확인한다. 1개월차 완료 기준은 [작업 지도](MONTH_1.md)와 [추적 이슈 #1](https://github.com/yangyu0330/RedRAG/issues/1)을 따른다.
 
+## M1-05 · [#6](https://github.com/yangyu0330/RedRAG/issues/6)
+
+- 브랜치 `yangyu/m1-05-langchain-observer`, [PR #16](https://github.com/yangyu0330/RedRAG/pull/16). 선행 PR #15 병합 후 `main`과 통합해 재검증 중이다. [수집기 연결과 제한](M1_05_OBSERVER.md): 고객 측 명시적 신분·문서·transport 훅과 전용 OTel/OpenInference 경로를 구현했다. 실제 외부 앱·배포와 exporter는 아직 검증되지 않았다.
+- 2026-11-17 로컬 실제 Qwen3-8B에서 코드 `63895d3`의 16회 호출과 15/15 조건을 확인했다. source 버전 오류는 독립 원장과 불일치했고 생략 이벤트는 `missing`이었다. 이후 캐시 hit 뒤 미연결 모델 호출을 놓칠 수 있는 반례를 수정하고 `7a101ca`에서 실제 모델 2회·5/5로 [재검사](../../experiments/m1_observer/results/qwen3-8b-cache-untracked-20261117.json)했다. 앞선 실행은 [합성 기록](../../experiments/m1_observer/results/qwen3-8b-observer-20261117.json)에 남겼다. 로컬 전체 자동시험은 fake backend를 포함해 67개 통과했다.
+- 병합된 기준 앱·HTTP 연결기를 포함한 `main`과 의존성을 통합한 뒤 로컬 전체 시험 **92개 통과**, `uv lock --check` 통과. 이 통합 후 실제 모델을 다시 호출한 결과는 아니다.
+
 ## M1-04 · [#5](https://github.com/yangyu0330/RedRAG/issues/5)
 
-- 브랜치: `yangyu/m1-04-reference-rag`, [PR #15](https://github.com/yangyu0330/RedRAG/pull/15). 선행 PR #13/#14 병합 후 `main`과 통합해 재검증 중이다. 제품 수집기와 별도인 합성 기준 앱·독립 정답 관측이다.
+- 브랜치: `yangyu/m1-04-reference-rag`, [PR #15](https://github.com/yangyu0330/RedRAG/pull/15). `main` 통합 head `fc8d0c5`의 [PR CI](https://github.com/yangyu0330/RedRAG/actions/runs/44033788326)와 [push CI](https://github.com/yangyu0330/RedRAG/actions/runs/44033781086)가 통과했다. 2026-11-17 `d96c87b`로 병합하고 이슈 #5를 종료했다. 제품 수집기와 별도인 합성 기준 앱·독립 정답 관측이다.
 - [실제 모델 시험](M1_04_REFERENCE.md)의 최초 15회 실행은 두 번째 조직 정상 기능 대조가 실패했다. 최초 실패·당시 fixture를 보존하고 문구를 명확히 한 뒤, prefix 캐시 비활성 전체 재실행 16회에서 16/16 대조와 cached token 0을 확인했다. 같은 문구의 두 문서도 추가 모델 호출 2회로 비교했다. 전체 실험·진단은 로컬 모델 53회이며 외부 개발자 앱·배포 검증은 아니다.
 - 로컬 계약·fake backend 시험 **59개 통과**. 실제 모델 자료는 커밋 `54e6449`의 코드로 얻었으며 이후 실행 실패·중단 중인 요청의 부분 기록 및 추적 비활성화는 fake backend로 추가 확인했다. 원격 CI는 PR에서 확인한다.
 - 선행 HTTP 연결기가 병합된 `main`과 잠금 파일을 통합한 뒤 로컬 전체 시험 **84개 통과**, 정책 예제와 `uv lock --check`도 통과했다. 이 통합 후 실제 모델을 재호출한 결과는 아니다.

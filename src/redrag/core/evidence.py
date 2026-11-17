@@ -158,6 +158,11 @@ def validate_evidence(
             location = document["input_location"]
             if location is not None and location["start_char"] >= location["end_char"]:
                 raise ContractError("Document input location must have a nonempty range")
+            lineage = document.get("derived_from_call_ids", [])
+            if lineage and (kind != "model_input_sent" or document["transform"] not in {"derived", "unknown"}):
+                raise ContractError("Call lineage is only valid for a derived or unknown model input")
+            if any(source == event["call_id"] or source not in calls or "model_call_end" not in calls[source] for source in lineage):
+                raise ContractError("Call lineage must refer to previously completed calls")
         if kind in MODEL_KINDS:
             phases = calls.setdefault(event["call_id"], {})
             if kind in phases:
