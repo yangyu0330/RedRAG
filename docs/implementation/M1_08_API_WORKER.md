@@ -1,6 +1,6 @@
 # M1-08 API·저장·워커 진행 기록
 
-[#9](https://github.com/yangyu0330/RedRAG/issues/9)는 최종 웹서비스를 위한 로컬 인증 API·작업·결과 저장 단계다. 이 브랜치는 **진행 중**이며 아직 로컬 완료 조건이나 배포 가능한 서비스가 아니다. 인증 HTTPS 시험 배포와 외부 개발자의 자기 앱 검증은 공개 전 [#21](https://github.com/yangyu0330/RedRAG/issues/21)·[#10](https://github.com/yangyu0330/RedRAG/issues/10)에 남아 있다.
+[#9](https://github.com/yangyu0330/RedRAG/issues/9)는 최종 웹서비스를 위한 로컬 인증 API·작업·결과 저장 단계다. 로컬 완료 근거를 확인한 [PR #20](https://github.com/yangyu0330/RedRAG/pull/20)은 `8ac61e3`으로 병합됐고 이슈는 닫혔다. 이는 배포 가능한 완성 서비스를 뜻하지 않는다. 인증 HTTPS 시험 배포와 외부 개발자의 자기 앱 검증은 공개 전 [#21](https://github.com/yangyu0330/RedRAG/issues/21)·[#10](https://github.com/yangyu0330/RedRAG/issues/10)에 남아 있다.
 
 ## 현재 구현한 경계
 
@@ -52,4 +52,4 @@
 
 최초 원격 push CI는 nonce 난수 문자열이 `_`로 시작했을 때 allowlist 식별자 규칙에 맞지 않아 실패했다. 생성하는 nonce에 영문 접두사를 붙이고 `_`와 `-`로 시작하는 난수에 대한 DB·연결기 회귀 사례를 추가했다. 수정 후 관련 로컬 DB 시험 9개와 연결기 시험 14개가 통과했으며, 최신 head의 원격 CI에서 전체를 다시 확인한다.
 
-**남은 검증과 지원 한계:** 최신 코드의 원격 CI와 #9 완료 조건 대조가 필요하다. 전송 가능성이 남은 외부 상태의 확인·복구는 지원하지 않으며 재시도를 거부한다. 이 기능은 후속 [#23](https://github.com/yangyu0330/RedRAG/issues/23)으로 추적한다. 프로세스 재시작 검증은 합성·격리 환경에 한정된다. 공개 가입과 웹 설정 UI, 배포 환경의 키 발급·회전·복구·백업 삭제는 아직 없다. 인증된 HTTPS 배포·배포 DB 복구와 외부 개발자 자기 앱의 종단 검증은 #21·#10에서 공개 전 별도로 확인한다.
+**지원 한계:** 최종 head `b02a6f9`의 [push CI](https://github.com/yangyu0330/RedRAG/actions/runs/44052510178)와 [PR CI](https://github.com/yangyu0330/RedRAG/actions/runs/44052518654)가 통과했다. 전송 가능성이 남은 외부 상태의 확인·복구는 지원하지 않으며 재시도를 거부한다. 이 기능은 후속 [#23](https://github.com/yangyu0330/RedRAG/issues/23)으로 추적한다. 프로세스 재시작 검증은 합성·격리 환경에 한정된다. 공개 가입과 웹 설정 UI, 배포 환경의 키 발급·회전·복구·백업 삭제는 아직 없다. 인증된 HTTPS 배포·배포 DB 복구와 외부 개발자 자기 앱의 종단 검증은 #21·#10에서 공개 전 별도로 확인한다.

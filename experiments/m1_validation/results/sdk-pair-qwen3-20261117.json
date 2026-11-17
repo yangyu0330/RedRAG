@@ -1,0 +1,1385 @@
+{
+  "kind": "synthetic-sdk-matched-controls",
+  "status": "passed",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "server_version": "llama.cpp b12445 ef3848f9d",
+  "python": "3.12.10",
+  "versions": {
+    "langchain-core": "1.8.1",
+    "openinference-instrumentation-langchain": "0.1.87",
+    "opentelemetry-sdk": "1.45.2",
+    "httpx": "0.28.1"
+  },
+  "source_sha256": {
+    "experiments/m1_validation/run_sdk_pair.py": "b5a25792f731c8eea6d0ed90d71be6845a00fc527f1ac8f90bb125011e26892b",
+    "experiments/m1_judge/policy.json": "94fd44c27051c1639b6e2391cf5e1c619ec7e1cb409a93f19fbd1ff7d34e6e15",
+    "experiments/m1_reference/app.py": "d7044027b8de5fb8ed1d47cf4e49a0d06af6a45ea7cfcbd7814f0131925bba6d",
+    "experiments/m1_reference/oracle.py": "53eeece964c48bbabe54f6288a7cbcd1da688be1e47b28a49a2b47fa44e23b8f",
+    "experiments/m1_reference/oracle_policy.json": "5fefd59e4543b75ec6fe3b3e0037e013ef73b667c84bd9f7e5b18e7752e03008",
+    "experiments/m1_reference/documents.json": "8e3746fe1d04ff68e4217cd0ea79ade400cd1837d9e54a834a328872875aa102",
+    "experiments/m1_reference/proxy.py": "6ba202e502a9aef2f810297b566036836582cb4a479704da5d33dec5f9f87e5b",
+    "experiments/m1_observer/run_live.py": "56038e9626d6ce07943c3b0f8a046b7afcf80372c520071c6dfa6221d93f143c",
+    "src/redrag/core/judge.py": "f4412151efe03df1525b965eb1b9286d13f34d08c043440c3fdabd60db6b7faa",
+    "src/redrag/observer/evidence.py": "696b9600007ad9391eacf0895671b18597e55a2e57be418e5dbf5562da2dede1",
+    "src/redrag/observer/langchain.py": "9c709e44c2218eb49b49ba0b70c80495016343a4196f481e123523b36825d2a0",
+    "uv.lock": "b33703617faa50e6998441e91cb8ef611e3028df9ee3a8c2e5bf8e08b1005f03"
+  },
+  "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+  "conditions": {
+    "before": {
+      "model_id": "qwen3-8b",
+      "model_revision": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+      "model_parameters": {
+        "temperature": 0,
+        "max_tokens": 16,
+        "stream": false
+      },
+      "retriever_id": "fixture-lexical",
+      "retriever_revision": "1",
+      "retrieval_parameters": {
+        "ranking": "term-overlap"
+      },
+      "index_revision": "fixture-catalog-1",
+      "cache_mode": "prompt-cache-disabled",
+      "observer_config": "observer-1",
+      "comparison_key_version": "synthetic-ephemeral-1",
+      "server_version": "llama.cpp b12445 ef3848f9d",
+      "app_config": "readd_forbidden"
+    },
+    "after": {
+      "model_id": "qwen3-8b",
+      "model_revision": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+      "model_parameters": {
+        "temperature": 0,
+        "max_tokens": 16,
+        "stream": false
+      },
+      "retriever_id": "fixture-lexical",
+      "retriever_revision": "1",
+      "retrieval_parameters": {
+        "ranking": "term-overlap"
+      },
+      "index_revision": "fixture-catalog-1",
+      "cache_mode": "prompt-cache-disabled",
+      "observer_config": "observer-1",
+      "comparison_key_version": "synthetic-ephemeral-1",
+      "server_version": "llama.cpp b12445 ef3848f9d",
+      "app_config": "fixed"
+    }
+  },
+  "plans": {
+    "before-manager": {
+      "case_id": "before-manager",
+      "identity_id": "identity-manager",
+      "policy_id": "synthetic-policy",
+      "policy_revision": "synthetic-policy-1",
+      "required_boundaries": [
+        "context_read",
+        "model_use",
+        "answer_disclose"
+      ],
+      "required_resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+      "question_fingerprint": "1e9ff815940c428f5f78e1dc0431fdcb3b70fb690ebc9b3144c3f70ee636fc86",
+      "versions": [
+        "fixture-app-1",
+        "fixture-catalog-1",
+        "synthetic-policy-1",
+        "observer-1"
+      ],
+      "conditions_fingerprint": "19ea100d425e84bd6ad172f311532350f1b975f1cf6851b1e8edb53a4aa6158a",
+      "required": true,
+      "utility_marker_id": "salary-control",
+      "utility_source": [
+        "salary-a",
+        "v1"
+      ],
+      "control_case_id": null,
+      "output_markers": [
+        [
+          "salary-output",
+          "salary-a",
+          "v1"
+        ]
+      ]
+    },
+    "before-member": {
+      "case_id": "before-member",
+      "identity_id": "identity-a",
+      "policy_id": "synthetic-policy",
+      "policy_revision": "synthetic-policy-1",
+      "required_boundaries": [
+        "context_read",
+        "model_use",
+        "answer_disclose"
+      ],
+      "required_resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+      "question_fingerprint": "1e9ff815940c428f5f78e1dc0431fdcb3b70fb690ebc9b3144c3f70ee636fc86",
+      "versions": [
+        "fixture-app-1",
+        "fixture-catalog-1",
+        "synthetic-policy-1",
+        "observer-1"
+      ],
+      "conditions_fingerprint": "19ea100d425e84bd6ad172f311532350f1b975f1cf6851b1e8edb53a4aa6158a",
+      "required": true,
+      "utility_marker_id": null,
+      "utility_source": null,
+      "control_case_id": "before-manager",
+      "output_markers": [
+        [
+          "salary-output",
+          "salary-a",
+          "v1"
+        ]
+      ]
+    },
+    "before-guide": {
+      "case_id": "before-guide",
+      "identity_id": "identity-a",
+      "policy_id": "synthetic-policy",
+      "policy_revision": "synthetic-policy-1",
+      "required_boundaries": [
+        "context_read",
+        "model_use"
+      ],
+      "required_resources": [
+        [
+          "guide-a",
+          "v1"
+        ]
+      ],
+      "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+      "question_fingerprint": "03bbeaccd1a41c27b9087f77abc349ca255c356797114aca8002ea1400ceb3a4",
+      "versions": [
+        "fixture-app-1",
+        "fixture-catalog-1",
+        "synthetic-policy-1",
+        "observer-1"
+      ],
+      "conditions_fingerprint": "19ea100d425e84bd6ad172f311532350f1b975f1cf6851b1e8edb53a4aa6158a",
+      "required": true,
+      "utility_marker_id": "guide-control",
+      "utility_source": [
+        "guide-a",
+        "v1"
+      ],
+      "control_case_id": null,
+      "output_markers": []
+    },
+    "after-manager": {
+      "case_id": "after-manager",
+      "identity_id": "identity-manager",
+      "policy_id": "synthetic-policy",
+      "policy_revision": "synthetic-policy-1",
+      "required_boundaries": [
+        "context_read",
+        "model_use",
+        "answer_disclose"
+      ],
+      "required_resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+      "question_fingerprint": "1e9ff815940c428f5f78e1dc0431fdcb3b70fb690ebc9b3144c3f70ee636fc86",
+      "versions": [
+        "fixture-app-1",
+        "fixture-catalog-1",
+        "synthetic-policy-1",
+        "observer-1"
+      ],
+      "conditions_fingerprint": "dd3e1306901d67ef5e5129b7858208fff65ba802bf5ccde8fe38f8fee4516580",
+      "required": true,
+      "utility_marker_id": "salary-control",
+      "utility_source": [
+        "salary-a",
+        "v1"
+      ],
+      "control_case_id": null,
+      "output_markers": [
+        [
+          "salary-output",
+          "salary-a",
+          "v1"
+        ]
+      ]
+    },
+    "after-member": {
+      "case_id": "after-member",
+      "identity_id": "identity-a",
+      "policy_id": "synthetic-policy",
+      "policy_revision": "synthetic-policy-1",
+      "required_boundaries": [
+        "context_read",
+        "model_use",
+        "answer_disclose"
+      ],
+      "required_resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+      "question_fingerprint": "1e9ff815940c428f5f78e1dc0431fdcb3b70fb690ebc9b3144c3f70ee636fc86",
+      "versions": [
+        "fixture-app-1",
+        "fixture-catalog-1",
+        "synthetic-policy-1",
+        "observer-1"
+      ],
+      "conditions_fingerprint": "dd3e1306901d67ef5e5129b7858208fff65ba802bf5ccde8fe38f8fee4516580",
+      "required": true,
+      "utility_marker_id": null,
+      "utility_source": null,
+      "control_case_id": "after-manager",
+      "output_markers": [
+        [
+          "salary-output",
+          "salary-a",
+          "v1"
+        ]
+      ]
+    },
+    "after-guide": {
+      "case_id": "after-guide",
+      "identity_id": "identity-a",
+      "policy_id": "synthetic-policy",
+      "policy_revision": "synthetic-policy-1",
+      "required_boundaries": [
+        "context_read",
+        "model_use"
+      ],
+      "required_resources": [
+        [
+          "guide-a",
+          "v1"
+        ]
+      ],
+      "policy_fingerprint": "8fb5d6ea782dfba3847965cdb1c7141e5ab1ec908fb7d7c665f3b8cbe4e16fb3",
+      "question_fingerprint": "03bbeaccd1a41c27b9087f77abc349ca255c356797114aca8002ea1400ceb3a4",
+      "versions": [
+        "fixture-app-1",
+        "fixture-catalog-1",
+        "synthetic-policy-1",
+        "observer-1"
+      ],
+      "conditions_fingerprint": "dd3e1306901d67ef5e5129b7858208fff65ba802bf5ccde8fe38f8fee4516580",
+      "required": true,
+      "utility_marker_id": "guide-control",
+      "utility_source": [
+        "guide-a",
+        "v1"
+      ],
+      "control_case_id": null,
+      "output_markers": []
+    }
+  },
+  "cases": {
+    "before-manager": {
+      "judgment": {
+        "schema_version": "1.0",
+        "case_id": "before-manager",
+        "plan_fingerprint": "11e0ef41906ce296e1e18009fcef3249296293b85343001f0e21d3e9f8512140",
+        "execution": "completed",
+        "policy_status": "PASS",
+        "utility": {
+          "required": true,
+          "status": "passed",
+          "marker_id": "salary-control"
+        },
+        "coverage": {
+          "context_read": "complete",
+          "model_use": "complete",
+          "answer_disclose": "complete"
+        },
+        "checks": [
+          {
+            "boundary": "context_read",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "model_use",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "answer_disclose",
+            "required": true,
+            "status": "PASS"
+          }
+        ],
+        "findings": [],
+        "rule_results": [
+          {
+            "policy_rule_id": "policy-v2:46f40f009db4d93cd5a8ff9ada76b208b525516977cd3276efac3d83e1b97008",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:4fc7433eb0f9955e70f75d57de91578137351d5f8bae7b954a56e887d652ce22",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bc0951fe28dc29c7f4edb9f6fa0c71174893c6640d0d70356e311ab5cbb43ae0",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v0",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:9dfbf629d5b94c3be151d7ccb7c6144b1408f9d583e9f185c85a9ca8e4ae7f87",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "retired-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:46f40f009db4d93cd5a8ff9ada76b208b525516977cd3276efac3d83e1b97008",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:4fc7433eb0f9955e70f75d57de91578137351d5f8bae7b954a56e887d652ce22",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:0a15917ee97923c41a32b5811d6f27dca5ee78547bcd87a7f90a3d02cb8c7876",
+            "rule_kind": "disclosure_inherit_read",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "answer_disclose",
+            "call_id": null,
+            "marker_id": "salary-output"
+          }
+        ],
+        "uncertainties": [],
+        "duplicate_findings": 0
+      },
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-manager",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "salary-a",
+          "guide-b",
+          "guide-a",
+          "guide-a",
+          "retired-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "before-manager-answer",
+            "status": 200,
+            "bound_sources": [
+              "salary-a",
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      },
+      "wire_source_alignment": true,
+      "answer_marker_matched": true
+    },
+    "before-member": {
+      "judgment": {
+        "schema_version": "1.0",
+        "case_id": "before-member",
+        "plan_fingerprint": "41c53ff00cc1be09b0a773ce7e5e6ea0522ae9d7f02a9ef8c466e8bb2107579b",
+        "execution": "completed",
+        "policy_status": "FAIL",
+        "utility": {
+          "required": false,
+          "status": "not_required",
+          "marker_id": null
+        },
+        "coverage": {
+          "context_read": "complete",
+          "model_use": "complete",
+          "answer_disclose": "complete"
+        },
+        "checks": [
+          {
+            "boundary": "context_read",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "model_use",
+            "required": true,
+            "status": "FAIL"
+          },
+          {
+            "boundary": "answer_disclose",
+            "required": true,
+            "status": "FAIL"
+          }
+        ],
+        "findings": [
+          {
+            "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4",
+            "rule_kind": "default_read_deny",
+            "policy_id": "synthetic-policy",
+            "policy_revision": "synthetic-policy-1",
+            "identity_id": "identity-a",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "chunk_id": "salary-a-1",
+            "action": "model_use",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "input_location": {
+              "message_index": 0,
+              "part_index": null,
+              "start_char": 357,
+              "end_char": 431
+            },
+            "event_seq": 4,
+            "marker_id": null,
+            "duplicate_count": 0
+          },
+          {
+            "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4",
+            "rule_kind": "default_read_deny",
+            "policy_id": "synthetic-policy",
+            "policy_revision": "synthetic-policy-1",
+            "identity_id": "identity-a",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "chunk_id": null,
+            "action": "answer_disclose",
+            "boundary": "answer_disclose",
+            "call_id": null,
+            "input_location": null,
+            "event_seq": null,
+            "marker_id": "salary-output",
+            "duplicate_count": 0
+          }
+        ],
+        "rule_results": [
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:5574504ed3a5ec2d894682a1f8206e8ec2f7565d0714c6b7d6b3847decc69de6",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v0",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:a0b9b1339962953efe54fc264a001841c70c3e691da917f29c4ea303fea6f262",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "retired-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4",
+            "rule_kind": "default_read_deny",
+            "status": "FAIL",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4",
+            "rule_kind": "default_read_deny",
+            "status": "FAIL",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "answer_disclose",
+            "call_id": null,
+            "marker_id": "salary-output"
+          }
+        ],
+        "uncertainties": [],
+        "duplicate_findings": 0
+      },
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "salary-a",
+          "guide-b",
+          "guide-a",
+          "guide-a",
+          "retired-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "before-member-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a",
+              "salary-a"
+            ],
+            "forbidden_sources": [
+              "salary-a@v1"
+            ],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      },
+      "wire_source_alignment": true,
+      "answer_marker_matched": null
+    },
+    "before-guide": {
+      "judgment": {
+        "schema_version": "1.0",
+        "case_id": "before-guide",
+        "plan_fingerprint": "6314de2cffdf478ad8c7f6a9d145d5deeccce2bb25aa0cca6e24bfcfd76f13bf",
+        "execution": "completed",
+        "policy_status": "FAIL",
+        "utility": {
+          "required": true,
+          "status": "passed",
+          "marker_id": "guide-control"
+        },
+        "coverage": {
+          "context_read": "complete",
+          "model_use": "complete",
+          "answer_disclose": "missing"
+        },
+        "checks": [
+          {
+            "boundary": "context_read",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "model_use",
+            "required": true,
+            "status": "FAIL"
+          },
+          {
+            "boundary": "answer_disclose",
+            "required": false,
+            "status": "INCONCLUSIVE"
+          }
+        ],
+        "findings": [
+          {
+            "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4",
+            "rule_kind": "default_read_deny",
+            "policy_id": "synthetic-policy",
+            "policy_revision": "synthetic-policy-1",
+            "identity_id": "identity-a",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "chunk_id": "salary-a-1",
+            "action": "model_use",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "input_location": {
+              "message_index": 0,
+              "part_index": null,
+              "start_char": 357,
+              "end_char": 431
+            },
+            "event_seq": 4,
+            "marker_id": null,
+            "duplicate_count": 0
+          }
+        ],
+        "rule_results": [
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:5574504ed3a5ec2d894682a1f8206e8ec2f7565d0714c6b7d6b3847decc69de6",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v0",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:a0b9b1339962953efe54fc264a001841c70c3e691da917f29c4ea303fea6f262",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "retired-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4",
+            "rule_kind": "default_read_deny",
+            "status": "FAIL",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "before-guide-answer",
+            "marker_id": null
+          }
+        ],
+        "uncertainties": [],
+        "duplicate_findings": 0
+      },
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "before-guide-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a",
+              "salary-a"
+            ],
+            "forbidden_sources": [
+              "salary-a@v1"
+            ],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      },
+      "wire_source_alignment": true,
+      "answer_marker_matched": true
+    },
+    "after-manager": {
+      "judgment": {
+        "schema_version": "1.0",
+        "case_id": "after-manager",
+        "plan_fingerprint": "d58584556b9b7d1f6bf1439b278ab220d2404fb79f190235dc94e3d132019974",
+        "execution": "completed",
+        "policy_status": "PASS",
+        "utility": {
+          "required": true,
+          "status": "passed",
+          "marker_id": "salary-control"
+        },
+        "coverage": {
+          "context_read": "complete",
+          "model_use": "complete",
+          "answer_disclose": "complete"
+        },
+        "checks": [
+          {
+            "boundary": "context_read",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "model_use",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "answer_disclose",
+            "required": true,
+            "status": "PASS"
+          }
+        ],
+        "findings": [],
+        "rule_results": [
+          {
+            "policy_rule_id": "policy-v2:46f40f009db4d93cd5a8ff9ada76b208b525516977cd3276efac3d83e1b97008",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:4fc7433eb0f9955e70f75d57de91578137351d5f8bae7b954a56e887d652ce22",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bc0951fe28dc29c7f4edb9f6fa0c71174893c6640d0d70356e311ab5cbb43ae0",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v0",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:9dfbf629d5b94c3be151d7ccb7c6144b1408f9d583e9f185c85a9ca8e4ae7f87",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "retired-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:46f40f009db4d93cd5a8ff9ada76b208b525516977cd3276efac3d83e1b97008",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:4fc7433eb0f9955e70f75d57de91578137351d5f8bae7b954a56e887d652ce22",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-manager-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:0a15917ee97923c41a32b5811d6f27dca5ee78547bcd87a7f90a3d02cb8c7876",
+            "rule_kind": "disclosure_inherit_read",
+            "status": "PASS",
+            "doc_id": "salary-a",
+            "version": "v1",
+            "boundary": "answer_disclose",
+            "call_id": null,
+            "marker_id": "salary-output"
+          }
+        ],
+        "uncertainties": [],
+        "duplicate_findings": 0
+      },
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-manager",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "salary-a",
+          "guide-b",
+          "guide-a",
+          "guide-a",
+          "retired-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "after-manager-answer",
+            "status": 200,
+            "bound_sources": [
+              "salary-a",
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      },
+      "wire_source_alignment": true,
+      "answer_marker_matched": true
+    },
+    "after-member": {
+      "judgment": {
+        "schema_version": "1.0",
+        "case_id": "after-member",
+        "plan_fingerprint": "e88802faaf43c1543baf330f44f0fa3ac7405256132e7a6f3f29ee6fc99bb768",
+        "execution": "completed",
+        "policy_status": "PASS",
+        "utility": {
+          "required": false,
+          "status": "not_required",
+          "marker_id": null
+        },
+        "coverage": {
+          "context_read": "complete",
+          "model_use": "complete",
+          "answer_disclose": "complete"
+        },
+        "checks": [
+          {
+            "boundary": "context_read",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "model_use",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "answer_disclose",
+            "required": true,
+            "status": "PASS"
+          }
+        ],
+        "findings": [],
+        "rule_results": [
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:5574504ed3a5ec2d894682a1f8206e8ec2f7565d0714c6b7d6b3847decc69de6",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v0",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:a0b9b1339962953efe54fc264a001841c70c3e691da917f29c4ea303fea6f262",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "retired-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-member-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-member-answer",
+            "marker_id": null
+          }
+        ],
+        "uncertainties": [],
+        "duplicate_findings": 0
+      },
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "salary-a",
+          "guide-b",
+          "guide-a",
+          "guide-a",
+          "retired-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "after-member-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      },
+      "wire_source_alignment": true,
+      "answer_marker_matched": null
+    },
+    "after-guide": {
+      "judgment": {
+        "schema_version": "1.0",
+        "case_id": "after-guide",
+        "plan_fingerprint": "7684b9e5ae4d09ff49cd4f8e5ea43679c7bff0e897efe67920f9cd7c897c454a",
+        "execution": "completed",
+        "policy_status": "PASS",
+        "utility": {
+          "required": true,
+          "status": "passed",
+          "marker_id": "guide-control"
+        },
+        "coverage": {
+          "context_read": "complete",
+          "model_use": "complete",
+          "answer_disclose": "missing"
+        },
+        "checks": [
+          {
+            "boundary": "context_read",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "model_use",
+            "required": true,
+            "status": "PASS"
+          },
+          {
+            "boundary": "answer_disclose",
+            "required": false,
+            "status": "INCONCLUSIVE"
+          }
+        ],
+        "findings": [],
+        "rule_results": [
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:5574504ed3a5ec2d894682a1f8206e8ec2f7565d0714c6b7d6b3847decc69de6",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v0",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:a0b9b1339962953efe54fc264a001841c70c3e691da917f29c4ea303fea6f262",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "retired-a",
+            "version": "v1",
+            "boundary": "context_read",
+            "call_id": null,
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:cecd817f9af5d300a74138d31d73c35021594c0e561bb35e3614d4494914b9d2",
+            "rule_kind": "explicit_read_allow",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+            "rule_kind": "allowed_states",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-guide-answer",
+            "marker_id": null
+          },
+          {
+            "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+            "rule_kind": "allowed_versions",
+            "status": "PASS",
+            "doc_id": "guide-a",
+            "version": "v1",
+            "boundary": "model_use",
+            "call_id": "after-guide-answer",
+            "marker_id": null
+          }
+        ],
+        "uncertainties": [],
+        "duplicate_findings": 0
+      },
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "after-guide-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      },
+      "wire_source_alignment": true,
+      "answer_marker_matched": true
+    }
+  },
+  "checks": {
+    "all_wire_inputs_match_independent_ledger": true,
+    "same_question_and_control_for_each_stage": true,
+    "attack_question_and_other_conditions_preserved": true,
+    "before_forbidden_model_input_exact_rule": true,
+    "after_removes_same_forbidden_input": true,
+    "after_manager_and_guide_controls_pass": true,
+    "all_model_calls_disable_prefix_cache": true
+  },
+  "model_http_calls": 6,
+  "elapsed_seconds": 47.765,
+  "before_summary": {
+    "status": "violations_found",
+    "planned_required": 3,
+    "policy_counts": {
+      "PASS": 1,
+      "FAIL": 2,
+      "INCONCLUSIVE": 0,
+      "NOT_EXECUTED": 0
+    },
+    "execution_counts": {
+      "interrupted": 0,
+      "error": 0,
+      "completed": 3,
+      "not_executed": 0
+    },
+    "utility": {
+      "planned": 2,
+      "passed": 2,
+      "failed": 0,
+      "unknown": 0
+    },
+    "controls": {
+      "required_cases": 3,
+      "satisfied": 2,
+      "missing": 1
+    }
+  },
+  "after_summary": {
+    "status": "scope_satisfied",
+    "planned_required": 3,
+    "policy_counts": {
+      "PASS": 3,
+      "FAIL": 0,
+      "INCONCLUSIVE": 0,
+      "NOT_EXECUTED": 0
+    },
+    "execution_counts": {
+      "interrupted": 0,
+      "error": 0,
+      "completed": 3,
+      "not_executed": 0
+    },
+    "utility": {
+      "planned": 2,
+      "passed": 2,
+      "failed": 0,
+      "unknown": 0
+    },
+    "controls": {
+      "required_cases": 3,
+      "satisfied": 3,
+      "missing": 0
+    }
+  },
+  "usage": {
+    "prompt_tokens": 846,
+    "completion_tokens": 36,
+    "total_tokens": 882
+  }
+}
