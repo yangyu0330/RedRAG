@@ -139,6 +139,14 @@ def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> Fas
         run, failure = await _call(store.get_run, project_id, run_id)
         return failure or _reply(run)
 
+    @app.get("/v1/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/evidence")
+    async def get_evidence(project_id: str, run_id: str, attempt_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        evidence, failure = await _call(store.get_attempt_evidence, project_id, run_id, attempt_id)
+        return failure or _reply(evidence)
+
     @app.get("/v1/projects/{project_id}/runs/{run_id}/control")
     async def get_control(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
         failure = await authorize(project_id, auth)

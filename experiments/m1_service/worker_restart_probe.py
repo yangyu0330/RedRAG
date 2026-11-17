@@ -149,6 +149,11 @@ def main():
             if len(completed["retries"]) != 1 or completed["retries"][0]["prior_attempt_id"] is not None:
                 raise RuntimeError("pre-attempt retry history was not preserved")
             before = hashlib.sha256(json.dumps(completed, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            evidence_path = path + "/attempts/" + completed["attempts"][0]["attempt_id"] + "/evidence"
+            evidence_before = client.get(evidence_path, headers=auth)
+            if evidence_before.status_code != 200 or evidence_before.json()["status"] != "available" or client.get(evidence_path, headers=other).status_code != 404:
+                raise RuntimeError("evidence retrieval or isolation failed")
+            evidence_before_hash = hashlib.sha256(json.dumps(evidence_before.json(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             logs += stop_api(second); processes.remove(second)
             wait_for(lambda: not worker_locked())
             third = start_worker(env, config, key); processes.append(third)
@@ -157,14 +162,18 @@ def main():
             if after_result.status_code != 200 or client.get(path, headers=other).status_code != 404:
                 raise RuntimeError("worker restart authorization failed")
             after = hashlib.sha256(json.dumps(after_result.json(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            evidence_after = client.get(evidence_path, headers=auth)
+            if evidence_after.status_code != 200 or client.get(evidence_path, headers=other).status_code != 404:
+                raise RuntimeError("worker restart evidence authorization failed")
+            evidence_after_hash = hashlib.sha256(json.dumps(evidence_after.json(), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             logs += stop_api(third); processes.remove(third)
             logs += stop_api(api); processes.remove(api)
             sentinels = [fixture.owner, fixture.other_owner, fixture.collector, "synthetic-token-a", "synthetic question", "synthetic answer", key.hex(), info.get("password", "")]
-            if before != after or key in logs or any(value and (value in after_result.text or value.encode() in logs) for value in sentinels):
+            if before != after or evidence_before_hash != evidence_after_hash or key in logs or any(value and (value in after_result.text or value in evidence_after.text or value.encode() in logs) for value in sentinels):
                 raise RuntimeError("result changed or synthetic secret was exposed")
 
         paths = ["experiments/m1_service/local_worker.py", "experiments/m1_service/worker_restart_probe.py", "experiments/m1_service/local_api.py", "src/redrag/service/api.py", "src/redrag/service/store.py", "src/redrag/service/runner.py", "src/redrag/service/worker.py", "src/redrag/service/secrets.py", "src/redrag/service/migrations/009_control_challenges.sql", "src/redrag/service/migrations/010_retry_before_attempt.sql", "tests/test_service_postgres.py", "uv.lock"]
-        report = {"kind": "synthetic-local-worker-process-restart", "status": "passed", "transport": "loopback-only", "pre_attempt_crash": "interrupted", "explicit_retry": "new-control-proof-and-attempt", "policy_result": "FAIL", "cross_project_read": "rejected", "result_sha256_before": before, "result_sha256_after": after, "synthetic_log_sentinels_absent": True, "source_sha256": {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths}}
+        report = {"kind": "synthetic-local-worker-process-restart", "status": "passed", "transport": "loopback-only", "pre_attempt_crash": "interrupted", "explicit_retry": "new-control-proof-and-attempt", "policy_result": "FAIL", "cross_project_read": "rejected", "result_sha256_before": before, "result_sha256_after": after, "evidence_sha256_before": evidence_before_hash, "evidence_sha256_after": evidence_after_hash, "synthetic_log_sentinels_absent": True, "source_sha256": {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths}}
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open("x", encoding="utf-8") as handle:

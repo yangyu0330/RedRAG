@@ -1,0 +1,28 @@
+{
+  "kind": "synthetic-local-worker-process-restart",
+  "status": "passed",
+  "transport": "loopback-only",
+  "pre_attempt_crash": "interrupted",
+  "explicit_retry": "new-control-proof-and-attempt",
+  "policy_result": "FAIL",
+  "cross_project_read": "rejected",
+  "result_sha256_before": "7f7b3c5b2b7c3afb760b8363de47809fd026d0ba1f329ff9ccd61732fc668631",
+  "result_sha256_after": "7f7b3c5b2b7c3afb760b8363de47809fd026d0ba1f329ff9ccd61732fc668631",
+  "evidence_sha256_before": "17c38204bb38b9895faffca995345a388e42f2bcd199aa2efb1a7af308a2dc0e",
+  "evidence_sha256_after": "17c38204bb38b9895faffca995345a388e42f2bcd199aa2efb1a7af308a2dc0e",
+  "synthetic_log_sentinels_absent": true,
+  "source_sha256": {
+    "experiments/m1_service/local_worker.py": "712825089df0ca2f3910c9cd5c81786d6ceaa5ee8079f53b1f3ff8fa3fb61245",
+    "experiments/m1_service/worker_restart_probe.py": "21b29a893c71d6be8970e737d05346830c10607d50e6a9ecc041d48c4f7eaf94",
+    "experiments/m1_service/local_api.py": "8044fbbd00b915f82c9db24a041c376f45eaaa5997d8a1db4e8a4ae7f6c97cf8",
+    "src/redrag/service/api.py": "e7adc9b55ac98dcb1c0215a139c9472c8e87a50f6e3be9c6e489f6d10f263a8d",
+    "src/redrag/service/store.py": "546ddbe54f7c85961b97221af6785ae66fca2eda9459846c6470278709fabdf5",
+    "src/redrag/service/runner.py": "c9d93192c023d6e05d05e89bce5a01b2030d88bc8f2d14ed30475c7f1e0a2a15",
+    "src/redrag/service/worker.py": "256f5b2cb625666e1ee902bf097fe2c0da0aed6df61d3696e9271d7f54580249",
+    "src/redrag/service/secrets.py": "492ffb0cac4dbd361ba250d7a7831c9f7b55dc309ade29070c81b1e4aa223dc7",
+    "src/redrag/service/migrations/009_control_challenges.sql": "7183e83b70edb24eac16588f1135239cbf8f1210591dadefd24c9c691fe001b5",
+    "src/redrag/service/migrations/010_retry_before_attempt.sql": "6f26820958b106b24f38acf137fb952a3b537d747d0ce5ffc83865be2ba89056",
+    "tests/test_service_postgres.py": "578de553891f2f0e92e0445b1314bc564acafba47fc0a276af6ac81ac3e29aa2",
+    "uv.lock": "b33703617faa50e6998441e91cb8ef611e3028df9ee3a8c2e5bf8e08b1005f03"
+  }
+}

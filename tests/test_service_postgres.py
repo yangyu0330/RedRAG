@@ -118,12 +118,22 @@ class ServicePostgresTests(unittest.TestCase):
         self.assertEqual(self.client.get(url, headers=self.headers(self.collector)).status_code, 401)
         self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.other_collector)).status_code, 404)
         self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.owner)).status_code, 401)
+        evidence_url = url + "/attempts/" + scope["attempt_id"] + "/evidence"
+        empty = self.client.get(evidence_url, headers=self.headers(self.owner))
+        self.assertEqual(empty.json(), {"status": "not_received", "evidence": None})
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.other_owner)).status_code, 404)
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.collector)).status_code, 401)
         wrong = self.evidence(scope)
         wrong["scope"]["observation_nonce"] = "wrong-nonce"
         for event in wrong["events"]:
             event["scope"]["observation_nonce"] = "wrong-nonce"
         self.assertEqual(self.client.post("/v1/evidence", json=wrong, headers=self.headers(self.collector)).status_code, 400)
         self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.collector)).status_code, 202)
+        saved = self.client.get(evidence_url, headers=self.headers(self.owner))
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.headers["cache-control"], "no-store")
+        self.assertEqual((saved.json()["status"], saved.json()["evidence"]["scope"]), ("available", scope))
+        self.assertEqual(self.client.get(url + "/attempts/not-an-attempt/evidence", headers=self.headers(self.owner)).status_code, 404)
         self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.collector)).status_code, 409)
         self.assertIsNotNone(self.store.get_run(self.project, run_id)["attempts"][0]["evidence_received_at"])
 
@@ -849,6 +859,9 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertIsNotNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
         self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 200)
         self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 200)
+        evidence_url = f"/v1/projects/{self.project}/runs/{run_id}/attempts/{scope['attempt_id']}/evidence"
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.owner)).json(), {"status": "deleted", "evidence": None})
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.other_owner)).status_code, 404)
         after = self.store.get_run(self.project, run_id)
         self.assertEqual(after["status"], "completed")
         self.assertIsNone(after["summary"])

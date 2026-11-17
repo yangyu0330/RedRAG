@@ -270,6 +270,19 @@ class Store:
             row["first_attempt_policy_counts"] = counts
             return row
 
+    def get_attempt_evidence(self, project_id: str, run_id: str, attempt_id: str) -> dict:
+        """Return only the stored allowlisted evidence for one owned attempt."""
+        project_id, run_id, attempt_id = map(_id, (project_id, run_id, attempt_id))
+        with self._connect() as db:
+            row = db.execute("SELECT evidence,purged_at FROM redrag.attempts WHERE project_id=%s AND run_id=%s AND attempt_id=%s", (project_id, run_id, attempt_id)).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        if row["purged_at"] is not None:
+            return {"status": "deleted", "evidence": None}
+        if row["evidence"] is None:
+            return {"status": "not_received", "evidence": None}
+        return {"status": "available", "evidence": row["evidence"]}
+
     def cancel(self, project_id: str, run_id: str) -> str:
         project_id, run_id = _id(project_id), _id(run_id)
         with self._connect() as db:
