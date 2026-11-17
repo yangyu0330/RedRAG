@@ -13,7 +13,7 @@
 - [실제 Qwen3 기록](../../experiments/m1_provenance/results/supported-qwen3-20261117.json): **22회 호출**, prompt 2650/completion 128 tokens, 152.735초. 11개 사례의 관측 on/off 요청 bytes·인증/검색·cache를 비교했다. 정상/결함/수정 pair는 `scope_satisfied`/`violations_found`/`scope_satisfied`, 정상 대조 누락 0. 금지 입력 뒤 앱 출력 REFUSE에도 정확한 model_use FAIL을 유지했고 source 변조는 PASS가 아니었다.
 - 위 실제 모델 실행 뒤 API 저장 allowlist를 보완했다. 실제 모델 snapshot hash는 원본 보고서에 보존했고 후속 변경은 189개 회귀로 검증했다. 같은 실행을 최신 변경 전체의 재실행으로 표현하지 않는다. 실제 모델·HTTP 합성 provider·실제 DB·외부 앱·HTTPS 배포를 구분한다.
 - 전체 회귀 이후 추가 입력 파라미터의 원문 우회 방지와 API의 독립 출력 FAIL 보존 사례를 보강했다. 관련 source 12개(12.921초), 기존 앱 on/off 2개(45.284초), 실제 DB 7개(14.581초)가 통과했다. 현재 전체 모음은 191개이며 원격 CI에서 전체를 확인한다.
-- 현재 #26의 새 head 원격 CI와 병합을 확인해야 한다. #11의 별도 직접 앱·전체 통합 검증과 #1은 미완료다. 공개 전 #10/#21 조건은 유지하며 호스팅·외부 참여자를 지금 요구하지 않는다.
+- `821aec9`의 [push CI](https://github.com/yangyu0330/RedRAG/actions/runs/44072693091)·[PR CI](https://github.com/yangyu0330/RedRAG/actions/runs/44072701588)가 191개 시험 통과(skip/예상 실패 없음)로 완료됐다. 2026-11-17 PR #26을 `b507f8e`로 main에 병합하고 #25를 닫았다. #11의 별도 직접 앱·최종 통합과 #1은 계속 진행 중이다. 공개 전 #10/#21 조건은 유지한다.
 
 ## M1-10 · [#11](https://github.com/yangyu0330/RedRAG/issues/11)
 
