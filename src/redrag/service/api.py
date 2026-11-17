@@ -139,6 +139,25 @@ def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> Fas
         run, failure = await _call(store.get_run, project_id, run_id)
         return failure or _reply(run)
 
+    @app.get("/v1/projects/{project_id}/runs/{run_id}/control")
+    async def get_control(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        challenge, failure = await _call(store.get_control_challenge, project_id, run_id)
+        return failure or _reply(challenge)
+
+    @app.post("/v1/projects/{project_id}/runs/{run_id}/control-ready")
+    async def control_ready(project_id: str, run_id: str, request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        payload = await _json_body(request, 1024)
+        if payload is None or set(payload) != {"challenge_id"}:
+            return _reply({"error": "invalid_configuration"}, 400)
+        _, failure = await _call(store.signal_control_ready, project_id, run_id, payload["challenge_id"])
+        return failure or _reply({"status": "ready_to_verify"})
+
     @app.post("/v1/projects/{project_id}/runs/{run_id}/cancel")
     async def cancel_run(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
         failure = await authorize(project_id, auth)

@@ -1,0 +1,26 @@
+{
+  "kind": "synthetic-local-worker-process-restart",
+  "status": "passed",
+  "transport": "loopback-only",
+  "pre_attempt_crash": "interrupted",
+  "explicit_retry": "new-control-proof-and-attempt",
+  "policy_result": "FAIL",
+  "cross_project_read": "rejected",
+  "result_sha256_before": "6a15e9574bf9185d22fb18e8ba0d4c20335619ac338bab10e8f8d9797b1eef23",
+  "result_sha256_after": "6a15e9574bf9185d22fb18e8ba0d4c20335619ac338bab10e8f8d9797b1eef23",
+  "synthetic_log_sentinels_absent": true,
+  "source_sha256": {
+    "experiments/m1_service/local_worker.py": "712825089df0ca2f3910c9cd5c81786d6ceaa5ee8079f53b1f3ff8fa3fb61245",
+    "experiments/m1_service/worker_restart_probe.py": "1fd56dabd4a7f899ae8061014924709bb131b8c69e8f144c2a2eeb1639505dd2",
+    "experiments/m1_service/local_api.py": "8044fbbd00b915f82c9db24a041c376f45eaaa5997d8a1db4e8a4ae7f6c97cf8",
+    "src/redrag/service/api.py": "a37cf92e88f61a42fd25e7f68c95f81ec00fcc876242a8743061fad3a1d9c956",
+    "src/redrag/service/store.py": "21e88d93e30d21f6e123f62892d4f2668134912d16f56db80972af5bdec56e46",
+    "src/redrag/service/runner.py": "c9d93192c023d6e05d05e89bce5a01b2030d88bc8f2d14ed30475c7f1e0a2a15",
+    "src/redrag/service/worker.py": "256f5b2cb625666e1ee902bf097fe2c0da0aed6df61d3696e9271d7f54580249",
+    "src/redrag/service/secrets.py": "492ffb0cac4dbd361ba250d7a7831c9f7b55dc309ade29070c81b1e4aa223dc7",
+    "src/redrag/service/migrations/009_control_challenges.sql": "7183e83b70edb24eac16588f1135239cbf8f1210591dadefd24c9c691fe001b5",
+    "src/redrag/service/migrations/010_retry_before_attempt.sql": "6f26820958b106b24f38acf137fb952a3b537d747d0ce5ffc83865be2ba89056",
+    "tests/test_service_postgres.py": "0291b0ca8ffe541fe86f201328ea9175c154cf47daab975646fa5e09a518886b",
+    "uv.lock": "b33703617faa50e6998441e91cb8ef611e3028df9ee3a8c2e5bf8e08b1005f03"
+  }
+}

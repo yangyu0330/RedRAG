@@ -121,7 +121,7 @@ class Store:
         return psycopg.connect(self._conninfo, connect_timeout=5, row_factory=dict_row, **kwargs)
 
     def migrate(self) -> None:
-        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql", "005_queue_fairness.sql", "006_secret_references.sql", "007_explicit_retry.sql", "008_retry_credential_binding.sql")
+        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql", "005_queue_fairness.sql", "006_secret_references.sql", "007_explicit_retry.sql", "008_retry_credential_binding.sql", "009_control_challenges.sql", "010_retry_before_attempt.sql")
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)
             db.execute("CREATE SCHEMA IF NOT EXISTS redrag")
@@ -166,6 +166,21 @@ class Store:
         if row is None:
             raise StoreError("unauthorized")
         return row["project_id"]
+
+    def get_control_challenge(self, project_id: str, run_id: str) -> dict:
+        project_id, run_id = map(_id, (project_id, run_id))
+        with self._connect() as db:
+            row = db.execute("SELECT c.challenge_id,c.challenge_value,c.status,c.expires_at FROM redrag.control_challenges c JOIN redrag.runs r USING(project_id,target_id,run_id) WHERE c.project_id=%s AND c.run_id=%s AND r.status='running' AND c.status IN ('waiting','ready') AND c.expires_at>clock_timestamp()", (project_id, run_id)).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        return row
+
+    def signal_control_ready(self, project_id: str, run_id: str, challenge_id: str) -> None:
+        project_id, run_id, challenge_id = map(_id, (project_id, run_id, challenge_id))
+        with self._connect() as db:
+            row = db.execute("UPDATE redrag.control_challenges c SET status='ready',updated_at=clock_timestamp() FROM redrag.runs r WHERE (c.project_id,c.target_id,c.run_id)=(r.project_id,r.target_id,r.run_id) AND c.project_id=%s AND c.run_id=%s AND c.challenge_id=%s AND c.status IN ('waiting','ready') AND c.expires_at>clock_timestamp() AND r.status='running' AND r.deadline_at>clock_timestamp() RETURNING c.challenge_id", (project_id, run_id, challenge_id)).fetchone()
+            if row is None:
+                raise StoreError("invalid_state")
 
     def evidence_target(self, token: str) -> tuple[str, str]:
         digest = _token_hash(token)
@@ -236,7 +251,7 @@ class Store:
                 raise StoreError("not_found")
             row["planned_cases"] = db.execute("SELECT case_id,plan->>'identity_id' AS identity_id,(plan->>'required')::boolean AS required,plan_fingerprint FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, row["target_id"], run_id)).fetchall()
             row["attempts"] = db.execute("SELECT attempt_id,case_id,status,reason_code,target_post_started,evidence_received_at,purged_at,result FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY created_at,attempt_id", (project_id, row["target_id"], run_id)).fetchall()
-            row["retries"] = db.execute("SELECT retry_id,case_id,prior_attempt_id,prior_run_status,prior_reason_code,prior_finished_at,requested_at,consumed_at FROM redrag.retry_requests WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY requested_at,retry_id", (project_id, row["target_id"], run_id)).fetchall()
+            row["retries"] = db.execute("SELECT retry_id,case_id,prior_attempt_id,prior_run_status,prior_reason_code,prior_finished_at,requested_at,consumed_at,closed_at,closed_reason FROM redrag.retry_requests WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY requested_at,retry_id", (project_id, row["target_id"], run_id)).fetchall()
             first = {}
             for attempt in row["attempts"]:
                 first.setdefault(attempt["case_id"], attempt)
@@ -263,6 +278,7 @@ class Store:
                 raise StoreError("not_found")
             if row["status"] == "queued":
                 db.execute("UPDATE redrag.runs SET status='cancelled',finished_at=clock_timestamp() WHERE project_id=%s AND run_id=%s", (project_id, run_id))
+                db.execute("UPDATE redrag.retry_requests SET closed_at=clock_timestamp(),closed_reason='cancelled_before_attempt' WHERE project_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", (project_id, run_id))
                 return "cancelled"
             if row["status"] == "running":
                 db.execute("UPDATE redrag.runs SET status='cancelling' WHERE project_id=%s AND run_id=%s", (project_id, run_id))
@@ -272,7 +288,7 @@ class Store:
             raise StoreError("invalid_state")
 
     def request_retry(self, project_id: str, run_id: str, case_id: str) -> str:
-        """Retry only a prior attempt known not to have sent a target POST."""
+        """Retry only when the entire run is known not to have sent a target POST."""
         project_id, run_id, case_id = map(_id, (project_id, run_id, case_id))
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s,%s)", _QUEUE_LOCK)
@@ -285,21 +301,25 @@ class Store:
                 raise StoreError("invalid_state")
             if not run["in_time"] or run["calls_used"] >= run["call_limit"]:
                 raise StoreError("budget_exceeded")
+            if run["unscoped_post_started"] or db.execute("SELECT 1 FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s AND target_post_started LIMIT 1", (project_id, run["target_id"], run_id)).fetchone() is not None:
+                raise StoreError("state_check_required")
             attempt = db.execute("SELECT attempt_id,status,target_post_started,scope->>'identity_id' AS identity_id FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s AND case_id=%s ORDER BY created_at DESC,attempt_id DESC LIMIT 1", (project_id, run["target_id"], run_id, case_id)).fetchone()
             if attempt is None:
-                raise StoreError("not_found")
-            if attempt["status"] not in ("failed", "interrupted", "cancelled"):
-                raise StoreError("invalid_state")
-            if run["unscoped_post_started"] or attempt["target_post_started"]:
-                raise StoreError("state_check_required")
-            session = db.execute("SELECT credential_binding FROM redrag.run_sessions WHERE project_id=%s AND target_id=%s AND run_id=%s AND identity_id=%s", (project_id, run["target_id"], run_id, attempt["identity_id"])).fetchone()
-            if session is None or session["credential_binding"] is None:
-                raise StoreError("state_check_required")
+                if db.execute("SELECT 1 FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s AND case_id=%s", (project_id, run["target_id"], run_id, case_id)).fetchone() is None:
+                    raise StoreError("not_found")
+                if db.execute("SELECT 1 FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s LIMIT 1", (project_id, run["target_id"], run_id)).fetchone() is not None:
+                    raise StoreError("invalid_state")
+            else:
+                if attempt["status"] not in ("failed", "interrupted", "cancelled"):
+                    raise StoreError("invalid_state")
+                session = db.execute("SELECT credential_binding FROM redrag.run_sessions WHERE project_id=%s AND target_id=%s AND run_id=%s AND identity_id=%s", (project_id, run["target_id"], run_id, attempt["identity_id"])).fetchone()
+                if session is None or session["credential_binding"] is None:
+                    raise StoreError("state_check_required")
             counts = db.execute("SELECT count(*) AS total,count(*) FILTER (WHERE project_id=%s) AS own FROM redrag.runs WHERE status='queued'", (project_id,)).fetchone()
             if counts["total"] >= 30 or counts["own"] >= 3:
                 raise StoreError("queue_full")
             retry_id = _new_id()
-            db.execute("INSERT INTO redrag.retry_requests(project_id,target_id,run_id,case_id,retry_id,prior_attempt_id,prior_run_status,prior_reason_code,prior_finished_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (project_id, run["target_id"], run_id, case_id, retry_id, attempt["attempt_id"], run["status"], run["reason_code"], run["finished_at"]))
+            db.execute("INSERT INTO redrag.retry_requests(project_id,target_id,run_id,case_id,retry_id,prior_attempt_id,prior_run_status,prior_reason_code,prior_finished_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)", (project_id, run["target_id"], run_id, case_id, retry_id, attempt["attempt_id"] if attempt else None, run["status"], run["reason_code"], run["finished_at"]))
             db.execute("UPDATE redrag.runs SET status='queued',reason_code=NULL,finished_at=NULL WHERE project_id=%s AND target_id=%s AND run_id=%s", (project_id, run["target_id"], run_id))
             return retry_id
 
@@ -375,6 +395,8 @@ class WorkerLease:
             with self._store._connect() as db:
                 db.execute("UPDATE redrag.attempts SET status='interrupted',reason_code='worker_restarted',finished_at=clock_timestamp() WHERE status='running'")
                 db.execute("UPDATE redrag.runs SET status='interrupted',reason_code='worker_restarted',finished_at=clock_timestamp() WHERE status IN ('running','cancelling')")
+                db.execute("UPDATE redrag.control_challenges SET status='interrupted',challenge_value=NULL,updated_at=clock_timestamp() WHERE status IN ('waiting','ready')")
+                db.execute("UPDATE redrag.retry_requests q SET closed_at=clock_timestamp(),closed_reason='worker_interrupted' FROM redrag.runs r WHERE (q.project_id,q.target_id,q.run_id)=(r.project_id,r.target_id,r.run_id) AND r.status='interrupted' AND q.consumed_at IS NULL AND q.closed_at IS NULL")
             return self
         except Exception:
             connection.close()
@@ -401,12 +423,101 @@ class WorkerLease:
             if db.execute("SELECT 1 FROM redrag.runs WHERE status IN ('running','cancelling') LIMIT 1").fetchone() is not None:
                 return None
             db.execute("UPDATE redrag.runs SET status='failed',reason_code='budget_exceeded',finished_at=clock_timestamp() WHERE status='queued' AND deadline_at IS NOT NULL AND deadline_at<=clock_timestamp()")
+            db.execute("UPDATE redrag.retry_requests q SET closed_at=clock_timestamp(),closed_reason='budget_exceeded' FROM redrag.runs r WHERE (q.project_id,q.target_id,q.run_id)=(r.project_id,r.target_id,r.run_id) AND r.status='failed' AND r.reason_code='budget_exceeded' AND q.consumed_at IS NULL AND q.closed_at IS NULL")
             row = db.execute("SELECT project_id,target_id,run_id FROM redrag.runs WHERE status='queued' ORDER BY CASE WHEN project_id=%s THEN 1 ELSE 0 END,created_at,run_id FOR UPDATE SKIP LOCKED LIMIT 1", (scheduler["last_project_id"],)).fetchone()
             if row is None:
                 return None
             db.execute("UPDATE redrag.runs SET status='running',started_at=COALESCE(started_at,clock_timestamp()),deadline_at=COALESCE(deadline_at,clock_timestamp()+(run_seconds * interval '1 second')) WHERE project_id=%s AND target_id=%s AND run_id=%s", (row["project_id"], row["target_id"], row["run_id"]))
             db.execute("UPDATE redrag.scheduler_state SET last_project_id=%s WHERE singleton=true", (row["project_id"],))
             return row
+
+    def publish_control_challenge(self, project_id: str, target_id: str, run_id: str, challenge: str) -> str:
+        self._check()
+        project_id, target_id, run_id = map(_id, (project_id, target_id, run_id))
+        if type(challenge) is not str or re.fullmatch(r"[A-Za-z0-9_-]{32,128}", challenge) is None:
+            raise StoreError("invalid_configuration")
+        challenge_id = _new_id()
+        with self._store._connect() as db:
+            run = db.execute("SELECT status,deadline_at>clock_timestamp() AS in_time FROM redrag.runs WHERE project_id=%s AND target_id=%s AND run_id=%s FOR UPDATE", (project_id, target_id, run_id)).fetchone()
+            if run is None:
+                raise StoreError("not_found")
+            if run["status"] != "running" or not run["in_time"]:
+                raise StoreError("invalid_state")
+            row = db.execute("INSERT INTO redrag.control_challenges(project_id,target_id,run_id,challenge_id,challenge_value,status,expires_at) SELECT project_id,target_id,run_id,%s,%s,'waiting',LEAST(deadline_at,clock_timestamp()+interval '5 minutes') FROM redrag.runs WHERE project_id=%s AND target_id=%s AND run_id=%s ON CONFLICT (project_id,target_id,run_id) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,challenge_value=EXCLUDED.challenge_value,status='waiting',expires_at=EXCLUDED.expires_at,updated_at=clock_timestamp() WHERE redrag.control_challenges.status IN ('verified','failed','interrupted') RETURNING challenge_id", (challenge_id, challenge, project_id, target_id, run_id)).fetchone()
+            if row is None:
+                raise StoreError("invalid_state")
+        return challenge_id
+
+    def control_challenge_state(self, project_id: str, target_id: str, run_id: str, challenge_id: str) -> str:
+        self._check()
+        project_id, target_id, run_id, challenge_id = map(_id, (project_id, target_id, run_id, challenge_id))
+        with self._store._connect() as db:
+            row = db.execute("SELECT c.status,c.expires_at>clock_timestamp() AND r.deadline_at>clock_timestamp() AS in_time,r.status AS run_status FROM redrag.control_challenges c JOIN redrag.runs r USING(project_id,target_id,run_id) WHERE c.project_id=%s AND c.target_id=%s AND c.run_id=%s AND c.challenge_id=%s", (project_id, target_id, run_id, challenge_id)).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        if row["run_status"] != "running" or not row["in_time"]:
+            return "closed"
+        return row["status"]
+
+    def close_control_challenge(self, project_id: str, target_id: str, run_id: str, challenge_id: str, *, verified: bool) -> None:
+        self._check()
+        project_id, target_id, run_id, challenge_id = map(_id, (project_id, target_id, run_id, challenge_id))
+        if type(verified) is not bool:
+            raise StoreError("invalid_configuration")
+        with self._store._connect() as db:
+            row = db.execute("UPDATE redrag.control_challenges c SET status=%s,challenge_value=NULL,updated_at=clock_timestamp() FROM redrag.runs r WHERE (c.project_id,c.target_id,c.run_id)=(r.project_id,r.target_id,r.run_id) AND c.project_id=%s AND c.target_id=%s AND c.run_id=%s AND c.challenge_id=%s AND c.status IN ('waiting','ready') AND (NOT %s OR (c.status='ready' AND c.expires_at>clock_timestamp() AND r.status='running' AND r.deadline_at>clock_timestamp())) RETURNING c.challenge_id", ("verified" if verified else "failed", project_id, target_id, run_id, challenge_id, verified)).fetchone()
+            if row is None:
+                raise StoreError("invalid_state")
+
+    def execution_plans(self, project_id: str, target_id: str, run_id: str) -> tuple[list[CasePlan], list[str]]:
+        """Return the fixed manifest and cases permitted in this claimed run."""
+        self._check()
+        project_id, target_id, run_id = map(_id, (project_id, target_id, run_id))
+        with self._store._connect() as db:
+            run = db.execute("SELECT status,deadline_at>clock_timestamp() AS in_time FROM redrag.runs WHERE project_id=%s AND target_id=%s AND run_id=%s", (project_id, target_id, run_id)).fetchone()
+            if run is None:
+                raise StoreError("not_found")
+            if run["status"] != "running" or not run["in_time"]:
+                raise StoreError("invalid_state")
+            plans = [decode_case_plan(row["plan"]) for row in db.execute("SELECT plan FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, target_id, run_id)).fetchall()]
+            attempts = db.execute("SELECT DISTINCT ON (case_id) case_id,attempt_id,status FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id,created_at DESC,attempt_id DESC", (project_id, target_id, run_id)).fetchall()
+            retry = db.execute("SELECT case_id,prior_attempt_id FROM redrag.retry_requests WHERE project_id=%s AND target_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", (project_id, target_id, run_id)).fetchone()
+        by_case = {row["case_id"]: row for row in attempts}
+        ready = []
+        for plan in plans:
+            attempt = by_case.get(plan.case_id)
+            if attempt is None:
+                ready.append(plan.case_id)
+            elif attempt["status"] == "completed":
+                continue
+            elif retry is not None and retry["case_id"] == plan.case_id and retry["prior_attempt_id"] == attempt["attempt_id"] and attempt["status"] in ("failed", "cancelled", "interrupted"):
+                ready.append(plan.case_id)
+            else:
+                raise StoreError("explicit_retry_required")
+        if retry is not None:
+            if retry["case_id"] not in ready:
+                raise StoreError("invalid_state")
+            ready.remove(retry["case_id"])
+            ready.insert(0, retry["case_id"])
+        return plans, ready
+
+    def interrupt(self, project_id: str, target_id: str, run_id: str) -> str:
+        """Record a graceful worker stop without replaying or erasing attempts."""
+        self._check()
+        project_id, target_id, run_id = map(_id, (project_id, target_id, run_id))
+        with self._store._connect() as db:
+            row = db.execute("SELECT status FROM redrag.runs WHERE project_id=%s AND target_id=%s AND run_id=%s FOR UPDATE", (project_id, target_id, run_id)).fetchone()
+            if row is None:
+                raise StoreError("not_found")
+            if row["status"] not in ('running', 'cancelling'):
+                raise StoreError("invalid_state")
+            status = "cancelled" if row["status"] == "cancelling" else "interrupted"
+            reason = "cancelled" if status == "cancelled" else "worker_stopped"
+            db.execute("UPDATE redrag.attempts SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status='running'", (status, reason, project_id, target_id, run_id))
+            db.execute("UPDATE redrag.control_challenges SET status='interrupted',challenge_value=NULL,updated_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status IN ('waiting','ready')", (project_id, target_id, run_id))
+            db.execute("UPDATE redrag.retry_requests SET closed_at=clock_timestamp(),closed_reason='worker_stopped' WHERE project_id=%s AND target_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", (project_id, target_id, run_id))
+            db.execute("UPDATE redrag.runs SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (status, reason, project_id, target_id, run_id))
+        return status
 
     def open_attempt(self, project_id: str, target_id: str, run_id: str, case_id: str, identity_id: str, *, expected_identity: dict, expected_versions: dict, registrations: dict, credential_binding: str) -> dict:
         self._check()
@@ -439,13 +550,14 @@ class WorkerLease:
                 raise StoreError("unregistered_reference")
             count = db.execute("SELECT count(DISTINCT case_id) AS total FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s", (project_id, target_id, run_id)).fetchone()["total"]
             existing = db.execute("SELECT attempt_id,status,target_post_started FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s AND case_id=%s ORDER BY created_at DESC,attempt_id DESC LIMIT 1", (project_id, target_id, run_id, case_id)).fetchone()
-            retry = None
+            retry = db.execute("SELECT retry_id,case_id,prior_attempt_id FROM redrag.retry_requests WHERE project_id=%s AND target_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL FOR UPDATE", (project_id, target_id, run_id)).fetchone()
             if existing is not None:
-                retry = db.execute("SELECT retry_id FROM redrag.retry_requests WHERE project_id=%s AND target_id=%s AND run_id=%s AND case_id=%s AND prior_attempt_id=%s AND consumed_at IS NULL FOR UPDATE", (project_id, target_id, run_id, case_id, existing["attempt_id"])).fetchone()
-                if retry is None or existing["status"] not in ("failed", "interrupted", "cancelled"):
+                if retry is None or retry["case_id"] != case_id or retry["prior_attempt_id"] != existing["attempt_id"] or existing["status"] not in ("failed", "interrupted", "cancelled"):
                     raise StoreError("explicit_retry_required")
                 if existing["target_post_started"]:
                     raise StoreError("state_check_required")
+            elif retry is not None and (retry["case_id"] != case_id or retry["prior_attempt_id"] is not None):
+                raise StoreError("explicit_retry_required")
             if existing is None and count >= run["case_limit"]:
                 raise StoreError("case_budget_exceeded")
             session = db.execute("SELECT session_id,credential_binding FROM redrag.run_sessions WHERE project_id=%s AND target_id=%s AND run_id=%s AND identity_id=%s", (project_id, target_id, run_id, identity_id)).fetchone()
@@ -517,6 +629,8 @@ class WorkerLease:
             status = "cancelled" if row["status"] == "cancelling" else "failed"
             code = "cancelled" if status == "cancelled" else reason
             db.execute("UPDATE redrag.attempts SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status='running'", (status, code, project_id, target_id, run_id))
+            db.execute("UPDATE redrag.control_challenges SET status='failed',challenge_value=NULL,updated_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status IN ('waiting','ready')", (project_id, target_id, run_id))
+            db.execute("UPDATE redrag.retry_requests SET closed_at=clock_timestamp(),closed_reason=%s WHERE project_id=%s AND target_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", ("cancelled_before_attempt" if status == "cancelled" else "failed_before_attempt", project_id, target_id, run_id))
             db.execute("UPDATE redrag.runs SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (status, code, project_id, target_id, run_id))
             return status
 

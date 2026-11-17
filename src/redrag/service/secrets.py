@@ -24,6 +24,17 @@ def _aad(project_id: str, target_id: str, secret_id: str, revision: str, key_rev
     return json.dumps(["redrag-secret-v1", project_id, target_id, secret_id, revision, key_revision], ensure_ascii=True, separators=(",", ":")).encode("ascii")
 
 
+def read_vault_key(stream) -> bytes:
+    """Read one 32-byte key frame from a trusted binary pipe or secret source."""
+    try:
+        key = stream.read(32)
+    except Exception:
+        raise StoreError("key_unavailable") from None
+    if type(key) is not bytes or len(key) != 32:
+        raise StoreError("key_unavailable")
+    return key
+
+
 class SecretVault:
     def __init__(self, store: Store, keys: dict[str, bytes], *, current_revision: str):
         if not isinstance(store, Store) or type(keys) is not dict or not keys or len(keys) > 16:

@@ -17,12 +17,14 @@ from fastapi.testclient import TestClient
 
 from redrag.core.evidence import VERSION_KEYS
 from redrag.connector.client import Account, JsonMapping, QueryResult, Target
+from redrag.connector.transport import ConnectorError
 from redrag.core.judge import CasePlan, fingerprint_policy, fingerprint_question, fingerprint_conditions
 from redrag.observer.export import EvidenceExporter, ExportPolicy
 from redrag.service.api import create_api
 from redrag.service.runner import make_connector, run_case
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError
+from redrag.service.worker import CaseInput, LocalWorker, RunInput
 from support.local_transport import LocalFixtureTransport
 from test_http_connector import FixtureServer, Handler
 
@@ -138,6 +140,263 @@ class ServicePostgresTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             outcomes = list(pool.map(submit, range(2)))
         self.assertCountEqual(outcomes, ["accepted", "nonce_used"])
+
+    def test_control_handoff_requires_owner_and_real_target_proof(self):
+        run_id = self.enqueue(case_limit=1, call_limit=6)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        server = FixtureServer(("127.0.0.1", 0), Handler)
+        server.records = []; server.challenge = "wrong"; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            challenge_id = self.worker.publish_control_challenge(self.project, self.target, run_id, connector.challenge_value)
+            root = f"/v1/projects/{self.project}/runs/{run_id}"
+            self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.other_owner)).status_code, 404)
+            challenge = self.client.get(root + "/control", headers=self.headers(self.owner))
+            self.assertEqual(challenge.status_code, 200)
+            self.assertEqual((challenge.json()["challenge_id"], challenge.json()["challenge_value"]), (challenge_id, connector.challenge_value))
+            self.assertEqual(challenge.headers["cache-control"], "no-store")
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": "wrong"}, headers=self.headers(self.owner)).status_code, 409)
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.other_owner)).status_code, 404)
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.owner)).status_code, 200)
+            self.assertEqual(self.worker.control_challenge_state(self.project, self.target, run_id, challenge_id), "ready")
+            with self.assertRaises(ConnectorError):
+                connector.verify_target_control()
+            self.worker.close_control_challenge(self.project, self.target, run_id, challenge_id, verified=False)
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            next_id = self.worker.publish_control_challenge(self.project, self.target, run_id, connector.challenge_value)
+            self.assertNotEqual(challenge_id, next_id)
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.owner)).status_code, 409)
+            server.challenge = connector.challenge_value
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": next_id}, headers=self.headers(self.owner)).status_code, 200)
+            connector.verify_target_control()
+            self.worker.close_control_challenge(self.project, self.target, run_id, next_id, verified=True)
+            self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.owner)).status_code, 404)
+            with self.store._connect() as db:
+                saved = db.execute("SELECT status,challenge_value FROM redrag.control_challenges WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+            self.assertEqual(saved, {"status": "verified", "challenge_value": None})
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_expired_or_interrupted_control_handoff_is_not_reused(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        challenge_id = self.worker.publish_control_challenge(self.project, self.target, run_id, "x" * 40)
+        root = f"/v1/projects/{self.project}/runs/{run_id}"
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.control_challenges SET expires_at=clock_timestamp()-interval '1 second' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.owner)).status_code, 404)
+        self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.owner)).status_code, 409)
+        self.worker.__exit__(None, None, None)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.store.get_run(self.project, run_id)["status"], "interrupted")
+        with self.store._connect() as db:
+            saved = db.execute("SELECT status,challenge_value FROM redrag.control_challenges WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+        self.assertEqual(saved, {"status": "interrupted", "challenge_value": None})
+
+    def test_pre_attempt_failure_and_cancelled_retry_keep_history_and_budget(self):
+        run_id = self.enqueue(case_limit=2, call_limit=6)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        self.worker.publish_control_challenge(self.project, self.target, run_id, "x" * 40)
+        self.worker.reserve_call(self.project, self.target, run_id)
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        root = f"/v1/projects/{self.project}/runs/{run_id}"
+        first = self.client.post(root + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(self.client.post(root + "/cancel", headers=self.headers(self.owner)).status_code, 200)
+        second = self.client.post(root + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        args = dict(expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        with self.assertRaises(StoreError) as caught:
+            self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", **args)
+        self.assertEqual(caught.exception.code, "explicit_retry_required")
+        self.worker.open_attempt(self.project, self.target, run_id, "case-1", "member-a", **args)
+        saved = self.store.get_run(self.project, run_id)
+        self.assertEqual(saved["calls_used"], 1)
+        self.assertEqual(len(saved["attempts"]), 1)
+        self.assertEqual(len(saved["retries"]), 2)
+        self.assertIsNone(saved["retries"][0]["prior_attempt_id"])
+        self.assertEqual(saved["retries"][0]["closed_reason"], "cancelled_before_attempt")
+        self.assertIsNotNone(saved["retries"][1]["consumed_at"])
+
+    def test_retry_refuses_any_prior_post_in_run_even_when_later_case_was_not_sent(self):
+        run_id = self.enqueue(case_limit=2, call_limit=6)
+        scope = self.start(run_id)
+        self.worker.mark_target_post(scope)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        response = QueryResult(scope=scope, answer="synthetic answer", evidence_status="missing", evidence=None)
+        self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=response, account=account, question="synthetic question", question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        response = self.client.post(f"/v1/projects/{self.project}/runs/{run_id}/retry", json={"case_id": "case-2"}, headers=self.headers(self.owner))
+        self.assertEqual((response.status_code, response.json()["error"]), (409, "state_check_required"))
+        self.assertEqual(len(self.store.get_run(self.project, run_id)["attempts"]), 2)
+
+    def test_local_worker_processes_authenticated_api_queue_after_target_proof(self):
+        owner = self
+
+        class SdkSink:
+            def send(self, payload):
+                response = owner.client.post("/v1/evidence", content=payload, headers=owner.headers(owner.collector))
+                if response.status_code != 202:
+                    raise RuntimeError("synthetic export failed")
+
+        class InstrumentedFixture(Handler):
+            def _send(self, status, body, content_type="application/json"):
+                if self.command == "POST" and self.path == "/chat" and status == 200:
+                    evidence = body.pop("evidence")
+                    evidence["events"][3]["documents"] = [{"doc_id": "private:salary", "version": "v1", "chunk_id": "chunk-1", "source_binding": "claimed", "fingerprint": {"algorithm": "hmac-sha256", "key_version": "synthetic-1", "digest": "b" * 64}, "transform": "exact", "input_location": {"message_index": 0, "part_index": None, "start_char": 0, "end_char": 4}}]
+                    policy = ExportPolicy(trusted_scope=evidence["scope"], trusted_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, trusted_versions={key: evidence[key] for key in VERSION_KEYS}, registered_sources={('private:salary', 'v1', 'chunk-1')}, registered_calls={'call-1'}, registered_key_versions={'synthetic-1'}, forbidden_values=(owner.collector, "synthetic-token-a"))
+                    EvidenceExporter(policy, SdkSink()).export(evidence)
+                return super()._send(status, body, content_type)
+
+        server = FixtureServer(("127.0.0.1", 0), InstrumentedFixture)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        body = {"target_id": self.target, "policy_id": self.policy["policy_id"], "policy_revision": self.policy["revision"], "cases": self.plans(1), "call_limit": 5, "run_seconds": 300}
+        queued = self.client.post(f"/v1/projects/{self.project}/runs", json=body, headers=self.headers(self.owner))
+        self.assertEqual(queued.status_code, 202)
+        run_id = queued.json()["run_id"]
+        self.runs.append(run_id)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        case = CaseInput("case-1", account, "synthetic question", {key: self.evidence_fixture[key] for key in VERSION_KEYS}, refs, b"q" * 32, self.conditions(), b"c" * 32)
+        spec = RunInput(self.target_config, (case,))
+        worker = LocalWorker(self.store, lambda project, target, run: spec if (project, target, run) == (self.project, self.target, run_id) else None, poll_seconds=0.05)
+        stop = threading.Event()
+        failures = []
+        def serve():
+            try:
+                worker.serve(stop)
+            except Exception as exc:
+                failures.append(type(exc).__name__)
+        thread = threading.Thread(target=serve, daemon=True)
+        def local_connector(*args, **kwargs):
+            connector = make_connector(*args, **kwargs)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            return connector
+        try:
+            with patch("redrag.service.worker.make_connector", side_effect=local_connector):
+                thread.start()
+                root = f"/v1/projects/{self.project}/runs/{run_id}"
+                deadline = time.monotonic() + 15
+                challenge = None
+                while time.monotonic() < deadline:
+                    response = self.client.get(root + "/control", headers=self.headers(self.owner))
+                    if response.status_code == 200:
+                        challenge = response.json()
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(challenge)
+                self.assertEqual(server.records, [])
+                self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.other_owner)).status_code, 404)
+                server.challenge = challenge["challenge_value"]
+                ready = self.client.post(root + "/control-ready", json={"challenge_id": challenge["challenge_id"]}, headers=self.headers(self.owner))
+                self.assertEqual(ready.status_code, 200)
+                deadline = time.monotonic() + 15
+                state = None
+                while time.monotonic() < deadline:
+                    state = self.store.get_run(self.project, run_id)
+                    if state["status"] in ("completed", "failed", "interrupted", "cancelled"):
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(state)
+                self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "violations_found"))
+                self.assertEqual(state["attempts"][0]["result"]["policy_status"], "FAIL")
+                self.assertEqual(state["calls_used"], 3)
+                self.assertNotIn("synthetic-token-a", json.dumps(state, default=str))
+        finally:
+            stop.set(); thread.join(5)
+            server.shutdown(); server.server_close(); server_thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(failures, [])
+
+    def test_worker_rejects_changed_question_before_target_contact(self):
+        run_id = self.enqueue(case_limit=1)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        case = CaseInput("case-1", account, "SYNTHETIC-CHANGED-QUESTION", {key: self.evidence_fixture[key] for key in VERSION_KEYS}, refs, b"q" * 32, self.conditions(), b"c" * 32)
+        worker = LocalWorker(self.store, lambda *_scope: RunInput(self.target_config, (case,)))
+        with self.store.worker() as lease:
+            self.assertTrue(worker.run_one(lease, threading.Event()))
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual((state["status"], state["reason_code"], state["calls_used"]), ("failed", "worker_error", 0))
+        self.assertEqual(state["attempts"], [])
+        self.assertEqual(state["first_attempt_policy_counts"]["NOT_EXECUTED"], 1)
+        self.assertNotIn("SYNTHETIC-CHANGED-QUESTION", json.dumps(state, default=str))
+        retry = self.client.post(f"/v1/projects/{self.project}/runs/{run_id}/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual(retry.status_code, 202)
+
+    def test_worker_stop_and_cancellation_interrupt_control_wait_without_post(self):
+        run_id = self.enqueue(case_limit=1)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        case = CaseInput("case-1", account, "synthetic question", {key: self.evidence_fixture[key] for key in VERSION_KEYS}, refs, b"q" * 32, self.conditions(), b"c" * 32)
+        worker = LocalWorker(self.store, lambda *_scope: RunInput(self.target_config, (case,)), poll_seconds=0.05)
+        root = f"/v1/projects/{self.project}/runs/{run_id}"
+        failures = []
+        def serve(stop):
+            try:
+                worker.serve(stop)
+            except Exception as exc:
+                failures.append(type(exc).__name__)
+        def await_control():
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                response = self.client.get(root + "/control", headers=self.headers(self.owner))
+                if response.status_code == 200:
+                    return response.json()
+                time.sleep(0.05)
+            self.fail("worker did not publish a control challenge")
+        first_stop = threading.Event()
+        first = threading.Thread(target=serve, args=(first_stop,), daemon=True)
+        first.start()
+        try:
+            first_challenge = await_control()
+        finally:
+            first_stop.set(); first.join(5)
+        self.assertFalse(first.is_alive())
+        stopped = self.store.get_run(self.project, run_id)
+        self.assertEqual((stopped["status"], stopped["reason_code"], stopped["calls_used"]), ("interrupted", "worker_stopped", 0))
+        self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.owner)).status_code, 404)
+        self.assertEqual(self.client.post(root + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner)).status_code, 202)
+        second_stop = threading.Event()
+        second = threading.Thread(target=serve, args=(second_stop,), daemon=True)
+        second.start()
+        try:
+            second_challenge = await_control()
+            self.assertNotEqual(first_challenge["challenge_id"], second_challenge["challenge_id"])
+            self.assertEqual(self.client.post(root + "/cancel", headers=self.headers(self.owner)).status_code, 200)
+            deadline = time.monotonic() + 10
+            state = None
+            while time.monotonic() < deadline:
+                state = self.store.get_run(self.project, run_id)
+                if state["status"] == "cancelled":
+                    break
+                time.sleep(0.05)
+            self.assertEqual((state["status"], state["calls_used"]), ("cancelled", 0))
+            self.assertEqual(state["retries"][0]["closed_reason"], "cancelled_before_attempt")
+            self.assertEqual(state["attempts"], [])
+        finally:
+            second_stop.set(); second.join(5)
+        self.assertFalse(second.is_alive())
+        self.assertEqual(failures, [])
 
     def test_manifest_is_fixed_before_queue_and_sessions_follow_identity(self):
         cases = self.plans()
