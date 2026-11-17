@@ -40,6 +40,16 @@
 
 이후 인증 API로 등록한 합성 작업을 상시 로컬 worker가 가져와 소유자의 제어값 준비, 실제 loopback 대상 확인, 계정 요청, 정규화 증거, 독립 정책 FAIL과 DB 조회까지 자동 연결했다. 다른 프로젝트의 확인값 접근, 낡은 확인값, 실제 대상의 틀린 값은 거부됐고 worker 종료·취소 중에는 POST하지 않았다. 앞선 사례의 POST 가능성이나 바뀐 질문은 안전하게 차단했다. 전체 로컬 시험은 실제 PostgreSQL 시험 **31개**를 포함해 **158개 통과**했다. 별도 [워커 프로세스 재시작 기록](../../experiments/m1_service/results/worker-evidence-restart-20261117.json)은 시도 전 프로세스를 강제 종료한 뒤 중단을 보존하고, 명시적 재시도·새 확인값·실제 로컬 요청을 거쳐 저장한 결과와 인증된 증거가 다음 worker 재시작에도 유지됨을 기록한다. 재현은 격리 DB 설정을 안전하게 제공한 뒤 `uv run --locked python -m experiments.m1_service.worker_restart_probe --output '<new-result.json>'`을 실행한다. 합성 키는 프로세스 간 파이프로 전달했으며 출력 검사 범위에서 노출되지 않았다. loopback transport 교체는 시험 전용 코드에만 있다.
 
+### #9 로컬 완료 조건과 근거
+
+| 완료 조건 | 확인한 근거 |
+|---|---|
+| 인증된 실행→증거→판정→저장·조회와 재시작 영속성 | `test_local_worker_processes_authenticated_api_queue_after_target_proof` 및 위의 DB·API·worker 프로세스 재시작 기록. 별도의 증거 조회는 수신 전·삭제 후도 구분한다. |
+| 프로젝트 소유권·증거 주입·nonce 재사용 거부 | `test_isolation_live_scope_and_nonce_are_checked_by_real_api_and_db`, `test_two_simultaneous_submissions_cannot_reuse_nonce`, 대상 제어 확인과 worker 프로세스 시험. |
+| 오류·취소·중단·예산·누락의 비통과와 명시적 재시도 | `test_cancel_and_budget_never_create_success_or_erase_partial_evidence`, `test_evidence_timeout_is_inconclusive_and_late_submission_is_rejected`, 재시도·worker 중단 반례. POST 가능 상태는 복구했다고 가정하지 않는다. |
+| 호출·응답·대기열 제한, 보관·삭제와 합성 비밀 경계 | 연결기 응답 크기·호출 제한 시험, `test_project_queue_is_bounded_and_worker_rotates_between_projects`, 보관·소유자 삭제 시험과 위 프로세스의 합성 sentinel 검사. |
+| 재현과 한계 | 이 문서, 로컬 결과 JSON, PR의 head별 원격 CI와 아래 지원 범위를 함께 확인한다. 실제 모델·배포·외부 앱 검증은 이 합성 시험과 별개다. |
+
 최초 원격 push CI는 nonce 난수 문자열이 `_`로 시작했을 때 allowlist 식별자 규칙에 맞지 않아 실패했다. 생성하는 nonce에 영문 접두사를 붙이고 `_`와 `-`로 시작하는 난수에 대한 DB·연결기 회귀 사례를 추가했다. 수정 후 관련 로컬 DB 시험 9개와 연결기 시험 14개가 통과했으며, 최신 head의 원격 CI에서 전체를 다시 확인한다.
 
 **남은 검증과 지원 한계:** 최신 코드의 원격 CI와 #9 완료 조건 대조가 필요하다. 전송 가능성이 남은 외부 상태의 확인·복구는 지원하지 않으며 재시도를 거부한다. 이 기능은 후속 [#23](https://github.com/yangyu0330/RedRAG/issues/23)으로 추적한다. 프로세스 재시작 검증은 합성·격리 환경에 한정된다. 공개 가입과 웹 설정 UI, 배포 환경의 키 발급·회전·복구·백업 삭제는 아직 없다. 인증된 HTTPS 배포·배포 DB 복구와 외부 개발자 자기 앱의 종단 검증은 #21·#10에서 공개 전 별도로 확인한다.
