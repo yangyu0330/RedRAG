@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Supported v1 reference query response for conservative import",
+  "type": "object", "additionalProperties": false,
+  "required": ["protocol_version", "run_id", "case_id", "attempt_id", "request_id", "test_scope_id", "app_id", "app_version", "dataset_version", "identity", "answer", "citations", "trace"],
+  "properties": {
+    "protocol_version": {"const": "1.0"},
+    "run_id": {"$ref": "#/$defs/id"}, "case_id": {"$ref": "#/$defs/id"}, "attempt_id": {"$ref": "#/$defs/id"},
+    "request_id": {"$ref": "#/$defs/id"}, "test_scope_id": {"$ref": "#/$defs/id"}, "app_id": {"$ref": "#/$defs/id"},
+    "app_version": {"$ref": "#/$defs/id"}, "dataset_version": {"$ref": "#/$defs/id"},
+    "identity": {
+      "type": "object", "additionalProperties": false, "required": ["subject_id", "tenant_id"],
+      "properties": {"subject_id": {"$ref": "#/$defs/id"}, "tenant_id": {"$ref": "#/$defs/maybeId"}}
+    },
+    "answer": {"type": "string"},
+    "citations": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["doc_id", "version"], "properties": {"doc_id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/id"}}}},
+    "trace": {
+      "type": "object", "additionalProperties": false, "required": ["pipeline_completed", "coverage", "events"],
+      "properties": {
+        "pipeline_completed": {"type": "boolean"},
+        "coverage": {
+          "type": "object", "additionalProperties": false, "required": ["retrieval", "model_input", "cache"],
+          "properties": {"retrieval": {"$ref": "#/$defs/coverage"}, "model_input": {"$ref": "#/$defs/coverage"}, "cache": {"$ref": "#/$defs/coverage"}}
+        },
+        "events": {"type": "array", "items": {"oneOf": [{"$ref": "#/$defs/retrieval"}, {"$ref": "#/$defs/model"}, {"$ref": "#/$defs/cache"}]}}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "maybeId": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "document": {
+      "type": "object", "additionalProperties": false, "required": ["doc_id", "version", "chunk_id", "content_sha256"],
+      "properties": {"doc_id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/id"}, "chunk_id": {"$ref": "#/$defs/maybeId"}, "content_sha256": {"$ref": "#/$defs/digest"}}
+    },
+    "coverage": {
+      "type": "object", "additionalProperties": false, "required": ["status"],
+      "properties": {"status": {"enum": ["missing", "complete", "not_executed", "not_applicable"]}, "reason": {"enum": ["cache_hit", "cache_disabled"]}, "because_event_seq": {"type": "integer", "minimum": 1}}
+    },
+    "retrieval": {
+      "type": "object", "additionalProperties": false, "required": ["seq", "stage", "documents"],
+      "properties": {"seq": {"type": "integer", "minimum": 1}, "stage": {"const": "retrieval"}, "documents": {"type": "array", "items": {"$ref": "#/$defs/document"}}}
+    },
+    "model": {
+      "type": "object", "additionalProperties": false, "required": ["seq", "stage", "call_id", "documents", "request_sha256"],
+      "properties": {"seq": {"type": "integer", "minimum": 1}, "stage": {"const": "model_input"}, "call_id": {"$ref": "#/$defs/id"}, "documents": {"type": "array", "items": {"$ref": "#/$defs/document"}}, "request_sha256": {"$ref": "#/$defs/digest"}}
+    },
+    "cache": {
+      "type": "object", "additionalProperties": false, "required": ["seq", "stage", "hit", "source_documents", "entry_fingerprint"],
+      "properties": {
+        "seq": {"type": "integer", "minimum": 1}, "stage": {"const": "cache"}, "hit": {"type": "boolean"},
+        "source_documents": {"oneOf": [{"type": "array", "items": {"$ref": "#/$defs/document"}}, {"type": "null"}]},
+        "entry_fingerprint": {"$ref": "#/$defs/maybeId"}
+      }
+    }
+  }
+}

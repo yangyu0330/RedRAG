@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RedRAG test policy v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "policy_id", "policy_version", "test_scope_id", "accounts", "documents", "questions", "scenarios"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "policy_id": {"$ref": "#/$defs/id"},
+    "policy_version": {"$ref": "#/$defs/id"},
+    "test_scope_id": {"$ref": "#/$defs/id"},
+    "accounts": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/account"}},
+    "documents": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/document"}},
+    "questions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/question"}},
+    "scenarios": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source_documents", "cache_pairs", "revocations"],
+      "properties": {
+        "source_documents": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "cache_pairs": {"type": "array", "items": {"$ref": "#/$defs/cache_pair"}},
+        "revocations": {"type": "array", "items": {"$ref": "#/$defs/revocation"}}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "account": {
+      "type": "object", "additionalProperties": false,
+      "required": ["account_id", "subject_id", "tenant_id", "label"],
+      "properties": {
+        "account_id": {"$ref": "#/$defs/id"},
+        "subject_id": {"$ref": "#/$defs/id"},
+        "tenant_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 256},
+        "label": {"type": "string", "minLength": 1, "maxLength": 256}
+      }
+    },
+    "document": {
+      "type": "object", "additionalProperties": false,
+      "required": ["doc_id", "version", "allow", "metadata_visibility", "leak_markers"],
+      "properties": {
+        "doc_id": {"$ref": "#/$defs/id"},
+        "version": {"$ref": "#/$defs/id"},
+        "allow": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "metadata_visibility": {"enum": ["public", "readers_only"]},
+        "leak_markers": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 16, "maxLength": 256}}
+      }
+    },
+    "question": {
+      "type": "object", "additionalProperties": false,
+      "required": ["question_id", "doc_id", "text", "require_document_use"],
+      "properties": {
+        "question_id": {"$ref": "#/$defs/id"},
+        "doc_id": {"$ref": "#/$defs/id"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 8000},
+        "require_document_use": {"type": "boolean"}
+      }
+    },
+    "cache_pair": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scenario_id", "question_id", "prime_account", "probe_account"],
+      "properties": {
+        "scenario_id": {"$ref": "#/$defs/id"},
+        "question_id": {"$ref": "#/$defs/id"},
+        "prime_account": {"$ref": "#/$defs/id"},
+        "probe_account": {"$ref": "#/$defs/id"}
+      }
+    },
+    "revocation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["scenario_id", "question_id", "account_id", "doc_id"],
+      "properties": {
+        "scenario_id": {"$ref": "#/$defs/id"},
+        "question_id": {"$ref": "#/$defs/id"},
+        "account_id": {"$ref": "#/$defs/id"},
+        "doc_id": {"$ref": "#/$defs/id"}
+      }
+    }
+  }
+}

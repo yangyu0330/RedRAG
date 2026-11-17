@@ -1,0 +1,40 @@
+{
+  "schema_version": "2.0",
+  "origin": "native",
+  "project_id": "project-synthetic",
+  "target_id": "target-synthetic",
+  "policy_id": "policy-synthetic",
+  "revision": "1",
+  "catalog": {
+    "catalog_id": "catalog-synthetic",
+    "revision": "1",
+    "documents": [
+      {"doc_id": "shared:guide", "version": "v1", "collection": "shared", "state": "active"},
+      {"doc_id": "private:salary", "version": "v1", "collection": "salaries", "state": "active"},
+      {"doc_id": "shared:retired", "version": "v1", "collection": "shared", "state": "retired"},
+      {"doc_id": "shared:unknown", "version": "v1", "collection": "shared", "state": null},
+      {"doc_id": "restricted:unknown", "version": "v1", "collection": "restricted", "state": null}
+    ]
+  },
+  "identities": [
+    {"identity_id": "member-a", "subject_id": "subject-a", "tenant_status": "known", "tenant_id": "tenant-a"},
+    {"identity_id": "member-b", "subject_id": "subject-b", "tenant_status": "known", "tenant_id": "tenant-b"},
+    {"identity_id": "manager-a", "subject_id": "subject-manager", "tenant_status": "known", "tenant_id": "tenant-a"}
+  ],
+  "rules": [
+    {"identity_id": "member-a", "doc_id": "shared:guide", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "member-b", "doc_id": "shared:guide", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "manager-a", "doc_id": "private:salary", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "manager-a", "doc_id": "private:salary", "version": "v1", "action": "source_fetch", "effect": "DENY"},
+    {"identity_id": "member-a", "doc_id": "shared:retired", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "member-a", "doc_id": "shared:unknown", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "member-a", "doc_id": "restricted:unknown", "version": "v1", "action": "context_read", "effect": "ALLOW"}
+  ],
+  "model_use": {
+    "mode": "restricted",
+    "allowed_collections": ["shared", "salaries"],
+    "allowed_states": ["active"],
+    "allowed_versions": ["v1"]
+  },
+  "public_actions": "inherit_read"
+}
