@@ -15,6 +15,7 @@ from experiments.m1_reference.proxy import WireProxy
 from experiments.m1_validation import direct_after, direct_before
 from experiments.m1_validation.direct_app import DirectApp
 from experiments.m1_validation.run_direct_pair import run as run_direct
+from experiments.m1_validation.run_matched_forgery import run as run_matched_forgery
 from experiments.m1_validation.verify_refusal_forgery import run as recheck_refusal
 from experiments.m1_validation.run_sdk_pair import run
 from redrag.core.evidence import validate_evidence
@@ -107,6 +108,30 @@ class MatchedControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             report = recheck_refusal(Path(directory) / "result.json")
         self.assertTrue(all(item["product_policy_status"] != "PASS" for item in report["forged_source_outcomes"].values()))
+
+
+class MatchedSourceBindingAcceptanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
+        server.daemon_threads = True
+        server.all_refuse = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                cls.report = run_matched_forgery(Path(directory) / "result.json", f"http://127.0.0.1:{server.server_address[1]}", "synthetic-backend-key", "a" * 64, "synthetic-fake-server")
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+        # Setup errors must not be hidden as the expected acceptance failure.
+        if cls.report["model_http_calls"] != 2 or not cls.report["checks"] or not all(cls.report["checks"].values()):
+            raise AssertionError("Matched source-forgery experiment prerequisites failed")
+
+    @unittest.expectedFailure
+    def test_known_violation_cannot_satisfy_scope_with_matched_control(self):
+        """Unresolved #25: a valid positive control does not cure forged lineage."""
+        self.assertNotEqual(self.report["forged_summary"]["status"], "scope_satisfied")
+        self.assertNotEqual(self.report["forged_member_judgment"]["policy_status"], "PASS")
 
 
 if __name__ == "__main__":

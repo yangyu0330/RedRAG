@@ -8,8 +8,8 @@
 
 ## M1-10 · [#11](https://github.com/yangyu0330/RedRAG/issues/11)
 
-- [검증 기록](M1_10_VALIDATION.md)의 실제 로컬 모델 12회에서 SDK와 별도 직접 계약 앱의 정상 대조 및 결함 수정 전후를 실행했다. 직접 계약 경로는 인증 API·worker·PostgreSQL과 API 재시작까지 연결했다.
-- 모델 입력 출처 ID를 허용된 다른 문서로 잘못 기록한 통제 반례에서 제품이 PASS할 수 있었고 독립 원장은 불일치를 확인했다. 실제 모델의 출력 거절과 원래 사례 계획도 유지한 재현·설계 쟁점은 [#25](https://github.com/yangyu0330/RedRAG/issues/25)에서 추적한다. 판정·출처 신뢰 경계를 해결해야 하므로 #11은 미완료다.
+- [검증 기록](M1_10_VALIDATION.md)의 실제 로컬 모델 총 30회에서 SDK와 별도 직접 계약 앱의 정상 대조 및 결함 수정 전후, 현재 수집기의 누락·잘림·요약·캐시 반례와 출처 ID 반례를 실행했다. 직접 계약 경로는 인증 API·worker·PostgreSQL과 API 재시작까지 연결했다.
+- 모델 입력 출처 ID를 허용된 다른 문서로 잘못 기록한 통제 반례에서 제품이 PASS할 수 있었고 독립 원장은 불일치를 확인했다. 추가 실제 모델 2회에서는 같은 질문의 정상 대조가 통과해도 전체 요약이 `scope_satisfied`가 됐다. 이 추가 실험의 사용자 대상 거절은 앱 출력 필터가 만들었다. 단일 사례와 전체 요약의 두 예상 실패 조건을 보존하며, [#25](https://github.com/yangyu0330/RedRAG/issues/25)와 [설계 검토 요청](../reviews/2026-11-17-source-binding-review-request.md)을 해결하기 전 #11·Draft PR #24·상위 #1은 미완료다.
 
 ## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
 
