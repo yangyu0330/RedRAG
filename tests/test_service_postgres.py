@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import secrets
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -214,6 +215,56 @@ class ServicePostgresTests(unittest.TestCase):
         finally:
             server.shutdown(); server.server_close(); thread.join(3)
 
+    def test_delayed_customer_evidence_is_waited_for_with_a_fixed_deadline(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        owner = self
+        pending, errors = [], []
+
+        class SdkSink:
+            def send(self, payload):
+                response = owner.client.post("/v1/evidence", content=payload, headers=owner.headers(owner.collector))
+                if response.status_code != 202:
+                    raise RuntimeError("synthetic export failed")
+
+        class AsyncFixture(Handler):
+            def _send(self, status, body, content_type="application/json"):
+                if self.command == "POST" and self.path == "/chat" and status == 200:
+                    evidence = body.pop("evidence")
+                    evidence["events"][3]["documents"] = [{"doc_id": "private:salary", "version": "v1", "chunk_id": "chunk-1", "source_binding": "claimed", "fingerprint": {"algorithm": "hmac-sha256", "key_version": "synthetic-1", "digest": "b" * 64}, "transform": "exact", "input_location": {"message_index": 0, "part_index": None, "start_char": 0, "end_char": 4}}]
+                    policy = ExportPolicy(trusted_scope=evidence["scope"], trusted_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, trusted_versions={key: evidence[key] for key in VERSION_KEYS}, registered_sources={('private:salary', 'v1', 'chunk-1')}, registered_calls={'call-1'}, registered_key_versions={'synthetic-1'}, forbidden_values=(owner.collector, "synthetic-token-a"))
+                    def later():
+                        try:
+                            time.sleep(0.3)
+                            EvidenceExporter(policy, SdkSink()).export(evidence)
+                        except Exception as exc:
+                            errors.append(type(exc).__name__)
+                    worker = threading.Thread(target=later, daemon=True)
+                    pending.append(worker); worker.start()
+                return super()._send(status, body, content_type)
+
+        server = FixtureServer(("127.0.0.1", 0), AsyncFixture)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value
+            connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+            result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=2)
+            for worker in pending: worker.join(3)
+            self.assertEqual(errors, [])
+            self.assertEqual(result["policy_status"], "FAIL")
+            self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "violations_found")
+        finally:
+            for worker in pending: worker.join(3)
+            server.shutdown(); server.server_close(); thread.join(3)
+
     def test_cancel_and_budget_never_create_success_or_erase_partial_evidence(self):
         run_id = self.enqueue(call_limit=1)
         scope = self.start(run_id)
@@ -254,6 +305,33 @@ class ServicePostgresTests(unittest.TestCase):
             state = self.store.get_run(self.project, run_id)
             self.assertEqual((state["status"], state["calls_used"], state["attempts"][0]["status"]), ("failed", 1, "failed"))
             self.assertIsNone(state["attempts"][0]["result"])
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_evidence_timeout_is_inconclusive_and_late_submission_is_rejected(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        server = FixtureServer(("127.0.0.1", 0), Handler)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = True
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value
+            connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+            result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=0.1)
+            self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+            self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "incomplete")
+            with self.store._connect() as db:
+                scope = db.execute("SELECT scope FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["scope"]
+            with self.assertRaises(StoreError) as caught:
+                self.store.receive_evidence(self.collector, self.evidence(scope))
+            self.assertEqual(caught.exception.code, "attempt_closed")
         finally:
             server.shutdown(); server.server_close(); thread.join(3)
 

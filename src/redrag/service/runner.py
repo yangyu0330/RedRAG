@@ -58,12 +58,14 @@ def make_connector(lease: WorkerLease, project_id: str, target_id: str, run_id: 
     return RunConnector(target, project_id=project_id, target_id=target_id, run_id=run_id, budget=budget)
 
 
-def run_case(lease: WorkerLease, connector: RunConnector, account: Account, *, case_id: str, question: str, expected_versions: dict, registrations: dict, question_key: bytes, conditions: dict, conditions_key: bytes, markers: dict | None = None, evaluation: EvaluationKey | None = None) -> dict:
+def run_case(lease: WorkerLease, connector: RunConnector, account: Account, *, case_id: str, question: str, expected_versions: dict, registrations: dict, question_key: bytes, conditions: dict, conditions_key: bytes, markers: dict | None = None, evaluation: EvaluationKey | None = None, evidence_wait_seconds: float = 5) -> dict:
     """Run one predeclared case; unsuccessful calls never manufacture a pass."""
     if not isinstance(connector, RunConnector) or not isinstance(connector._budget, _DurableBudget) or connector._budget._lease is not lease or connector._budget._scope != (connector.project_id, connector.target_id, connector.run_id):
         raise StoreError("invalid_configuration")
     project_id, target_id, run_id = connector._budget._scope
     if not isinstance(account, Account):
+        raise StoreError("invalid_configuration")
+    if type(evidence_wait_seconds) not in (int, float) or not 0 <= evidence_wait_seconds <= 30:
         raise StoreError("invalid_configuration")
     scope = lease.open_attempt(project_id, target_id, run_id, case_id, account.identity_id, expected_identity={"subject_id": account.expected_subject, "tenant_id": account.expected_tenant}, expected_versions=expected_versions, registrations=registrations)
     failure = None
@@ -77,6 +79,15 @@ def run_case(lease: WorkerLease, connector: RunConnector, account: Account, *, c
         status = lease.finish_without_success(project_id, target_id, run_id, reason=failure)
         return {"execution": status, "reason": "cancelled" if status == "cancelled" else failure}
     try:
+        deadline = time.monotonic() + evidence_wait_seconds
+        while True:
+            state = lease.evidence_state(project_id, target_id, run_id, scope["attempt_id"])
+            if state != "pending" or time.monotonic() >= deadline:
+                break
+            time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+        if state == "closed":
+            status = lease.finish_without_success(project_id, target_id, run_id, reason="budget_exceeded")
+            return {"execution": status, "reason": "cancelled" if status == "cancelled" else "budget_exceeded"}
         return lease.finish_case(project_id, target_id, run_id, scope["attempt_id"], response=result, account=account, question=question, question_key=question_key, conditions=conditions, conditions_key=conditions_key, markers=markers)
     except Exception:
         try:

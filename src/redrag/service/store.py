@@ -387,6 +387,17 @@ class WorkerLease:
                 raise StoreError("call_not_reserved")
             return row["calls_used"]
 
+    def evidence_state(self, project_id: str, target_id: str, run_id: str, attempt_id: str) -> str:
+        self._check()
+        project_id, target_id, run_id, attempt_id = map(_id, (project_id, target_id, run_id, attempt_id))
+        with self._store._connect() as db:
+            row = db.execute("SELECT r.status AS run_status,a.status AS attempt_status,a.evidence_received_at,(r.deadline_at > clock_timestamp() AND a.nonce_expires_at > clock_timestamp()) AS in_time FROM redrag.attempts a JOIN redrag.runs r USING(project_id,target_id,run_id) WHERE a.project_id=%s AND a.target_id=%s AND a.run_id=%s AND a.attempt_id=%s", (project_id, target_id, run_id, attempt_id)).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        if row["run_status"] != "running" or row["attempt_status"] != "running" or not row["in_time"]:
+            return "closed"
+        return "ready" if row["evidence_received_at"] is not None else "pending"
+
     def finish_without_success(self, project_id: str, target_id: str, run_id: str, *, reason: str) -> str:
         """Preserve attempts when a worker fails or acknowledges cancellation."""
         self._check()
