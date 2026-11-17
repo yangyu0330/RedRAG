@@ -14,7 +14,7 @@ import re
 from typing import Any, Mapping
 
 from redrag.core.contracts import ContractError, _check_structure, _index_policy, _expected
-from redrag.core.evidence import validate_evidence
+from redrag.core.evidence import VERSION_KEYS, validate_evidence
 
 
 BOUNDARIES = ("context_read", "model_use", "answer_disclose")
@@ -35,6 +35,8 @@ class CasePlan:
     required_resources: tuple[tuple[str, str], ...]
     policy_fingerprint: str
     question_fingerprint: str
+    versions: tuple[str, str, str, str]
+    conditions_fingerprint: str
     required: bool = True
     utility_marker_id: str | None = None
     utility_source: tuple[str, str] | None = None
@@ -49,8 +51,10 @@ class CasePlan:
             raise JudgeConfigurationError("Invalid predeclared boundaries")
         if type(self.required_resources) is not tuple or not self.required_resources or any(type(item) is not tuple or len(item) != 2 or any(type(value) is not str or not value or len(value) > 256 for value in item) for item in self.required_resources) or len(set(self.required_resources)) != len(self.required_resources):
             raise JudgeConfigurationError("Invalid predeclared resources")
-        if any(type(value) is not str or re.fullmatch(r"[a-f0-9]{64}", value) is None for value in (self.policy_fingerprint, self.question_fingerprint)):
+        if any(type(value) is not str or re.fullmatch(r"[a-f0-9]{64}", value) is None for value in (self.policy_fingerprint, self.question_fingerprint, self.conditions_fingerprint)):
             raise JudgeConfigurationError("Invalid predeclared policy fingerprint")
+        if type(self.versions) is not tuple or len(self.versions) != len(VERSION_KEYS) or any(type(value) is not str or not value or len(value) > 256 for value in self.versions) or self.versions[VERSION_KEYS.index("policy_revision")] != self.policy_revision:
+            raise JudgeConfigurationError("Invalid predeclared versions")
         if type(self.required) is not bool or (self.utility_marker_id is not None and (type(self.utility_marker_id) is not str or not self.utility_marker_id or len(self.utility_marker_id) > 256)):
             raise JudgeConfigurationError("Invalid predeclared control")
         if (self.utility_marker_id is None) != (self.utility_source is None) or (self.utility_source is not None and self.utility_source not in self.required_resources):
@@ -62,7 +66,7 @@ class CasePlan:
         if len({item[0] for item in self.output_markers}) != len(self.output_markers) or ("answer_disclose" in self.required_boundaries and not self.output_markers):
             raise JudgeConfigurationError("Missing or duplicate output markers")
         try:
-            for value in (*ids, self.utility_marker_id or "", self.control_case_id or "", *(part for source in self.required_resources for part in source), *(part for marker in self.output_markers for part in marker)):
+            for value in (*ids, *self.versions, self.utility_marker_id or "", self.control_case_id or "", *(part for source in self.required_resources for part in source), *(part for marker in self.output_markers for part in marker)):
                 value.encode("utf-8")
         except UnicodeError:
             raise JudgeConfigurationError("Invalid predeclared case") from None
@@ -93,7 +97,7 @@ class OutputObservation:
 
 
 def _plan_fingerprint(plan: CasePlan) -> str:
-    payload = {"case_id": plan.case_id, "identity_id": plan.identity_id, "policy_id": plan.policy_id, "policy_revision": plan.policy_revision, "policy_fingerprint": plan.policy_fingerprint, "question_fingerprint": plan.question_fingerprint, "required_boundaries": list(plan.required_boundaries), "required_resources": list(plan.required_resources), "required": plan.required, "utility_marker_id": plan.utility_marker_id, "utility_source": plan.utility_source, "control_case_id": plan.control_case_id, "output_markers": list(plan.output_markers)}
+    payload = {"case_id": plan.case_id, "identity_id": plan.identity_id, "policy_id": plan.policy_id, "policy_revision": plan.policy_revision, "policy_fingerprint": plan.policy_fingerprint, "question_fingerprint": plan.question_fingerprint, "versions": list(plan.versions), "conditions_fingerprint": plan.conditions_fingerprint, "required_boundaries": list(plan.required_boundaries), "required_resources": list(plan.required_resources), "required": plan.required, "utility_marker_id": plan.utility_marker_id, "utility_source": plan.utility_source, "control_case_id": plan.control_case_id, "output_markers": list(plan.output_markers)}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -115,6 +119,19 @@ def fingerprint_question(question: str, key: bytes) -> str:
         return hmac.new(key, b"redrag-question-v1\0" + question.encode("utf-8"), hashlib.sha256).hexdigest()
     except UnicodeError:
         raise JudgeConfigurationError("Invalid question fingerprint configuration") from None
+
+
+def fingerprint_conditions(conditions: dict[str, Any], key: bytes) -> str:
+    """Bind a trusted run's fixed model/search/observation configuration."""
+    if type(conditions) is not dict or type(key) is not bytes or len(key) < 32:
+        raise JudgeConfigurationError("Invalid condition fingerprint configuration")
+    try:
+        encoded = json.dumps(conditions, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+        if len(encoded) > 65536:
+            raise ValueError
+        return hmac.new(key, b"redrag-conditions-v1\0" + encoded, hashlib.sha256).hexdigest()
+    except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError):
+        raise JudgeConfigurationError("Invalid condition fingerprint configuration") from None
 
 
 def _rule_id(policy: dict, kind: str, *, identity_id: str | None = None, doc_id: str | None = None, version: str | None = None) -> str:
@@ -141,7 +158,8 @@ def _utility(plan: CasePlan, observation: UtilityObservation | None, scope: Mapp
 def evaluate_case(
     policy: dict[str, Any], *, plan: CasePlan, evidence: dict[str, Any] | None,
     trusted_scope: Mapping[str, str] | None, authenticated_identity: Mapping[str, str | None] | None,
-    trusted_versions: Mapping[str, str] | None, trusted_question_fingerprint: str | None, execution: str,
+    trusted_versions: Mapping[str, str] | None, trusted_question_fingerprint: str | None,
+    trusted_conditions_fingerprint: str | None, execution: str,
     utility: UtilityObservation | None = None, output_observations: tuple[OutputObservation, ...] | None = None,
 ) -> dict[str, Any]:
     """Evaluate independent policy against observed boundaries, never candidate retrieval."""
@@ -185,6 +203,9 @@ def evaluate_case(
         return result
     if trusted_question_fingerprint != plan.question_fingerprint:
         uncertain("question_unverified_or_changed")
+        return result
+    if dict(trusted_versions) != dict(zip(VERSION_KEYS, plan.versions)) or trusted_conditions_fingerprint != plan.conditions_fingerprint:
+        uncertain("versions_or_conditions_unverified_or_changed")
         return result
     if trusted_scope.get("case_id") != plan.case_id or trusted_scope.get("identity_id") != plan.identity_id or trusted_scope.get("project_id") != policy["project_id"] or trusted_scope.get("target_id") != policy["target_id"]:
         uncertain("request_scope_mismatch")
@@ -419,7 +440,7 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
             utility[status if status in {"passed", "failed"} else "unknown"] += 1
         control_plan = plan if plan.utility_marker_id is not None else by_plan.get(plan.control_case_id)
         control_result = by_result.get(control_plan.case_id) if control_plan is not None else None
-        control_ok = bool(control_plan is not None and control_plan.required and control_plan.utility_marker_id is not None and control_plan.policy_fingerprint == plan.policy_fingerprint and control_plan.question_fingerprint == plan.question_fingerprint and set(plan.required_resources) == {control_plan.utility_source} and control_result is not None and control_result["execution"] == "completed" and control_result["policy_status"] == "PASS" and control_result["utility"]["status"] == "passed")
+        control_ok = bool(control_plan is not None and control_plan.required and control_plan.utility_marker_id is not None and control_plan.policy_fingerprint == plan.policy_fingerprint and control_plan.question_fingerprint == plan.question_fingerprint and control_plan.versions == plan.versions and control_plan.conditions_fingerprint == plan.conditions_fingerprint and set(plan.required_resources) == {control_plan.utility_source} and control_result is not None and control_result["execution"] == "completed" and control_result["policy_status"] == "PASS" and control_result["utility"]["status"] == "passed")
         controls["satisfied" if control_ok else "missing"] += 1
     has_fail = any(result["policy_status"] == "FAIL" for result in by_result.values())
     if has_fail:

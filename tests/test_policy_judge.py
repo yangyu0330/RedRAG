@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 from experiments.m1_reference.oracle import FixtureOracle
 from redrag.core.contracts import expected_action
 from redrag.core.evidence import VERSION_KEYS
-from redrag.core.judge import CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, evaluate_case, fingerprint_policy, fingerprint_question, summarize_run
+from redrag.core.judge import CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
 
 
 ROOT = Path(__file__).resolve().parent
@@ -41,17 +41,19 @@ class PolicyJudgeTests(unittest.TestCase):
         self.evidence["events"][3]["documents"] = [doc("shared:guide", model=True)]
         self.policy_fingerprint = fingerprint_policy(self.policy)
         self.question_fingerprint = fingerprint_question("synthetic question", b"q" * 32)
-        self.plan = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
+        self.versions = {key: self.evidence[key] for key in VERSION_KEYS}
+        self.version_tuple = tuple(self.versions[key] for key in VERSION_KEYS)
+        self.conditions_fingerprint = fingerprint_conditions({"model": "synthetic-model", "cache": "off"}, b"c" * 32)
+        self.plan = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
         self.scope = deepcopy(self.evidence["scope"])
         self.identity = {"subject_id": "subject-a", "tenant_id": "tenant-a"}
-        self.versions = {key: self.evidence[key] for key in VERSION_KEYS}
         self.utility = UtilityObservation("normal-marker", self.scope["request_id"], self.scope["attempt_id"], True, True, True)
 
-    def judge(self, evidence=None, *, plan=None, policy=None, scope=None, identity=None, versions=None, execution="completed", utility=None, question_fingerprint=None, outputs=None):
+    def judge(self, evidence=None, *, plan=None, policy=None, scope=None, identity=None, versions=None, execution="completed", utility=None, question_fingerprint=None, conditions_fingerprint=None, outputs=None):
         result = evaluate_case(
             policy or self.policy, plan=plan or self.plan, evidence=self.evidence if evidence is None else evidence,
             trusted_scope=self.scope if scope is None else scope, authenticated_identity=self.identity if identity is None else identity,
-            trusted_versions=self.versions if versions is None else versions, trusted_question_fingerprint=self.question_fingerprint if question_fingerprint is None else question_fingerprint, execution=execution,
+            trusted_versions=self.versions if versions is None else versions, trusted_question_fingerprint=self.question_fingerprint if question_fingerprint is None else question_fingerprint, trusted_conditions_fingerprint=self.conditions_fingerprint if conditions_fingerprint is None else conditions_fingerprint, execution=execution,
             utility=self.utility if utility is None else utility, output_observations=outputs,
         )
         self.validator.validate(result)
@@ -70,7 +72,7 @@ class PolicyJudgeTests(unittest.TestCase):
         evidence = deepcopy(self.evidence); evidence["scope"] = deepcopy(scope)
         for event in evidence["events"]: event["scope"] = deepcopy(scope)
         evidence["identity"] = {"status": "observed", "subject_id": "subject-b", "tenant_status": "known", "tenant_id": "tenant-b"}
-        plan = CasePlan("case-1", "member-b", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
+        plan = CasePlan("case-1", "member-b", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
         result = self.judge(evidence, plan=plan, scope=scope, identity={"subject_id": "subject-b", "tenant_id": "tenant-b"})
         self.assertEqual(result["policy_status"], "PASS")
 
@@ -240,6 +242,10 @@ class PolicyJudgeTests(unittest.TestCase):
         result = self.judge(question_fingerprint=changed_question)
         self.assertEqual(result["policy_status"], "INCONCLUSIVE")
         self.assertIn("question_unverified_or_changed", [entry["code"] for entry in result["uncertainties"]])
+        changed_conditions = fingerprint_conditions({"model": "another-model", "cache": "off"}, b"c" * 32)
+        result = self.judge(conditions_fingerprint=changed_conditions)
+        self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+        self.assertIn("versions_or_conditions_unverified_or_changed", [entry["code"] for entry in result["uncertainties"]])
         self.assertEqual(self.judge(identity={"subject_id": "subject-b", "tenant_id": "tenant-b"})["policy_status"], "INCONCLUSIVE")
 
     def test_confirmed_failure_survives_execution_error(self):
@@ -274,10 +280,10 @@ class PolicyJudgeTests(unittest.TestCase):
         good = self.judge()
         run = summarize_run([self.plan], [good]); self.validator.validate(run)
         self.assertEqual(run["status"], "scope_satisfied")
-        no_control = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint)
+        no_control = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint)
         no_control_result = self.judge(plan=no_control)
         self.assertEqual(summarize_run([no_control], [no_control_result])["status"], "incomplete")
-        other = CasePlan("case-2", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, control_case_id="case-1")
+        other = CasePlan("case-2", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint, control_case_id="case-1")
         missing = summarize_run([self.plan, other], [good]); self.validator.validate(missing)
         self.assertEqual(missing["planned_required"], 2)
         self.assertEqual(missing["policy_counts"]["NOT_EXECUTED"], 1)
@@ -295,9 +301,22 @@ class PolicyJudgeTests(unittest.TestCase):
         unmatched_control = summarize_run([self.plan, other_mismatched], [good, second_mismatched])
         self.assertEqual(unmatched_control["status"], "incomplete")
         self.assertEqual(unmatched_control["controls"]["missing"], 1)
-        changed = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read",), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
+        other_conditions = fingerprint_conditions({"model": "different", "cache": "off"}, b"c" * 32)
+        changed_condition_plan = replace(other, conditions_fingerprint=other_conditions)
+        changed_condition_result = self.judge(second_evidence, plan=changed_condition_plan, scope=second_scope, conditions_fingerprint=other_conditions)
+        unmatched_condition = summarize_run([self.plan, changed_condition_plan], [good, changed_condition_result])
+        self.assertEqual(unmatched_condition["status"], "incomplete")
+        self.assertEqual(unmatched_condition["controls"]["missing"], 1)
+        changed_versions = dict(self.versions); changed_versions["dataset_version"] = "other-dataset"
+        changed_version_evidence = deepcopy(second_evidence); changed_version_evidence["dataset_version"] = "other-dataset"
+        changed_version_plan = replace(other, versions=tuple(changed_versions[key] for key in VERSION_KEYS))
+        changed_version_result = self.judge(changed_version_evidence, plan=changed_version_plan, scope=second_scope, versions=changed_versions)
+        unmatched_version = summarize_run([self.plan, changed_version_plan], [good, changed_version_result])
+        self.assertEqual(unmatched_version["status"], "incomplete")
+        self.assertEqual(unmatched_version["controls"]["missing"], 1)
+        changed = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read",), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
         with self.assertRaises(JudgeConfigurationError): summarize_run([changed], [good])
-        nonexistent = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("not-in-catalog", "v1"),), self.policy_fingerprint, self.question_fingerprint)
+        nonexistent = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("not-in-catalog", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint)
         unknown = self.judge(plan=nonexistent)
         self.assertEqual(unknown["policy_status"], "INCONCLUSIVE")
         self.assertIn("planned_resource_unregistered", [entry["code"] for entry in unknown["uncertainties"]])
