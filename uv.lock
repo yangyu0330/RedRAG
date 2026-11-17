@@ -202,23 +202,25 @@ wheels = [
 name = "redrag"
 version = "0.1.0.dev0"
 source = { editable = "." }
+dependencies = [
+    { name = "jsonschema" },
+]
 
 [package.dev-dependencies]
 dev = [
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "jsonschema" },
     { name = "pydantic" },
     { name = "starlette" },
 ]
 
 [package.metadata]
+requires-dist = [{ name = "jsonschema", specifier = "==4.26.0" }]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "fastapi", specifier = "==0.162.2" },
     { name = "httpx", specifier = "==0.28.1" },
-    { name = "jsonschema", specifier = "==4.26.0" },
     { name = "pydantic", specifier = "==2.14.3" },
     { name = "starlette", specifier = "==1.10.0" },
 ]

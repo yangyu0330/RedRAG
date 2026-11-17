@@ -1,0 +1,42 @@
+{
+  "schema_version": "2.0",
+  "origin": "native",
+  "scope": {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-1", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "member-a", "observation_nonce": "nonce-1"},
+  "app_version": "app-1", "dataset_version": "dataset-1", "policy_revision": "1", "observer_version": "observer-1",
+  "identity": {"status": "observed", "subject_id": "subject-a", "tenant_status": "known", "tenant_id": "tenant-a"},
+  "execution": {"pipeline_completed": true, "flush_confirmed": true},
+  "capabilities": {"retrieval_candidates": "supported", "context_read": "supported", "model_use": "supported", "cache": "target_absent", "source_fetch": "product_not_implemented", "cite": "setup_incomplete", "answer_disclose": "path_not_reached"},
+  "coverage": {
+    "retrieval_candidates": {"status": "complete", "reason": null, "because_event_seq": null},
+    "context_read": {"status": "complete", "reason": null, "because_event_seq": null},
+    "model_use": {"status": "complete", "reason": null, "because_event_seq": null},
+    "cache": {"status": "unavailable", "reason": "target_absent", "because_event_seq": null},
+    "source_fetch": {"status": "unavailable", "reason": "product_not_implemented", "because_event_seq": null},
+    "cite": {"status": "unavailable", "reason": "setup_incomplete", "because_event_seq": null},
+    "answer_disclose": {"status": "unavailable", "reason": "path_not_reached", "because_event_seq": null}
+  },
+  "state_control": {"status": "product_not_implemented", "operation_id": null, "idempotency": null, "readback": null, "restore": null},
+  "events": [
+    {
+      "seq": 1, "kind": "retrieval_candidates", "scope": {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-1", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "member-a", "observation_nonce": "nonce-1"},
+      "call_id": null, "documents": [{"doc_id": "private:salary", "version": "v1", "chunk_id": "chunk-1", "source_binding": "claimed", "fingerprint": null, "transform": "unknown", "input_location": null}],
+      "request_fingerprint": null, "cache_hit": null, "call_outcome": null, "marker_id": null, "marker_matched": null
+    },
+    {
+      "seq": 2, "kind": "context_read", "scope": {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-1", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "member-a", "observation_nonce": "nonce-1"},
+      "call_id": null, "documents": [], "request_fingerprint": null, "cache_hit": null, "call_outcome": null, "marker_id": null, "marker_matched": null
+    },
+    {
+      "seq": 3, "kind": "model_call_start", "scope": {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-1", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "member-a", "observation_nonce": "nonce-1"},
+      "call_id": "call-1", "documents": null, "request_fingerprint": null, "cache_hit": null, "call_outcome": null, "marker_id": null, "marker_matched": null
+    },
+    {
+      "seq": 4, "kind": "model_input_sent", "scope": {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-1", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "member-a", "observation_nonce": "nonce-1"},
+      "call_id": "call-1", "documents": [], "request_fingerprint": {"algorithm": "hmac-sha256", "key_version": "synthetic-1", "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "cache_hit": null, "call_outcome": null, "marker_id": null, "marker_matched": null
+    },
+    {
+      "seq": 5, "kind": "model_call_end", "scope": {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-1", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "member-a", "observation_nonce": "nonce-1"},
+      "call_id": "call-1", "documents": null, "request_fingerprint": null, "cache_hit": null, "call_outcome": "completed", "marker_id": null, "marker_matched": null
+    }
+  ]
+}

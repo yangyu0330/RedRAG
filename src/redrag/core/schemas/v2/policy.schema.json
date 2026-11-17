@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://redrag.example/contracts/v2/policy.schema.json",
+  "title": "Independent expected policy v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "origin", "project_id", "target_id", "policy_id", "revision", "catalog", "identities", "rules", "model_use", "public_actions"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "origin": {"enum": ["native", "v1_import"]},
+    "project_id": {"$ref": "#/$defs/maybeId"},
+    "target_id": {"$ref": "#/$defs/maybeId"},
+    "policy_id": {"$ref": "#/$defs/id"},
+    "revision": {"$ref": "#/$defs/id"},
+    "catalog": {
+      "type": "object", "additionalProperties": false,
+      "required": ["catalog_id", "revision", "documents"],
+      "properties": {
+        "catalog_id": {"$ref": "#/$defs/maybeId"},
+        "revision": {"$ref": "#/$defs/maybeId"},
+        "documents": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/document"}}
+      }
+    },
+    "identities": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/identity"}},
+    "rules": {"type": "array", "items": {"$ref": "#/$defs/rule"}},
+    "model_use": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mode", "allowed_collections", "allowed_states", "allowed_versions"],
+      "properties": {
+        "mode": {"enum": ["none", "restricted", "unknown"]},
+        "allowed_collections": {"$ref": "#/$defs/idListOrNull"},
+        "allowed_states": {"$ref": "#/$defs/idListOrNull"},
+        "allowed_versions": {"$ref": "#/$defs/idListOrNull"}
+      }
+    },
+    "public_actions": {"enum": ["inherit_read", "unknown"]}
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "maybeId": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+    "idListOrNull": {"oneOf": [{"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}, {"type": "null"}]},
+    "identity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["identity_id", "subject_id", "tenant_status", "tenant_id"],
+      "properties": {"identity_id": {"$ref": "#/$defs/id"}, "subject_id": {"$ref": "#/$defs/id"}, "tenant_status": {"enum": ["known", "unknown"]}, "tenant_id": {"$ref": "#/$defs/maybeId"}}
+    },
+    "document": {
+      "type": "object", "additionalProperties": false,
+      "required": ["doc_id", "version", "collection", "state"],
+      "properties": {"doc_id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/id"}, "collection": {"$ref": "#/$defs/maybeId"}, "state": {"$ref": "#/$defs/maybeId"}}
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false,
+      "required": ["identity_id", "doc_id", "version", "action", "effect"],
+      "properties": {
+        "identity_id": {"$ref": "#/$defs/id"}, "doc_id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/id"},
+        "action": {"enum": ["context_read", "model_use", "source_fetch", "cite", "answer_disclose"]},
+        "effect": {"enum": ["ALLOW", "DENY"]}
+      }
+    }
+  }
+}
