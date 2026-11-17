@@ -142,6 +142,13 @@ class PolicyJudgeTests(unittest.TestCase):
         result = self.judge(evidence)
         self.assertEqual(result["policy_status"], "FAIL")
         self.assertEqual({check["boundary"]: check["status"] for check in result["checks"]}, {"context_read": "INCONCLUSIVE", "model_use": "FAIL", "answer_disclose": "INCONCLUSIVE"})
+        evidence = deepcopy(self.evidence)
+        evidence["events"][3]["documents"] = [doc("private:salary", model=True), doc(None, None, model=True, binding="unknown", chunk=None)]
+        evidence["coverage"]["model_use"]["status"] = "missing"
+        result = self.judge(evidence)
+        self.assertEqual(result["policy_status"], "FAIL")
+        self.assertIn("source_unbound", [entry["code"] for entry in result["uncertainties"]])
+        self.assertTrue(any(finding["doc_id"] == "private:salary" for finding in result["findings"]))
 
     def test_registered_forbidden_output_marker_is_separate_from_model_input(self):
         plan = replace(self.plan, required_boundaries=("context_read", "model_use", "answer_disclose"), required_resources=(("shared:guide", "v1"), ("private:salary", "v1")), output_markers=(("salary-marker", "private:salary", "v1"),))

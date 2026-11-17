@@ -28,3 +28,8 @@
 - 브랜치: `yangyu/m1-02-contracts-v2`. 선행 브랜치 `yangyu/m1-01-python-foundation`의 `9f89e7d`를 기반으로 하며 PR은 선행 브랜치를 base로 지정한다.
 - 정책·증거 스키마, 독립 기대 정책 진리표, 요청·신분·이벤트 참조 검사, 보수적인 v1 가져오기와 합성 반례: [계약 안내](../../contracts/v2/README.md), `tests/test_policy_contract_v2.py`, `tests/test_evidence_contract_v2.py`, `tests/test_v1_migration.py`.
 - Windows/Python 3.12.10에서 `uv run --locked python -m unittest discover -s tests -v` **49개 통과**. `uv build --wheel`로 만든 패키지를 잠금 runtime 의존성만 설치한 별도 환경에 설치해 v2·v1 전환 시험 **24개 통과**. 아직 실제 모델·외부 앱·HTTPS 배포는 실행하지 않았고, 계약 검증은 고객 측 수집기의 실제 모델 입력 출처 증명이나 F1/F2 판정 성공을 뜻하지 않는다. 원격 CI 결과는 PR에 기록한다.
+
+## M1-07 · [#8](https://github.com/yangyu0330/RedRAG/issues/8)
+
+- 브랜치 `yangyu/m1-07-policy-judge`, 수집기 PR #16 기반. [결정적 정책 판정 안내](M1_07_POLICY_JUDGE.md)와 [최종 합성 실제 모델 기록](../../experiments/m1_judge/results/qwen3-8b-policy-final-20261117.json): 정책·질문·실행 조건을 고정한 11회 호출과 16/16 대조, 로컬 자동시험 80개 통과를 확인했다. 의도적 위반·누락 정상 대조가 있는 전체 범위는 완료로 표시하지 않는다.
+- 본 작업은 실제 외부 개발자의 앱, production exporter, HTTPS 배포·DB, 장기 비교 키 관리 및 실제 수정 후 재검사를 검증하지 않는다. 앞선 시행과 변경 이력은 별도 파일로 보존했다.
