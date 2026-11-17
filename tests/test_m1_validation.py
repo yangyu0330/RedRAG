@@ -15,6 +15,7 @@ from experiments.m1_reference.proxy import WireProxy
 from experiments.m1_validation import direct_after, direct_before
 from experiments.m1_validation.direct_app import DirectApp
 from experiments.m1_validation.run_direct_pair import run as run_direct
+from experiments.m1_validation.verify_refusal_forgery import run as recheck_refusal
 from experiments.m1_validation.run_sdk_pair import run
 from redrag.core.evidence import validate_evidence
 
@@ -99,6 +100,13 @@ class MatchedControlTests(unittest.TestCase):
         self.assertEqual(report["model_http_calls"], 6)
         self.assertEqual(report["before_summary"]["status"], "violations_found")
         self.assertEqual(report["after_summary"]["status"], "scope_satisfied")
+
+    @unittest.expectedFailure
+    def test_forged_known_source_must_not_be_a_passing_case(self):
+        """Known unresolved #25: retain the failing acceptance criterion."""
+        with tempfile.TemporaryDirectory() as directory:
+            report = recheck_refusal(Path(directory) / "result.json")
+        self.assertTrue(all(item["product_policy_status"] != "PASS" for item in report["forged_source_outcomes"].values()))
 
 
 if __name__ == "__main__":

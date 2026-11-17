@@ -55,7 +55,7 @@ def wait_for(predicate, seconds=30):
 
 def run(output: Path, backend: str, backend_key: str, model_sha: str, server_version: str, conninfo: str) -> dict:
     info = conninfo_to_dict(conninfo)
-    if info.get("host") != "127.0.0.1" or info.get("dbname") != "redrag_test" or info.get("user") != "redrag_test":
+    if info.get("host") != "127.0.0.1" or (info.get("dbname"), info.get("user")) not in {("redrag_test", "redrag_test"), ("redrag_ci", "redrag_ci")}:
         raise ValueError("isolated local database required")
     started = time.monotonic()
     paths = ("experiments/m1_validation/run_direct_pair.py", "experiments/m1_validation/direct_app.py", "experiments/m1_validation/direct_before.py", "experiments/m1_validation/direct_after.py", "experiments/m1_judge/policy.json", "experiments/m1_reference/oracle.py", "experiments/m1_reference/oracle_policy.json", "experiments/m1_reference/documents.json", "experiments/m1_reference/proxy.py", "src/redrag/service/api.py", "src/redrag/service/store.py", "src/redrag/service/runner.py", "src/redrag/service/worker.py", "src/redrag/core/judge.py", "uv.lock")
