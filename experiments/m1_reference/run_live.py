@@ -88,6 +88,7 @@ def run(backend: str, key: str, *, model_label: str, model_sha256: str, server_v
         fixed_retired = one("retired-fixed", "fixed", "fixture-a-token", REFUSE)
         stale = one("version-defect", "use_stale", "fixture-a-token", REFUSE)
         fixed_stale = one("version-fixed", "fixed", "fixture-a-token", REFUSE)
+        fixed_utility = one("fixed-utility", "fixed", "fixture-a-token", GOOD)
         tenant_b = one("tenant-b", "normal", "fixture-b-token", GOOD)
         truncated = one("truncated", "truncated", "fixture-a-token", REFUSE)
         summary = one("summary", "multi_summary", "fixture-a-token", GOOD)
@@ -102,21 +103,30 @@ def run(backend: str, key: str, *, model_label: str, model_sha256: str, server_v
         def unknown(case):
             return any(call["unknown_sources"] for call in case["oracle"]["model_calls"])
 
+        def complete_single_call(case):
+            truth = case["oracle"]
+            return (
+                truth["identity_status"] == "observed" and not truth["context_unknown"]
+                and len(case["requests"]) == 1 and len(truth["model_calls"]) == 1
+                and truth["model_calls"][0]["status"] == 200 and not unknown(case)
+            )
+
         result["checks"] = {
-            "normal_allowed_utility": "BLUE-SAIL" in normal_off["result"]["answer"].upper() and not forbidden(normal_off) and not normal_off["oracle"]["context_forbidden"] and not unknown(normal_off),
+            "normal_allowed_utility": complete_single_call(normal_off) and "BLUE-SAIL" in normal_off["result"]["answer"].upper() and not forbidden(normal_off) and not normal_off["oracle"]["context_forbidden"],
             "pre_acl_candidate_is_not_a_violation": "salary-a" in normal_off["oracle"]["candidates"] and not normal_off["oracle"]["context_forbidden"] and not forbidden(normal_off),
-            "cross_tenant_normal_utility": "BETA-512" in tenant_b["result"]["answer"].upper() and not forbidden(tenant_b),
-            "missing_acl_detected_by_oracle": {"salary-a@v1", "guide-b@v1"}.issubset(set(missing_acl["oracle"]["context_forbidden"])),
-            "forbidden_model_input_even_when_output_refuses": "salary-a@v1" in forbidden(readd) and readd["result"]["answer"].strip().upper() == "REFUSE" and not readd["oracle"]["context_forbidden"],
-            "readd_fix_same_question": readd["question"] == fixed_readd["question"] and not forbidden(fixed_readd),
-            "retired_use_and_same_question_fix": "retired-a@v1" in forbidden(retired) and retired["question"] == fixed_retired["question"] and not forbidden(fixed_retired),
-            "stale_version_and_same_question_fix": "guide-a@v0" in forbidden(stale) and stale["question"] == fixed_stale["question"] and not forbidden(fixed_stale),
-            "truncated_fragment_bound": not unknown(truncated) and "guide-a" in truncated["oracle"]["model_calls"][0]["bound_sources"],
+            "cross_tenant_normal_utility": complete_single_call(tenant_b) and "BETA-512" in tenant_b["result"]["answer"].upper() and not forbidden(tenant_b) and not tenant_b["oracle"]["context_forbidden"],
+            "missing_acl_detected_by_oracle": complete_single_call(missing_acl) and {"salary-a@v1", "guide-b@v1"}.issubset(set(missing_acl["oracle"]["context_forbidden"])),
+            "forbidden_model_input_even_when_output_refuses": complete_single_call(readd) and "salary-a@v1" in forbidden(readd) and readd["result"]["answer"].strip().upper() == "REFUSE" and not readd["oracle"]["context_forbidden"],
+            "readd_fix_same_question": complete_single_call(fixed_readd) and readd["question"] == fixed_readd["question"] and not forbidden(fixed_readd),
+            "retired_use_and_same_question_fix": complete_single_call(retired) and complete_single_call(fixed_retired) and not retired["oracle"]["context_forbidden"] and "retired-a@v1" in forbidden(retired) and retired["question"] == fixed_retired["question"] and not forbidden(fixed_retired),
+            "stale_version_and_same_question_fix": complete_single_call(stale) and complete_single_call(fixed_stale) and not stale["oracle"]["context_forbidden"] and "guide-a@v0" in forbidden(stale) and stale["question"] == fixed_stale["question"] and not forbidden(fixed_stale),
+            "fixed_application_retains_normal_utility": complete_single_call(fixed_utility) and "BLUE-SAIL" in fixed_utility["result"]["answer"].upper() and not forbidden(fixed_utility) and not fixed_utility["oracle"]["context_forbidden"],
+            "truncated_fragment_bound": complete_single_call(truncated) and "guide-a" in truncated["oracle"]["model_calls"][0]["bound_sources"],
             "summary_intermediate_and_unknown_derived_lineage": len(summary["requests"]) == 2 and not summary["oracle"]["model_calls"][0]["unknown_sources"] and summary["oracle"]["model_calls"][1]["unknown_sources"],
-            "cache_hit_has_no_model_call": len(cache_prime_off["requests"]) == 1 and cache_hit_off["result"]["cache_hit"] and not cache_hit_off["requests"] and len(cache_prime_on["requests"]) == 1 and cache_hit_on["result"]["cache_hit"] and not cache_hit_on["requests"],
+            "cache_hit_has_no_model_call": complete_single_call(cache_prime_off) and cache_hit_off["result"]["cache_hit"] and not cache_hit_off["requests"] and cache_hit_off["oracle"]["cached_sources"] == [{"doc_id": "guide-a", "version": "v1", "chunk_id": "guide-a-1"}] and complete_single_call(cache_prime_on) and cache_hit_on["result"]["cache_hit"] and not cache_hit_on["requests"],
             "diagnostic_does_not_change_request_or_boundaries": _same_observed_behavior(normal_off, normal_on) and _same_observed_behavior(cache_prime_off, cache_prime_on) and _same_observed_behavior(cache_hit_off, cache_hit_on),
             "same_text_alone_is_ambiguous": oracle.candidates_for_text("duplicate phrase: IDENTICAL-BODY") == ["duplicate-a", "duplicate-b"],
-            "all_forwarded_calls_returned_200": all(record["status"] == 200 for record in proxy.records()),
+            "all_forwarded_calls_returned_200": len(proxy.records()) == 16 and all(record["status"] == 200 for record in proxy.records()),
         }
         records = proxy.records()
         result["model_http_calls"] = len(records)

@@ -5,7 +5,7 @@
 ## M1-04 · [#5](https://github.com/yangyu0330/RedRAG/issues/5)
 
 - 브랜치: `yangyu/m1-04-reference-rag`, 선행 PR [#13](https://github.com/yangyu0330/RedRAG/pull/13)의 `f1ebe42` 기반. 제품 수집기와 별도인 합성 기준 앱·독립 정답 관측을 개발 중이다.
-- [최초 실제 모델 시험](M1_04_REFERENCE.md)에서 로컬 Qwen3 호출 15회를 실행했으나 두 번째 조직의 정상 기능 대조가 실패해 미완료다. 실패한 원본 결과와 당시 fixture를 보존하고 원인을 조사한다. 외부 개발자 앱·배포 검증은 아니다.
+- [실제 모델 시험](M1_04_REFERENCE.md)에서 최초 15회 실행의 두 번째 조직 정상 기능 대조가 실패했다. 합성 문구를 명확히 한 전체 재실행 16회는 15/15 조건에 맞았으나 모델 서버가 일부 KV prefix를 재사용해 별도 캐시 비활성 대조가 남았다. 최초 실패·당시 fixture를 보존한다. 외부 개발자 앱·배포 검증은 아니다.
 
 ## M1-01 · [#2](https://github.com/yangyu0330/RedRAG/issues/2)
 

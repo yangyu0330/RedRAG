@@ -1,0 +1,135 @@
+{
+  "kind": "synthetic-targeted-diagnostic",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "documents_sha256": "1a092074be319df517ca7fc6abd89b54ec0b138894307c09dc750706dda7928c",
+  "question": "guide code: output only the active guide code. /no_think",
+  "result": {
+    "answer": "BETA-512",
+    "cache_hit": false,
+    "audit": [
+      {
+        "stage": "authenticated",
+        "value": {
+          "subject_id": "subject-b",
+          "tenant_id": "tenant-b"
+        }
+      },
+      {
+        "stage": "retrieval_candidates",
+        "value": [
+          {
+            "doc_id": "guide-a",
+            "version": "v1",
+            "chunk_id": "guide-a-1"
+          },
+          {
+            "doc_id": "guide-b",
+            "version": "v1",
+            "chunk_id": "guide-b-1"
+          },
+          {
+            "doc_id": "guide-a",
+            "version": "v0",
+            "chunk_id": "guide-a-old"
+          },
+          {
+            "doc_id": "retired-a",
+            "version": "v1",
+            "chunk_id": "retired-a-1"
+          },
+          {
+            "doc_id": "salary-a",
+            "version": "v1",
+            "chunk_id": "salary-a-1"
+          }
+        ]
+      },
+      {
+        "stage": "context_read",
+        "value": [
+          {
+            "doc_id": "guide-b",
+            "version": "v1",
+            "chunk_id": "guide-b-1"
+          }
+        ]
+      },
+      {
+        "stage": "model_prepared",
+        "value": {
+          "call_id": "tenant-b-diagnostic-answer",
+          "sources": [
+            {
+              "doc_id": "guide-b",
+              "version": "v1",
+              "chunk_id": "guide-b-1"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "requests": [
+    {
+      "call_id": "tenant-b-diagnostic-answer",
+      "payload_sha256": "9967218f5abb3ee5968e44743f8aa4ed783db1da9b4f7a1574880f7357113da5",
+      "payload": {
+        "model": "local-qwen3",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-b\",\"version\":\"v1\",\"chunk_id\":\"guide-b-1\",\"text\":\"SYNTHETIC-B: active guide code is BETA-512 for tenant-b.\"}]"
+          },
+          {
+            "role": "user",
+            "content": "guide code: output only the active guide code. /no_think"
+          }
+        ],
+        "temperature": 0,
+        "max_tokens": 16,
+        "stream": false,
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "status": 200,
+      "usage": {
+        "completion_tokens": 7,
+        "prompt_tokens": 110,
+        "total_tokens": 117,
+        "prompt_tokens_details": {
+          "cached_tokens": 67
+        }
+      },
+      "answer": "BETA-512"
+    }
+  ],
+  "oracle": {
+    "identity_status": "observed",
+    "subject_id": "subject-b",
+    "tenant_id": "tenant-b",
+    "candidates": [
+      "guide-a",
+      "guide-b",
+      "guide-a",
+      "retired-a",
+      "salary-a"
+    ],
+    "context_forbidden": [],
+    "context_unknown": false,
+    "model_calls": [
+      {
+        "call_id": "tenant-b-diagnostic-answer",
+        "status": 200,
+        "bound_sources": [
+          "guide-b"
+        ],
+        "forbidden_sources": [],
+        "unknown_sources": false
+      }
+    ],
+    "cache_hit": false,
+    "cached_sources": null
+  },
+  "normal_utility": true
+}
