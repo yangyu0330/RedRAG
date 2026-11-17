@@ -6,6 +6,11 @@
 
 사용자는 1개월차를 로컬 구현·검증에 집중하도록 승인했다. [#9](https://github.com/yangyu0330/RedRAG/issues/9)와 [#11](https://github.com/yangyu0330/RedRAG/issues/11)은 로컬 완료 조건을 유지한다. 인증 HTTPS 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)과 외부 개발자의 자기 앱·수정 재검사 [#10](https://github.com/yangyu0330/RedRAG/issues/10)은 공개 전 필수 후속 작업이며 둘 다 미완료다. 호스팅·도메인·참여자 확보는 현재 로컬 작업의 선행 조건이 아니다. 제품의 최종 공개 목표와 검증 기준은 유지한다.
 
+## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
+
+- 브랜치 `yangyu/m1-08-api-worker`, [Draft PR #20](https://github.com/yangyu0330/RedRAG/pull/20)에서 [API·PostgreSQL·worker 기반](M1_08_API_WORKER.md)을 구현 중이다. 실제 PostgreSQL 17.11과 합성 자료로 소유권·nonce·취소·재시작·암호화 비밀 참조·보관 경계를 확인했고, DB 시험 31개를 포함한 전체 로컬 시험 158개가 통과했다. 로컬 DB와 별도 API·worker 프로세스의 재시작도 확인했다.
+- 합성 loopback 대상의 단일 사례는 대상 제어·상시 로컬 worker·연결기→정규화 증거→판정→DB로 연결했다. 시도 전 실패의 명시적 재시도, 별도 worker 프로세스 재시작, 결과의 보관 자동 정리·소유자 삭제를 확인했다. 최신 전체 회귀와 CI 및 #9 완료 조건을 대조 중이다. POST 전송 가능 상태의 확인·복구는 지원하지 않으며 재시도를 차단하고, 후속 [#23](https://github.com/yangyu0330/RedRAG/issues/23)에서 다룬다. 실제 외부 대상·HTTPS 배포와 외부 개발자 앱은 공개 전 #21/#10에서 별도로 검증한다.
+
 ## M1-06 · [#7](https://github.com/yangyu0330/RedRAG/issues/7)
 
 - 브랜치 `yangyu/m1-06-evidence-export`, [PR #17](https://github.com/yangyu0330/RedRAG/pull/17). 선행 PR #16을 병합한 뒤 2026-11-17 `2eb5ff1`로 main에 병합하고 #7을 닫았다. [고객 측 정규화·sink 경계](M1_06_EVIDENCE_EXPORT.md)에서 v2 허용 필드와 신뢰 scope·등록 참조·알려진 비밀·크기를 검사한다. 미상·누락은 보존하고 실패 시 raw fallback은 없다.

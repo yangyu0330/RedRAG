@@ -10,12 +10,13 @@ import sys
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from redrag.connector.client import Account, EvaluationKey, JsonMapping, RunConnector, Target, _parse_json
-from redrag.connector.transport import ConnectorError, Limits
+from redrag.connector.transport import Budget, ConnectorError, Limits
 from support.local_transport import LocalFixtureTransport
 
 
@@ -194,6 +195,37 @@ class HttpConnectorTests(unittest.TestCase):
         self.assertNotIn("X-Test-Key", proof_headers)
         self.assertNotIn("synthetic-token", repr(self.a) + repr(a1))
 
+    def test_nonce_generation_handles_urlsafe_non_alphanumeric_prefix(self):
+        connector = self.connector()
+        with patch("redrag.connector.client.secrets.token_urlsafe", return_value="-" + "a" * 42):
+            result = connector.query(self.a, "same question", case_id="case-a")
+        self.assertEqual(result.scope["observation_nonce"], "n-" + "a" * 42)
+        self.assertEqual(result.evidence_status, "request_identity_compared")
+
+    def test_server_issued_scope_is_bound_before_account_credentials_are_sent(self):
+        connector = self.connector()
+        scope = {"project_id": "project-synthetic", "target_id": "target-synthetic", "run_id": "run-1", "case_id": "case-a", "attempt_id": "attempt-a", "request_id": "request-a", "trace_id": "trace-a", "session_id": "session-a", "identity_id": "member-a", "observation_nonce": "n" + "z" * 43}
+        result = connector.query(self.a, "question", case_id="case-a", issued_scope=scope)
+        self.assertEqual(result.scope, scope)
+        self.assertEqual(result.evidence_status, "request_identity_compared")
+        before = len(self.server.records)
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a", issued_scope=scope)
+        self.assertEqual(caught.exception.code, "attempt_reused")
+        foreign = {**scope, "attempt_id": "attempt-b", "project_id": "another-project"}
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a", issued_scope=foreign)
+        self.assertEqual(caught.exception.code, "invalid_scope")
+        cross_session = {**scope, "attempt_id": "attempt-c", "identity_id": "member-b", "case_id": "case-b"}
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.b, "question", case_id="case-b", issued_scope=cross_session)
+        self.assertEqual(caught.exception.code, "session_collision")
+        short_nonce = {**scope, "attempt_id": "attempt-d", "observation_nonce": "short"}
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a", issued_scope=short_nonce)
+        self.assertEqual(caught.exception.code, "invalid_scope")
+        self.assertEqual(len(self.server.records), before)
+
     def test_missing_or_other_attempt_evidence_is_not_substituted(self):
         connector = self.connector()
         self.server.omit_evidence = True
@@ -276,6 +308,28 @@ class HttpConnectorTests(unittest.TestCase):
         with self.assertRaises(ConnectorError) as error:
             connector.verify_evaluation_separation(EvaluationKey(target.query_url, EVAL_KEY))
         self.assertEqual(error.exception.code, "evaluation_separation_unverified")
+
+    def test_post_boundary_failure_stops_query_and_evaluation_probe_before_send(self):
+        class DenyPosts(Budget):
+            def before_target_post(self, scope):
+                raise ConnectorError("boundary_unavailable")
+            def before_unscoped_post(self):
+                raise ConnectorError("boundary_unavailable")
+
+        connector = self.connector()
+        connector._budget = DenyPosts(Limits())
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a")
+        self.assertEqual(caught.exception.code, "boundary_unavailable")
+        self.assertFalse(any(record["path"] == "/chat" for record in self.server.records))
+        mapping = JsonMapping(question=("question",), answer=("answer",), subject=("subject_id",), tenant=("tenant_id",))
+        target = Target("https://rag.example.com/redrag/v1/query", "https://rag.example.com/redrag/v1/identity", "direct_v1", mapping, "scope-1")
+        connector = self.connector(target)
+        connector._budget = DenyPosts(Limits())
+        with self.assertRaises(ConnectorError) as caught:
+            connector.verify_evaluation_separation(EvaluationKey(target.query_url, EVAL_KEY))
+        self.assertEqual(caught.exception.code, "boundary_unavailable")
+        self.assertFalse(any(record["method"] == "POST" and record["path"] == "/redrag/v1/query" for record in self.server.records))
 
     def test_identity_mismatch_and_wrong_credential_host_stop_before_query(self):
         connector = self.connector()

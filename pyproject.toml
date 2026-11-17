@@ -15,6 +15,12 @@ langchain-observer = [
     "openinference-instrumentation-langchain==0.1.87",
     "opentelemetry-sdk==1.45.2",
 ]
+service = [
+    "cryptography==50.0.2",
+    "fastapi==0.162.2",
+    "psycopg[binary]==3.3.9",
+    "uvicorn==0.54.0",
+]
 
 [dependency-groups]
 dev = [
@@ -25,6 +31,9 @@ dev = [
     "langchain-core==1.8.1",
     "openinference-instrumentation-langchain==0.1.87",
     "opentelemetry-sdk==1.45.2",
+    "cryptography==50.0.2",
+    "psycopg[binary]==3.3.9",
+    "uvicorn==0.54.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -32,3 +41,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "redrag.core" = ["schemas/v1/*.json", "schemas/v2/*.json"]
+"redrag.service" = ["migrations/*.sql"]

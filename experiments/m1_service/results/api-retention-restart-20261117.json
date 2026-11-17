@@ -1,0 +1,20 @@
+{
+  "kind": "synthetic-local-api-process-restart",
+  "status": "passed",
+  "http_transport": "loopback-only",
+  "authenticated_read": "passed",
+  "cross_project_read": "rejected",
+  "result_sha256_before": "777e20fad9d5f97ed4127f58f304f0c267161ece358fdbfee4d1822c2bc79fed",
+  "result_sha256_after": "777e20fad9d5f97ed4127f58f304f0c267161ece358fdbfee4d1822c2bc79fed",
+  "synthetic_log_sentinels_absent": true,
+  "source_sha256": {
+    "experiments/m1_service/local_api.py": "8044fbbd00b915f82c9db24a041c376f45eaaa5997d8a1db4e8a4ae7f6c97cf8",
+    "experiments/m1_service/http_restart_probe.py": "9c02a164c2f53e26cfadabdc3ea92c784b5c7c656b4566dfad28c4aad1bacb2b",
+    "tests/test_service_postgres.py": "8b7048bf36da92da1e3bf3830de36aa2dd1fab1bc7b4026e6f1d1c9d8b5658ac",
+    "src/redrag/service/api.py": "f2719a313ba7ce2388410bd9838d8d3a8dd3fbd00a76997c8825ff187108df7d",
+    "src/redrag/service/store.py": "48b1e18201500a17c241ef1e8fce36ecc06fd38e5cf884f828a3b8f1ea9f8662",
+    "src/redrag/service/runner.py": "c9d93192c023d6e05d05e89bce5a01b2030d88bc8f2d14ed30475c7f1e0a2a15",
+    "src/redrag/connector/client.py": "35e6d3b8a4babefd996d5dbd39e7fd23437bf9a7d5fed71676f54f1537b6d053",
+    "uv.lock": "b33703617faa50e6998441e91cb8ef611e3028df9ee3a8c2e5bf8e08b1005f03"
+  }
+}

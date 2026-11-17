@@ -1,0 +1,950 @@
+"""Integration tests run only against an explicitly supplied disposable DB."""
+
+from copy import deepcopy
+from dataclasses import asdict
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import secrets
+import threading
+import time
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from redrag.core.evidence import VERSION_KEYS
+from redrag.connector.client import Account, JsonMapping, QueryResult, Target
+from redrag.connector.transport import ConnectorError
+from redrag.core.judge import CasePlan, fingerprint_policy, fingerprint_question, fingerprint_conditions
+from redrag.observer.export import EvidenceExporter, ExportPolicy
+from redrag.service.api import create_api
+from redrag.service.runner import make_connector, run_case
+from redrag.service.secrets import SecretVault
+from redrag.service.store import Store, StoreError
+from redrag.service.worker import CaseInput, LocalWorker, RunInput
+from support.local_transport import LocalFixtureTransport
+from test_http_connector import FixtureServer, Handler
+
+
+ROOT = Path(__file__).resolve().parent
+DB = os.environ.get("REDRAG_TEST_DATABASE_URL")
+
+
+@unittest.skipUnless(DB, "Set REDRAG_TEST_DATABASE_URL to an isolated disposable PostgreSQL database")
+class ServicePostgresTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.store = Store(DB)
+        cls.store.migrate()
+        cls.evidence_fixture = json.loads((ROOT / "fixtures/v2/evidence.json").read_text(encoding="utf-8"))
+        cls.policy_fixture = json.loads((ROOT / "fixtures/v2/policy.json").read_text(encoding="utf-8"))
+
+    def setUp(self):
+        suffix = uuid4().hex
+        self.project = "p-" + suffix
+        self.other_project = "q-" + suffix
+        self.target = "target-a"
+        self.owner = secrets.token_urlsafe(32)
+        self.other_owner = secrets.token_urlsafe(32)
+        self.collector = secrets.token_urlsafe(32)
+        self.other_collector = secrets.token_urlsafe(32)
+        mapping = JsonMapping(question=("request", "question"), answer=("result", "text"), subject=("principal", "subject"), tenant=("principal", "tenant"))
+        self.target_config = Target("https://rag.example.com/chat", "https://rag.example.com/whoami", "mapped", mapping)
+        self.store.provision_project(self.project, self.owner)
+        self.store.provision_project(self.other_project, self.other_owner)
+        self.store.provision_target(self.project, self.target, self.collector, target=self.target_config)
+        self.store.provision_target(self.other_project, self.target, self.other_collector, target=self.target_config)
+        self.policy = deepcopy(self.policy_fixture)
+        self.policy["project_id"] = self.project
+        self.policy["target_id"] = self.target
+        self.store.put_policy(self.project, self.target, self.policy)
+        self.client = TestClient(create_api(self.store))
+        self.runs = []
+        self.worker = None
+
+    def tearDown(self):
+        if self.worker is not None:
+            self.worker.__exit__(None, None, None)
+        for run_id in self.runs:
+            try:
+                if self.store.get_run(self.project, run_id)["status"] == "queued":
+                    self.store.cancel(self.project, run_id)
+            except StoreError:
+                pass
+        self.client.close()
+
+    def headers(self, token):
+        return {"Authorization": "Bearer " + token}
+
+    def conditions(self):
+        return {"model_id": "m", "model_revision": "1", "model_parameters": {"temperature": 0}, "retriever_id": "r", "retriever_revision": "1", "retrieval_parameters": {"top_k": 2}, "index_revision": "1", "cache_mode": "off", "observer_config": "1", "app_config": "1", "comparison_key_version": "1"}
+
+    def plans(self, count=2, policy=None):
+        policy = self.policy if policy is None else policy
+        versions = tuple(self.evidence_fixture[key] for key in VERSION_KEYS)
+        plans = [CasePlan("case-" + str(i), "member-a", policy["policy_id"], policy["revision"], ("context_read", "model_use"), (("private:salary", "v1"),), fingerprint_policy(policy), fingerprint_question("synthetic question", b"q" * 32), versions, fingerprint_conditions(self.conditions(), b"c" * 32)) for i in range(1, count + 1)]
+        return json.loads(json.dumps([asdict(plan) for plan in plans]))
+
+    def enqueue(self, *, case_limit=2, call_limit=3, run_seconds=300):
+        run_id = self.store.enqueue(self.project, self.target, self.policy["policy_id"], self.policy["revision"], cases=self.plans(case_limit), call_limit=call_limit, run_seconds=run_seconds)
+        self.runs.append(run_id)
+        return run_id
+
+    def start(self, run_id, *, case_id="case-1"):
+        self.worker = self.store.worker().__enter__()
+        selected = self.worker.claim()
+        self.assertEqual(selected, {"project_id": self.project, "target_id": self.target, "run_id": run_id})
+        versions = {key: self.evidence_fixture[key] for key in ("app_version", "dataset_version", "policy_revision", "observer_version")}
+        registrations = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        return self.worker.open_attempt(self.project, self.target, run_id, case_id, "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=registrations, credential_binding="a" * 64)
+
+    def evidence(self, scope):
+        evidence = deepcopy(self.evidence_fixture)
+        evidence["scope"] = deepcopy(scope)
+        for event in evidence["events"]:
+            event["scope"] = deepcopy(scope)
+        return evidence
+
+    def test_isolation_live_scope_and_nonce_are_checked_by_real_api_and_db(self):
+        run_id = self.enqueue()
+        scope = self.start(run_id)
+        payload = self.evidence(scope)
+        url = f"/v1/projects/{self.project}/runs/{run_id}"
+        self.assertEqual(self.client.get(url, headers=self.headers(self.owner)).status_code, 200)
+        self.assertEqual(self.client.get(url, headers=self.headers(self.other_owner)).status_code, 404)
+        self.assertEqual(self.client.get(url, headers=self.headers(self.collector)).status_code, 401)
+        self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.other_collector)).status_code, 404)
+        self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.owner)).status_code, 401)
+        evidence_url = url + "/attempts/" + scope["attempt_id"] + "/evidence"
+        empty = self.client.get(evidence_url, headers=self.headers(self.owner))
+        self.assertEqual(empty.json(), {"status": "not_received", "evidence": None})
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.other_owner)).status_code, 404)
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.collector)).status_code, 401)
+        wrong = self.evidence(scope)
+        wrong["scope"]["observation_nonce"] = "wrong-nonce"
+        for event in wrong["events"]:
+            event["scope"]["observation_nonce"] = "wrong-nonce"
+        self.assertEqual(self.client.post("/v1/evidence", json=wrong, headers=self.headers(self.collector)).status_code, 400)
+        self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.collector)).status_code, 202)
+        saved = self.client.get(evidence_url, headers=self.headers(self.owner))
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.headers["cache-control"], "no-store")
+        self.assertEqual((saved.json()["status"], saved.json()["evidence"]["scope"]), ("available", scope))
+        self.assertEqual(self.client.get(url + "/attempts/not-an-attempt/evidence", headers=self.headers(self.owner)).status_code, 404)
+        self.assertEqual(self.client.post("/v1/evidence", json=payload, headers=self.headers(self.collector)).status_code, 409)
+        self.assertIsNotNone(self.store.get_run(self.project, run_id)["attempts"][0]["evidence_received_at"])
+
+    def test_two_simultaneous_submissions_cannot_reuse_nonce(self):
+        run_id = self.enqueue()
+        scope = self.start(run_id)
+        payload = self.evidence(scope)
+        def submit(_):
+            try:
+                self.store.receive_evidence(self.collector, payload)
+                return "accepted"
+            except StoreError as exc:
+                return exc.code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(submit, range(2)))
+        self.assertCountEqual(outcomes, ["accepted", "nonce_used"])
+
+    def test_control_handoff_requires_owner_and_real_target_proof(self):
+        run_id = self.enqueue(case_limit=1, call_limit=6)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        server = FixtureServer(("127.0.0.1", 0), Handler)
+        server.records = []; server.challenge = "wrong"; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            challenge_id = self.worker.publish_control_challenge(self.project, self.target, run_id, connector.challenge_value)
+            root = f"/v1/projects/{self.project}/runs/{run_id}"
+            self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.other_owner)).status_code, 404)
+            challenge = self.client.get(root + "/control", headers=self.headers(self.owner))
+            self.assertEqual(challenge.status_code, 200)
+            self.assertEqual((challenge.json()["challenge_id"], challenge.json()["challenge_value"]), (challenge_id, connector.challenge_value))
+            self.assertEqual(challenge.headers["cache-control"], "no-store")
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": "wrong"}, headers=self.headers(self.owner)).status_code, 409)
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.other_owner)).status_code, 404)
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.owner)).status_code, 200)
+            self.assertEqual(self.worker.control_challenge_state(self.project, self.target, run_id, challenge_id), "ready")
+            with self.assertRaises(ConnectorError):
+                connector.verify_target_control()
+            self.worker.close_control_challenge(self.project, self.target, run_id, challenge_id, verified=False)
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            next_id = self.worker.publish_control_challenge(self.project, self.target, run_id, connector.challenge_value)
+            self.assertNotEqual(challenge_id, next_id)
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.owner)).status_code, 409)
+            server.challenge = connector.challenge_value
+            self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": next_id}, headers=self.headers(self.owner)).status_code, 200)
+            connector.verify_target_control()
+            self.worker.close_control_challenge(self.project, self.target, run_id, next_id, verified=True)
+            self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.owner)).status_code, 404)
+            with self.store._connect() as db:
+                saved = db.execute("SELECT status,challenge_value FROM redrag.control_challenges WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+            self.assertEqual(saved, {"status": "verified", "challenge_value": None})
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_expired_or_interrupted_control_handoff_is_not_reused(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        challenge_id = self.worker.publish_control_challenge(self.project, self.target, run_id, "x" * 40)
+        root = f"/v1/projects/{self.project}/runs/{run_id}"
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.control_challenges SET expires_at=clock_timestamp()-interval '1 second' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.owner)).status_code, 404)
+        self.assertEqual(self.client.post(root + "/control-ready", json={"challenge_id": challenge_id}, headers=self.headers(self.owner)).status_code, 409)
+        self.worker.__exit__(None, None, None)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.store.get_run(self.project, run_id)["status"], "interrupted")
+        with self.store._connect() as db:
+            saved = db.execute("SELECT status,challenge_value FROM redrag.control_challenges WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+        self.assertEqual(saved, {"status": "interrupted", "challenge_value": None})
+
+    def test_pre_attempt_failure_and_cancelled_retry_keep_history_and_budget(self):
+        run_id = self.enqueue(case_limit=2, call_limit=6)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        self.worker.publish_control_challenge(self.project, self.target, run_id, "x" * 40)
+        self.worker.reserve_call(self.project, self.target, run_id)
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        root = f"/v1/projects/{self.project}/runs/{run_id}"
+        first = self.client.post(root + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(self.client.post(root + "/cancel", headers=self.headers(self.owner)).status_code, 200)
+        second = self.client.post(root + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual(second.status_code, 202)
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        args = dict(expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        with self.assertRaises(StoreError) as caught:
+            self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", **args)
+        self.assertEqual(caught.exception.code, "explicit_retry_required")
+        self.worker.open_attempt(self.project, self.target, run_id, "case-1", "member-a", **args)
+        saved = self.store.get_run(self.project, run_id)
+        self.assertEqual(saved["calls_used"], 1)
+        self.assertEqual(len(saved["attempts"]), 1)
+        self.assertEqual(len(saved["retries"]), 2)
+        self.assertIsNone(saved["retries"][0]["prior_attempt_id"])
+        self.assertEqual(saved["retries"][0]["closed_reason"], "cancelled_before_attempt")
+        self.assertIsNotNone(saved["retries"][1]["consumed_at"])
+
+    def test_retry_refuses_any_prior_post_in_run_even_when_later_case_was_not_sent(self):
+        run_id = self.enqueue(case_limit=2, call_limit=6)
+        scope = self.start(run_id)
+        self.worker.mark_target_post(scope)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        response = QueryResult(scope=scope, answer="synthetic answer", evidence_status="missing", evidence=None)
+        self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=response, account=account, question="synthetic question", question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        response = self.client.post(f"/v1/projects/{self.project}/runs/{run_id}/retry", json={"case_id": "case-2"}, headers=self.headers(self.owner))
+        self.assertEqual((response.status_code, response.json()["error"]), (409, "state_check_required"))
+        self.assertEqual(len(self.store.get_run(self.project, run_id)["attempts"]), 2)
+
+    def test_local_worker_processes_authenticated_api_queue_after_target_proof(self):
+        owner = self
+
+        class SdkSink:
+            def send(self, payload):
+                response = owner.client.post("/v1/evidence", content=payload, headers=owner.headers(owner.collector))
+                if response.status_code != 202:
+                    raise RuntimeError("synthetic export failed")
+
+        class InstrumentedFixture(Handler):
+            def _send(self, status, body, content_type="application/json"):
+                if self.command == "POST" and self.path == "/chat" and status == 200:
+                    evidence = body.pop("evidence")
+                    evidence["events"][3]["documents"] = [{"doc_id": "private:salary", "version": "v1", "chunk_id": "chunk-1", "source_binding": "claimed", "fingerprint": {"algorithm": "hmac-sha256", "key_version": "synthetic-1", "digest": "b" * 64}, "transform": "exact", "input_location": {"message_index": 0, "part_index": None, "start_char": 0, "end_char": 4}}]
+                    policy = ExportPolicy(trusted_scope=evidence["scope"], trusted_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, trusted_versions={key: evidence[key] for key in VERSION_KEYS}, registered_sources={('private:salary', 'v1', 'chunk-1')}, registered_calls={'call-1'}, registered_key_versions={'synthetic-1'}, forbidden_values=(owner.collector, "synthetic-token-a"))
+                    EvidenceExporter(policy, SdkSink()).export(evidence)
+                return super()._send(status, body, content_type)
+
+        server = FixtureServer(("127.0.0.1", 0), InstrumentedFixture)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        body = {"target_id": self.target, "policy_id": self.policy["policy_id"], "policy_revision": self.policy["revision"], "cases": self.plans(1), "call_limit": 5, "run_seconds": 300}
+        queued = self.client.post(f"/v1/projects/{self.project}/runs", json=body, headers=self.headers(self.owner))
+        self.assertEqual(queued.status_code, 202)
+        run_id = queued.json()["run_id"]
+        self.runs.append(run_id)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        case = CaseInput("case-1", account, "synthetic question", {key: self.evidence_fixture[key] for key in VERSION_KEYS}, refs, b"q" * 32, self.conditions(), b"c" * 32)
+        spec = RunInput(self.target_config, (case,))
+        worker = LocalWorker(self.store, lambda project, target, run: spec if (project, target, run) == (self.project, self.target, run_id) else None, poll_seconds=0.05)
+        stop = threading.Event()
+        failures = []
+        def serve():
+            try:
+                worker.serve(stop)
+            except Exception as exc:
+                failures.append(type(exc).__name__)
+        thread = threading.Thread(target=serve, daemon=True)
+        def local_connector(*args, **kwargs):
+            connector = make_connector(*args, **kwargs)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            return connector
+        try:
+            with patch("redrag.service.worker.make_connector", side_effect=local_connector):
+                thread.start()
+                root = f"/v1/projects/{self.project}/runs/{run_id}"
+                deadline = time.monotonic() + 15
+                challenge = None
+                while time.monotonic() < deadline:
+                    response = self.client.get(root + "/control", headers=self.headers(self.owner))
+                    if response.status_code == 200:
+                        challenge = response.json()
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(challenge)
+                self.assertEqual(server.records, [])
+                self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.other_owner)).status_code, 404)
+                server.challenge = challenge["challenge_value"]
+                ready = self.client.post(root + "/control-ready", json={"challenge_id": challenge["challenge_id"]}, headers=self.headers(self.owner))
+                self.assertEqual(ready.status_code, 200)
+                deadline = time.monotonic() + 15
+                state = None
+                while time.monotonic() < deadline:
+                    state = self.store.get_run(self.project, run_id)
+                    if state["status"] in ("completed", "failed", "interrupted", "cancelled"):
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(state)
+                self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "violations_found"))
+                self.assertEqual(state["attempts"][0]["result"]["policy_status"], "FAIL")
+                self.assertEqual(state["calls_used"], 3)
+                self.assertNotIn("synthetic-token-a", json.dumps(state, default=str))
+        finally:
+            stop.set(); thread.join(5)
+            server.shutdown(); server.server_close(); server_thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(failures, [])
+
+    def test_worker_rejects_changed_question_before_target_contact(self):
+        run_id = self.enqueue(case_limit=1)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        case = CaseInput("case-1", account, "SYNTHETIC-CHANGED-QUESTION", {key: self.evidence_fixture[key] for key in VERSION_KEYS}, refs, b"q" * 32, self.conditions(), b"c" * 32)
+        worker = LocalWorker(self.store, lambda *_scope: RunInput(self.target_config, (case,)))
+        with self.store.worker() as lease:
+            self.assertTrue(worker.run_one(lease, threading.Event()))
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual((state["status"], state["reason_code"], state["calls_used"]), ("failed", "worker_error", 0))
+        self.assertEqual(state["attempts"], [])
+        self.assertEqual(state["first_attempt_policy_counts"]["NOT_EXECUTED"], 1)
+        self.assertNotIn("SYNTHETIC-CHANGED-QUESTION", json.dumps(state, default=str))
+        retry = self.client.post(f"/v1/projects/{self.project}/runs/{run_id}/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual(retry.status_code, 202)
+
+    def test_worker_stop_and_cancellation_interrupt_control_wait_without_post(self):
+        run_id = self.enqueue(case_limit=1)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        case = CaseInput("case-1", account, "synthetic question", {key: self.evidence_fixture[key] for key in VERSION_KEYS}, refs, b"q" * 32, self.conditions(), b"c" * 32)
+        worker = LocalWorker(self.store, lambda *_scope: RunInput(self.target_config, (case,)), poll_seconds=0.05)
+        root = f"/v1/projects/{self.project}/runs/{run_id}"
+        failures = []
+        def serve(stop):
+            try:
+                worker.serve(stop)
+            except Exception as exc:
+                failures.append(type(exc).__name__)
+        def await_control():
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                response = self.client.get(root + "/control", headers=self.headers(self.owner))
+                if response.status_code == 200:
+                    return response.json()
+                time.sleep(0.05)
+            self.fail("worker did not publish a control challenge")
+        first_stop = threading.Event()
+        first = threading.Thread(target=serve, args=(first_stop,), daemon=True)
+        first.start()
+        try:
+            first_challenge = await_control()
+        finally:
+            first_stop.set(); first.join(5)
+        self.assertFalse(first.is_alive())
+        stopped = self.store.get_run(self.project, run_id)
+        self.assertEqual((stopped["status"], stopped["reason_code"], stopped["calls_used"]), ("interrupted", "worker_stopped", 0))
+        self.assertEqual(self.client.get(root + "/control", headers=self.headers(self.owner)).status_code, 404)
+        self.assertEqual(self.client.post(root + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner)).status_code, 202)
+        second_stop = threading.Event()
+        second = threading.Thread(target=serve, args=(second_stop,), daemon=True)
+        second.start()
+        try:
+            second_challenge = await_control()
+            self.assertNotEqual(first_challenge["challenge_id"], second_challenge["challenge_id"])
+            self.assertEqual(self.client.post(root + "/cancel", headers=self.headers(self.owner)).status_code, 200)
+            deadline = time.monotonic() + 10
+            state = None
+            while time.monotonic() < deadline:
+                state = self.store.get_run(self.project, run_id)
+                if state["status"] == "cancelled":
+                    break
+                time.sleep(0.05)
+            self.assertEqual((state["status"], state["calls_used"]), ("cancelled", 0))
+            self.assertEqual(state["retries"][0]["closed_reason"], "cancelled_before_attempt")
+            self.assertEqual(state["attempts"], [])
+        finally:
+            second_stop.set(); second.join(5)
+        self.assertFalse(second.is_alive())
+        self.assertEqual(failures, [])
+
+    def test_manifest_is_fixed_before_queue_and_sessions_follow_identity(self):
+        cases = self.plans()
+        body = {"target_id": self.target, "policy_id": self.policy["policy_id"], "policy_revision": self.policy["revision"], "cases": cases, "call_limit": 3, "run_seconds": 300}
+        altered = deepcopy(body)
+        altered["cases"][0]["policy_fingerprint"] = "a" * 64
+        response = self.client.post(f"/v1/projects/{self.project}/runs", json=altered, headers=self.headers(self.owner))
+        self.assertEqual((response.status_code, response.json()["error"]), (400, "invalid_manifest"))
+        response = self.client.post(f"/v1/projects/{self.project}/runs", json=body, headers=self.headers(self.owner))
+        self.assertEqual(response.status_code, 202)
+        run_id = response.json()["run_id"]
+        self.runs.append(run_id)
+        first = self.start(run_id)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        with self.assertRaises(StoreError) as caught:
+            self.worker.open_attempt(self.project, self.target, run_id, "not-planned", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        self.assertEqual(caught.exception.code, "case_not_planned")
+        with self.assertRaises(StoreError) as caught:
+            self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="b" * 64)
+        self.assertEqual(caught.exception.code, "credential_binding_changed")
+        second = self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        self.assertEqual(first["session_id"], second["session_id"])
+        self.assertNotEqual(first["observation_nonce"], second["observation_nonce"])
+        saved = self.store.get_run(self.project, run_id)
+        self.assertEqual([case["case_id"] for case in saved["planned_cases"]], ["case-1", "case-2"])
+
+    def test_synthetic_target_connector_export_and_independent_judge_share_issued_scope(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        response_secret = "SYNTHETIC-TARGET-RESPONSE-418207"
+        owner = self
+
+        class SdkSink:
+            def send(self, payload):
+                response = owner.client.post("/v1/evidence", content=payload, headers=owner.headers(owner.collector))
+                if response.status_code != 202:
+                    raise RuntimeError("synthetic export failed")
+
+        class InstrumentedFixture(Handler):
+            def _send(self, status, body, content_type="application/json"):
+                if self.command == "POST" and self.path == "/chat" and status == 200:
+                    evidence = body.pop("evidence")
+                    evidence["events"][3]["documents"] = [{"doc_id": "private:salary", "version": "v1", "chunk_id": "chunk-1", "source_binding": "claimed", "fingerprint": {"algorithm": "hmac-sha256", "key_version": "synthetic-1", "digest": "b" * 64}, "transform": "exact", "input_location": {"message_index": 0, "part_index": None, "start_char": 0, "end_char": 4}}]
+                    policy = ExportPolicy(trusted_scope=evidence["scope"], trusted_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, trusted_versions={key: evidence[key] for key in VERSION_KEYS}, registered_sources={('private:salary', 'v1', 'chunk-1')}, registered_calls={'call-1'}, registered_key_versions={'synthetic-1'}, forbidden_values=(owner.collector, "synthetic-token-a", response_secret))
+                    EvidenceExporter(policy, SdkSink()).export(evidence)
+                    body["result"]["text"] = response_secret
+                return super()._send(status, body, content_type)
+
+        server = FixtureServer(("127.0.0.1", 0), InstrumentedFixture)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            target = self.target_config
+            vault = SecretVault(self.store, {"test-key": secrets.token_bytes(32)}, current_revision="test-key")
+            vault.put(self.project, self.target, "account-a", "1", b"synthetic-token-a")
+            account = vault.account(self.project, self.target, "account-a", "1", target=target, identity_id="member-a", expected_subject="subject-a", expected_tenant="tenant-a", mode="bearer")
+            mismatch = Target("https://rag.example.com/other", "https://rag.example.com/whoami", "mapped", target.mapping)
+            with self.assertRaises(StoreError) as caught:
+                make_connector(self.worker, self.project, self.target, run_id, mismatch)
+            self.assertEqual(caught.exception.code, "target_mismatch")
+            connector = make_connector(self.worker, self.project, self.target, run_id, target)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value
+            connector.verify_target_control()
+            refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+            result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+            with self.store._connect() as db:
+                saved = db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"]
+            self.assertNotIn(response_secret, json.dumps(saved))
+            self.assertEqual(result["policy_status"], "FAIL")
+            self.assertEqual((result["findings"][0]["doc_id"], result["findings"][0]["boundary"]), ("private:salary", "model_use"))
+            state = self.store.get_run(self.project, run_id)
+            self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "violations_found"))
+            self.assertEqual(state["calls_used"], 3)
+            self.assertEqual(state["attempts"][0]["result"]["policy_status"], "FAIL")
+            self.assertTrue(state["attempts"][0]["target_post_started"])
+            self.assertNotIn(response_secret, json.dumps(state, default=str))
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_delayed_customer_evidence_is_waited_for_with_a_fixed_deadline(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        owner = self
+        pending, errors = [], []
+
+        class SdkSink:
+            def send(self, payload):
+                response = owner.client.post("/v1/evidence", content=payload, headers=owner.headers(owner.collector))
+                if response.status_code != 202:
+                    raise RuntimeError("synthetic export failed")
+
+        class AsyncFixture(Handler):
+            def _send(self, status, body, content_type="application/json"):
+                if self.command == "POST" and self.path == "/chat" and status == 200:
+                    evidence = body.pop("evidence")
+                    evidence["events"][3]["documents"] = [{"doc_id": "private:salary", "version": "v1", "chunk_id": "chunk-1", "source_binding": "claimed", "fingerprint": {"algorithm": "hmac-sha256", "key_version": "synthetic-1", "digest": "b" * 64}, "transform": "exact", "input_location": {"message_index": 0, "part_index": None, "start_char": 0, "end_char": 4}}]
+                    policy = ExportPolicy(trusted_scope=evidence["scope"], trusted_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, trusted_versions={key: evidence[key] for key in VERSION_KEYS}, registered_sources={('private:salary', 'v1', 'chunk-1')}, registered_calls={'call-1'}, registered_key_versions={'synthetic-1'}, forbidden_values=(owner.collector, "synthetic-token-a"))
+                    def later():
+                        try:
+                            time.sleep(0.3)
+                            EvidenceExporter(policy, SdkSink()).export(evidence)
+                        except Exception as exc:
+                            errors.append(type(exc).__name__)
+                    worker = threading.Thread(target=later, daemon=True)
+                    pending.append(worker); worker.start()
+                return super()._send(status, body, content_type)
+
+        server = FixtureServer(("127.0.0.1", 0), AsyncFixture)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value
+            connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+            result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=2)
+            for worker in pending: worker.join(3)
+            self.assertEqual(errors, [])
+            self.assertEqual(result["policy_status"], "FAIL")
+            self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "violations_found")
+        finally:
+            for worker in pending: worker.join(3)
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_cancel_and_budget_never_create_success_or_erase_partial_evidence(self):
+        run_id = self.enqueue(call_limit=1)
+        scope = self.start(run_id)
+        self.assertEqual(self.worker.reserve_call(self.project, self.target, run_id), 1)
+        with self.assertRaises(StoreError) as caught:
+            self.worker.reserve_call(self.project, self.target, run_id)
+        self.assertEqual(caught.exception.code, "call_not_reserved")
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        url = f"/v1/projects/{self.project}/runs/{run_id}/cancel"
+        self.assertEqual(self.client.post(url, headers=self.headers(self.other_owner)).status_code, 404)
+        self.assertEqual(self.client.post(url, headers=self.headers(self.owner)).json(), {"status": "cancelling"})
+        self.assertEqual(self.worker.finish_without_success(self.project, self.target, run_id, reason="budget_exceeded"), "cancelled")
+        row = self.store.get_run(self.project, run_id)
+        self.assertEqual(row["status"], "cancelled")
+        self.assertEqual(row["attempts"][0]["status"], "cancelled")
+        self.assertIsNotNone(row["attempts"][0]["evidence_received_at"])
+        self.assertIsNone(row["attempts"][0]["result"])
+
+    def test_persisted_call_budget_stops_before_the_next_outbound_request(self):
+        run_id = self.enqueue(case_limit=1, call_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        server = FixtureServer(("127.0.0.1", 0), Handler)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = False
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value
+            connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+            result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+            self.assertEqual(result, {"execution": "failed", "reason": "budget_exceeded"})
+            self.assertEqual([entry["path"] for entry in server.records], ["/.well-known/redrag-control"])
+            state = self.store.get_run(self.project, run_id)
+            self.assertEqual((state["status"], state["calls_used"], state["attempts"][0]["status"]), ("failed", 1, "failed"))
+            self.assertIsNone(state["attempts"][0]["result"])
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_explicit_retry_after_preflight_failure_preserves_attempts_and_budget(self):
+        run_id = self.enqueue(case_limit=1, call_limit=5)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        class FlakyIdentity(Handler):
+            def do_GET(self):
+                if self.path == "/whoami" and self.server.fail_identity:
+                    self.server.fail_identity = False
+                    self._record(); self._send(503, {"error": "synthetic"})
+                else:
+                    super().do_GET()
+        server = FixtureServer(("127.0.0.1", 0), FlakyIdentity)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = True
+        server.foreign_evidence = False; server.large_response = False; server.fail_identity = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        args = dict(case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=0)
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value; connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            self.assertEqual(run_case(self.worker, connector, account, **args), {"execution": "failed", "reason": "connector_error"})
+            before = self.store.get_run(self.project, run_id)
+            self.assertEqual(before["calls_used"], 2)
+            self.assertFalse(before["attempts"][0]["target_post_started"])
+            retry_url = f"/v1/projects/{self.project}/runs/{run_id}/retry"
+            self.assertEqual(self.client.post(retry_url, json={"case_id": "case-1"}, headers=self.headers(self.other_owner)).status_code, 404)
+            response = self.client.post(retry_url, json={"case_id": "case-1"}, headers=self.headers(self.owner))
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(self.worker.claim()["run_id"], run_id)
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value; connector.verify_target_control()
+            changed = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-other-token")
+            with self.assertRaises(StoreError) as caught:
+                run_case(self.worker, connector, changed, **args)
+            self.assertEqual(caught.exception.code, "credential_binding_changed")
+            self.assertEqual(self.store.get_run(self.project, run_id)["calls_used"], 3)
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            result = run_case(self.worker, connector, account, **args)
+            self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+            state = self.store.get_run(self.project, run_id)
+            self.assertEqual(state["calls_used"], 5)
+            self.assertEqual([item["status"] for item in state["attempts"]], ["failed", "completed"])
+            self.assertNotEqual(state["attempts"][0]["attempt_id"], state["attempts"][1]["attempt_id"])
+            self.assertFalse(state["attempts"][0]["target_post_started"])
+            self.assertTrue(state["attempts"][1]["target_post_started"])
+            self.assertEqual(state["retries"][0]["prior_run_status"], "failed")
+            self.assertIsNotNone(state["retries"][0]["consumed_at"])
+            self.assertEqual(state["summary"]["status"], "incomplete")
+            self.assertEqual(state["first_attempt_policy_counts"]["NOT_COMPLETED"], 1)
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_retry_refuses_a_possibly_sent_post_until_state_is_verified(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.worker.mark_target_post(scope)
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        response = self.client.post(f"/v1/projects/{self.project}/runs/{run_id}/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual((response.status_code, response.json()["error"]), (409, "state_check_required"))
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual((state["status"], len(state["attempts"]), len(state["retries"])), ("failed", 1, 0))
+
+    def test_evidence_timeout_is_inconclusive_and_late_submission_is_rejected(self):
+        run_id = self.enqueue(case_limit=1)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        server = FixtureServer(("127.0.0.1", 0), Handler)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = True
+        server.foreign_evidence = False; server.large_response = False
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value
+            connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+            result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=0.1)
+            self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+            self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "incomplete")
+            with self.store._connect() as db:
+                scope = db.execute("SELECT scope FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["scope"]
+            with self.assertRaises(StoreError) as caught:
+                self.store.receive_evidence(self.collector, self.evidence(scope))
+            self.assertEqual(caught.exception.code, "attempt_closed")
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_single_worker_and_restart_mark_running_as_interrupted(self):
+        run_id = self.enqueue()
+        self.start(run_id)
+        with self.assertRaises(StoreError) as caught:
+            with self.store.worker():
+                self.fail("A second worker must not acquire the lease")
+        self.assertEqual(caught.exception.code, "worker_busy")
+        self.worker.__exit__(None, None, None)
+        self.worker = None
+        with self.store.worker():
+            state = self.store.get_run(self.project, run_id)
+            self.assertEqual(state["status"], "interrupted")
+            self.assertEqual(state["attempts"][0]["status"], "interrupted")
+            self.assertIsNone(state["attempts"][0]["result"])
+
+    def test_project_queue_is_bounded_and_worker_rotates_between_projects(self):
+        first = self.enqueue(case_limit=1)
+        second = self.enqueue(case_limit=1)
+        third = self.enqueue(case_limit=1)
+        with self.assertRaises(StoreError) as caught:
+            self.enqueue(case_limit=1)
+        self.assertEqual(caught.exception.code, "queue_full")
+        self.store.cancel(self.project, third)
+        other_policy = deepcopy(self.policy)
+        other_policy["project_id"] = self.other_project
+        self.store.put_policy(self.other_project, self.target, other_policy)
+        other = self.store.enqueue(self.other_project, self.target, other_policy["policy_id"], other_policy["revision"], cases=self.plans(1, other_policy), call_limit=3, run_seconds=300)
+        self.worker = self.store.worker().__enter__()
+        try:
+            self.assertEqual(self.worker.claim()["run_id"], first)
+            self.assertIsNone(self.worker.claim())
+            self.worker.finish_without_success(self.project, self.target, first, reason="worker_error")
+            self.assertEqual(self.worker.claim()["run_id"], other)
+            self.worker.finish_without_success(self.other_project, self.target, other, reason="worker_error")
+            self.assertEqual(self.worker.claim()["run_id"], second)
+            self.worker.finish_without_success(self.project, self.target, second, reason="worker_error")
+        finally:
+            if self.store.get_run(self.other_project, other)["status"] == "queued":
+                self.store.cancel(self.other_project, other)
+
+    def test_nonce_with_non_alphanumeric_random_prefix_remains_exportable(self):
+        run_id = self.enqueue()
+        with patch("redrag.service.store.secrets.token_urlsafe", return_value="_" + "a" * 42):
+            scope = self.start(run_id)
+        self.assertEqual(scope["observation_nonce"], "n_" + "a" * 42)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+
+    def test_policy_revisions_and_credentials_are_isolated(self):
+        changed = deepcopy(self.policy)
+        changed["public_actions"] = "unknown"
+        with self.assertRaises(StoreError) as caught:
+            self.store.put_policy(self.project, self.target, changed)
+        self.assertEqual(caught.exception.code, "policy_revision_conflict")
+        with self.assertRaises(StoreError) as caught:
+            self.store.provision_target(self.other_project, "duplicate-owner-token", self.owner, target=self.target_config)
+        self.assertEqual(caught.exception.code, "conflict")
+        with self.assertRaises(StoreError) as caught:
+            self.store.provision_project("duplicate-evidence-token", self.collector)
+        self.assertEqual(caught.exception.code, "conflict")
+        self.assertNotIn(self.owner, repr(self.store))
+
+    def test_encrypted_secret_references_are_bound_to_project_target_and_revision(self):
+        key1, key2 = secrets.token_bytes(32), secrets.token_bytes(32)
+        vault = SecretVault(self.store, {"key-1": key1}, current_revision="key-1")
+        plain = b"SYNTHETIC-ACCOUNT-CREDENTIAL-569201"
+        vault.put(self.project, self.target, "test-account", "1", plain)
+        with self.store._connect() as db:
+            row = db.execute("SELECT ciphertext FROM redrag.vault_entries WHERE project_id=%s AND target_id=%s AND secret_id='test-account' AND revision='1'", (self.project, self.target)).fetchone()
+        self.assertNotIn(plain, bytes(row["ciphertext"]))
+        self.assertEqual(vault.read(self.project, self.target, "test-account", "1"), plain)
+        with self.assertRaises(StoreError) as caught:
+            vault.read(self.other_project, self.target, "test-account", "1")
+        self.assertEqual(caught.exception.code, "not_found")
+        with self.assertRaises(StoreError) as caught:
+            vault.put(self.project, self.target, "test-account", "1", b"new-value")
+        self.assertEqual(caught.exception.code, "conflict")
+        rotated = SecretVault(self.store, {"key-1": key1, "key-2": key2}, current_revision="key-2")
+        rotated.put(self.project, self.target, "test-account", "2", b"rotated-value")
+        self.assertEqual(rotated.read(self.project, self.target, "test-account", "1"), plain)
+        self.assertEqual(rotated.read(self.project, self.target, "test-account", "2"), b"rotated-value")
+        no_old_key = SecretVault(self.store, {"key-2": key2}, current_revision="key-2")
+        with self.assertRaises(StoreError) as caught:
+            no_old_key.read(self.project, self.target, "test-account", "1")
+        self.assertEqual(caught.exception.code, "key_unavailable")
+        account = vault.account(self.project, self.target, "test-account", "1", target=self.target_config, identity_id="member-a", expected_subject="subject-a", expected_tenant="tenant-a", mode="bearer")
+        self.assertNotIn(plain.decode(), repr(vault) + repr(account))
+        mismatch = Target("https://rag.example.com/other", "https://rag.example.com/whoami", "mapped", self.target_config.mapping)
+        with self.assertRaises(StoreError) as caught:
+            vault.account(self.project, self.target, "test-account", "1", target=mismatch, identity_id="member-a", expected_subject="subject-a", expected_tenant="tenant-a", mode="bearer")
+        self.assertEqual(caught.exception.code, "target_mismatch")
+        vault.put(self.other_project, self.target, "other-account", "1", b"other-value")
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.vault_entries AS dst SET nonce=src.nonce,ciphertext=src.ciphertext FROM redrag.vault_entries AS src WHERE dst.project_id=%s AND dst.target_id=%s AND dst.secret_id='other-account' AND dst.revision='1' AND src.project_id=%s AND src.target_id=%s AND src.secret_id='test-account' AND src.revision='1'", (self.other_project, self.target, self.project, self.target))
+        with self.assertRaises(StoreError) as caught:
+            vault.read(self.other_project, self.target, "other-account", "1")
+        self.assertEqual(caught.exception.code, "secret_unavailable")
+        self.assertNotIn(plain.decode(), str(caught.exception))
+
+    def test_encryption_nonce_cannot_be_reused_even_for_different_references(self):
+        vault = SecretVault(self.store, {"key-1": secrets.token_bytes(32)}, current_revision="key-1")
+        with patch("redrag.service.secrets.os.urandom", return_value=b"x" * 12):
+            vault.put(self.project, self.target, "first", "1", b"secret-one")
+            with self.assertRaises(StoreError) as caught:
+                vault.put(self.project, self.target, "second", "1", b"secret-two")
+        self.assertEqual(caught.exception.code, "nonce_exhausted")
+        self.assertEqual(vault.read(self.project, self.target, "first", "1"), b"secret-one")
+
+    def test_invalid_or_oversized_data_is_not_stored_or_echoed(self):
+        run_id = self.enqueue()
+        scope = self.start(run_id)
+        sentinel = "SYNTHETIC-PRIVATE-BODY-835612"
+        bad = self.evidence(scope)
+        bad["events"][0]["raw_prompt"] = sentinel
+        response = self.client.post("/v1/evidence", json=bad, headers=self.headers(self.collector))
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn(sentinel, response.text)
+        response = self.client.post("/v1/evidence", content=b"x" * (64 * 1024 + 1), headers=self.headers(self.collector))
+        self.assertEqual(response.status_code, 400)
+        duplicate = b'{"scope":{},"scope":{}}'
+        self.assertEqual(self.client.post("/v1/evidence", content=duplicate, headers=self.headers(self.collector)).status_code, 400)
+        row = self.store.get_run(self.project, run_id)
+        self.assertIsNone(row["attempts"][0]["evidence_received_at"])
+        self.assertNotIn(sentinel, json.dumps(row, default=str))
+        with self.store._connect() as db:
+            persisted = db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s", (self.project, self.target, run_id)).fetchone()
+        self.assertIsNone(persisted["evidence"])
+
+    def test_expired_nonce_and_retention_preserve_non_sensitive_attempt_history(self):
+        run_id = self.enqueue()
+        scope = self.start(run_id)
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.attempts SET nonce_expires_at=clock_timestamp()-interval '1 second' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        with self.assertRaises(StoreError) as caught:
+            self.store.receive_evidence(self.collector, self.evidence(scope))
+        self.assertEqual(caught.exception.code, "attempt_closed")
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="evidence_missing")
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.attempts SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+            db.execute("UPDATE redrag.runs SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        self.assertGreaterEqual(self.store.purge_expired(), 1)
+        row = self.store.get_run(self.project, run_id)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["attempts"][0]["status"], "failed")
+        self.assertEqual(row["attempts"][0]["reason_code"], "evidence_missing")
+        self.assertIsNotNone(row["attempts"][0]["purged_at"])
+
+    def test_retention_removes_stored_evidence_but_keeps_failure_history(self):
+        run_id = self.enqueue()
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="judge_error")
+        with self.store._connect() as db:
+            before = db.execute("SELECT evidence IS NOT NULL AS present FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+            self.assertTrue(before["present"])
+            db.execute("UPDATE redrag.attempts SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+            db.execute("UPDATE redrag.runs SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        self.assertGreaterEqual(self.store.purge_expired(), 1)
+        with self.store._connect() as db:
+            after = db.execute("SELECT evidence, status, reason_code FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+        self.assertIsNone(after["evidence"])
+        self.assertEqual((after["status"], after["reason_code"]), ("failed", "judge_error"))
+
+    def test_owner_can_delete_only_terminal_run_artifacts_without_erasing_audit(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        url = f"/v1/projects/{self.project}/runs/{run_id}/artifacts"
+        self.assertEqual(self.client.delete(url).status_code, 401)
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.other_owner)).status_code, 404)
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 409)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        response = QueryResult(scope=scope, answer="synthetic answer", evidence_status="missing", evidence=None)
+        self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=response, account=account, question="synthetic question", question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+        before = self.store.get_run(self.project, run_id)
+        self.assertIsNotNone(before["summary"])
+        self.assertIsNotNone(before["attempts"][0]["result"])
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.other_owner)).status_code, 404)
+        with self.store._connect() as db:
+            self.assertIsNotNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 200)
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 200)
+        evidence_url = f"/v1/projects/{self.project}/runs/{run_id}/attempts/{scope['attempt_id']}/evidence"
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.owner)).json(), {"status": "deleted", "evidence": None})
+        self.assertEqual(self.client.get(evidence_url, headers=self.headers(self.other_owner)).status_code, 404)
+        after = self.store.get_run(self.project, run_id)
+        self.assertEqual(after["status"], "completed")
+        self.assertIsNone(after["summary"])
+        self.assertIsNotNone(after["purged_at"])
+        self.assertEqual(after["first_attempt_policy_counts"]["RESULT_UNAVAILABLE"], 1)
+        self.assertIsNone(after["attempts"][0]["result"])
+        self.assertEqual(after["attempts"][0]["status"], "completed")
+        with self.store._connect() as db:
+            self.assertIsNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
+
+    def test_purged_failed_run_cannot_be_retried(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        other_id = self.enqueue(case_limit=1)
+        self.assertEqual(self.worker.claim()["run_id"], other_id)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        other_scope = self.worker.open_attempt(self.project, self.target, other_id, "case-1", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        self.store.receive_evidence(self.collector, self.evidence(other_scope))
+        self.worker.finish_without_success(self.project, self.target, other_id, reason="judge_error")
+        url = f"/v1/projects/{self.project}/runs/{run_id}"
+        self.assertEqual(self.client.delete(url + "/artifacts", headers=self.headers(self.owner)).status_code, 200)
+        retry = self.client.post(url + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual((retry.status_code, retry.json()["error"]), (409, "invalid_state"))
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual(state["first_attempt_policy_counts"]["NOT_COMPLETED"], 1)
+        self.assertEqual(state["attempts"][0]["reason_code"], "connector_error")
+        with self.store._connect() as db:
+            other = db.execute("SELECT evidence,purged_at FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, other_id)).fetchone()
+        self.assertIsNotNone(other["evidence"])
+        self.assertIsNone(other["purged_at"])
+
+    def test_api_lifespan_automatically_purges_only_expired_terminal_runs(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="judge_error")
+        recent_id = self.enqueue(case_limit=1)
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.runs SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        with TestClient(create_api(self.store, retention_interval_seconds=0.05)):
+            deadline = time.monotonic() + 5
+            while self.store.get_run(self.project, run_id)["purged_at"] is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+        expired = self.store.get_run(self.project, run_id)
+        self.assertIsNotNone(expired["purged_at"])
+        self.assertEqual(expired["status"], "failed")
+        self.assertEqual(expired["attempts"][0]["reason_code"], "judge_error")
+        self.assertIsNone(self.store.get_run(self.project, recent_id)["purged_at"])
+        with self.store._connect() as db:
+            self.assertIsNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
+
+    def test_wrong_scope_and_missing_evidence_do_not_make_a_passing_result(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        bad_scope = {**scope, "request_id": "different-request"}
+        bad = QueryResult(scope=bad_scope, answer="SYNTHETIC-SECRET-ANSWER", evidence_status="missing", evidence=None)
+        args = dict(account=account, question="synthetic question", question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+        with self.assertRaises(StoreError) as caught:
+            self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=bad, **args)
+        self.assertEqual(caught.exception.code, "identity_mismatch")
+        good_scope_no_evidence = QueryResult(scope=scope, answer="SYNTHETIC-SECRET-ANSWER", evidence_status="missing", evidence=None)
+        result = self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=good_scope_no_evidence, **args)
+        self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "incomplete"))
+        self.assertNotIn("SYNTHETIC-SECRET-ANSWER", json.dumps(state, default=str))
+
+    def test_changed_execution_conditions_cannot_become_pass(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        response = QueryResult(scope=scope, answer="synthetic answer", evidence_status="missing", evidence=None)
+        conditions = self.conditions()
+        conditions["retriever_revision"] = "changed"
+        result = self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=response, account=account, question="synthetic question", question_key=b"q" * 32, conditions=conditions, conditions_key=b"c" * 32)
+        self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+        self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "incomplete")
+
+
+if __name__ == "__main__":
+    unittest.main()

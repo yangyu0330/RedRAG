@@ -128,6 +128,12 @@ class Budget:
             self._calls += 1
             return min(self._end, time.monotonic() + self._limits.request_seconds)
 
+    def before_target_post(self, scope: dict[str, str]) -> None:
+        """Optional durable boundary invoked before a target query POST."""
+
+    def before_unscoped_post(self) -> None:
+        """Optional durable boundary for a preflight POST without an attempt."""
+
     @property
     def calls(self) -> int:
         with self._lock:

@@ -18,6 +18,10 @@
 
 요청마다 run/case/attempt/request/trace/로컬 session/identity와 관측 nonce를 별도 헤더로 전달한다. v2 evidence가 있으면 서버가 생성한 요청 범위 및 기대 신분과 비교한다. `request_identity_compared`는 필드가 비교됐다는 뜻이지 진실성·정책 통과 또는 버전 일치의 증명이 아니다. evidence가 없으면 `missing`, v1은 `legacy_unverified`, 신분 일부 미상이면 `unverified`다. 다른 요청 기록이나 손상 자료는 `invalid_evidence`로 거부한다. 후속 수집 서버는 제한 키의 소유권과 nonce 만료·중복도 별도로 검사해야 한다.
 
+서비스가 만든 범위는 신뢰된 워커가 `query(..., issued_scope=scope)`로 전달할 수 있다. 연결기는 project/target/run/case/identity를 자신의 대상·계정과 대조하고 같은 계정의 session과 재사용된 attempt를 검사한 뒤에만 credential을 보낸다. 연결기 한 인스턴스의 중복 차단은 서버 DB의 만료·중복 검사나 외부 대상의 실제 신분 증명을 대체하지 않는다. 해당 범위는 임의 대상 응답이나 사용자 질문에서 가져오면 안 된다.
+
+DB 예산을 사용하는 워커는 질문 POST와 평가 키 단독 probe POST가 시작되기 전에 각 경계를 영속 기록한다. 기록에 실패하면 해당 POST를 보내지 않는다. 이 기록은 전송이 완료됐다는 뜻이 아니며, 실제로 보내기 전 중단돼도 보수적으로 전송 가능성이 있다고 남을 수 있다. 자동 재시도는 없다.
+
 대상 API가 반환한 **전체 답변과 응답 본문은 이 프로세스가 일시 수신**한다. 이 연결기는 본문·credential을 기본 로그·예외·객체 표현에 쓰지 않고 메모리 결과의 `answer`로만 전달한다. 데이터 보존·삭제·APM 차단과 고객 측 allowlist 정규화는 #7/#9의 미구현 작업이다. 이 연결만으로 내부 사용 위반을 판정하지 않는다.
 
 ## 네트워크와 예산
