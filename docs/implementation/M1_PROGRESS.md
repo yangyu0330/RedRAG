@@ -14,6 +14,12 @@
 
 ## M1-02 · [#3](https://github.com/yangyu0330/RedRAG/issues/3)
 
-- 브랜치: `yangyu/m1-02-contracts-v2`. 선행 브랜치 `yangyu/m1-01-python-foundation`의 `9f89e7d`를 기반으로 하며 PR은 선행 브랜치를 base로 지정한다.
+- 브랜치: `yangyu/m1-02-contracts-v2`, [PR #13](https://github.com/yangyu0330/RedRAG/pull/13). 선행 브랜치 `yangyu/m1-01-python-foundation`의 `9f89e7d`를 base로 하며, 최신 커밋 `f1ebe42`의 [PR CI](https://github.com/yangyu0330/RedRAG/actions/runs/44015019993)와 [push CI](https://github.com/yangyu0330/RedRAG/actions/runs/44015012281)가 통과했다. 병합·이슈 종료는 하지 않았다.
 - 정책·증거 스키마, 독립 기대 정책 진리표, 요청·신분·이벤트 참조 검사, 보수적인 v1 가져오기와 합성 반례: [계약 안내](../../contracts/v2/README.md), `tests/test_policy_contract_v2.py`, `tests/test_evidence_contract_v2.py`, `tests/test_v1_migration.py`.
 - Windows/Python 3.12.10에서 `uv run --locked python -m unittest discover -s tests -v` **49개 통과**. `uv build --wheel`로 만든 패키지를 잠금 runtime 의존성만 설치한 별도 환경에 설치해 v2·v1 전환 시험 **24개 통과**. 아직 실제 모델·외부 앱·HTTPS 배포는 실행하지 않았고, 계약 검증은 고객 측 수집기의 실제 모델 입력 출처 증명이나 F1/F2 판정 성공을 뜻하지 않는다. 원격 CI 결과는 PR에 기록한다.
+
+## M1-03 · [#4](https://github.com/yangyu0330/RedRAG/issues/4)
+
+- 브랜치: `yangyu/m1-03-http-connector`, 선행 PR [#13](https://github.com/yangyu0330/RedRAG/pull/13)의 `f1ebe42` 기반. 대상 제어 확인, 계정·세션, 네트워크 보호와 테스트 범위는 [HTTP 연결기 안내](HTTP_CONNECTOR.md)에 있다.
+- 로컬 합성 HTTP fixture와 네트워크 반례를 포함한 전체 시험 **74개 통과**. 별도 runtime 환경에 wheel을 설치해 전송 반례 **12개 통과**. 공개 HTTPS 전송 경로는 합성 데이터만 사용한 `www.example.com` GET 및 `httpbin.org/post` POST에서 각각 200을 확인했다. 이는 실제 외부 개발자 앱·모델·배포 검증이 아니다.
+- 서버 로그인·비밀 저장·고객 측 전송 전 보호·실제 외부 앱 연결은 후속 작업이며, 고객 앱의 신분·문서 사용 주장을 이 연결기만으로 독립 입증하지 못한다. PR과 원격 CI 결과는 작업 완료 후 갱신한다.
