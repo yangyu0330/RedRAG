@@ -76,6 +76,6 @@ uv run --locked python examples/python/validate_policy.py examples/integration/p
 
 `src/redrag`의 `core`는 독립 정책·판정, `observer`는 고객 측 수집·최소화, `connector`는 대상 연결, `service`는 API·작업·배포 설정을 담당할 패키지 경계다. 현재는 경계와 초기 배포 설정만 있으며 완성된 서비스는 아니다. 기존 `contracts/v1`과 `examples/python`은 이동하거나 의미를 바꾸지 않았다.
 
-`.env.example`에는 비밀 없는 배포 설정 예만 있다. 배포 설정은 `https` 및 비공개 IP literal·로컬 이름 거부를 요구하고 일반 환경 변수로 테스트 허용 모드를 켤 수 없다. 테스트 전용 loopback HTTP fixture는 제품 패키지 밖 `tests/support`에서만 다룬다. **이 구문 검사는 DNS 결과나 실제 연결 IP를 검증하지 않고 네트워크 요청을 수행하지 않는다.** 후속 HTTP 연결기는 소유권, 모든 DNS 결과와 실제 peer, TLS, 리다이렉트 및 자격증명 범위를 검증해야 하며 이 설정만으로 배포하거나 외부 URL을 요청해서는 안 된다.
+`.env.example`에는 비밀 없는 배포 설정 예만 있다. 배포 설정은 `https`·포트 443 및 비공개 IP literal·로컬 이름 거부를 요구하고 일반 환경 변수로 테스트 허용 모드를 켤 수 없다. 테스트 전용 loopback HTTP fixture는 제품 패키지 밖 `tests/support`에서만 다룬다. **이 구문 검사는 DNS 결과나 실제 연결 IP를 검증하지 않고 네트워크 요청을 수행하지 않는다.** 후속 HTTP 연결기는 소유권, 모든 DNS 결과와 실제 peer, TLS, 리다이렉트 및 자격증명 범위를 검증해야 하며 이 설정만으로 배포하거나 외부 URL을 요청해서는 안 된다.
 
 [이전 MVP 계획](docs/MVP_PLAN.md)과 [범용 진입 방식 제안 이력](docs/FIRST_PUBLIC_RELEASE.md)은 결정 이력이다. 현재 기준은 위의 고정 목표와 제품 설계이며, 범용 코드 ZIP 스캐너를 별도 핵심 제품으로 만드는 제안은 채택하지 않는다.

@@ -42,7 +42,7 @@ def _validate_https_url(value: str) -> None:
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
-        or port == 0
+        or port not in (None, 443)
         or "%" in parsed.netloc
     ):
         raise DeploymentSettingsError("Target must use a credential-free HTTPS URL")

@@ -27,6 +27,7 @@ class DeploymentSettingsTests(unittest.TestCase):
             "https://[::1]/query",
             "https://[::ffff:127.0.0.1]/query",
             "https://[ff02::1]/query",
+            "https://rag.example.com:8443/query",
         )
         for url in invalid:
             with self.subTest(url=url), self.assertRaises(DeploymentSettingsError):
