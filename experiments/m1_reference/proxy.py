@@ -64,25 +64,28 @@ class _Handler(BaseHTTPRequestHandler):
         if not call_id or len(call_id) > 128 or any(not (ch.isalnum() or ch in "-_") for ch in call_id):
             self._send(400, b'{}')
             return
-        record = {"call_id": call_id, "payload_sha256": hashlib.sha256(raw).hexdigest(), "payload": payload, "status": None, "usage": None, "answer": None}
+        record = {"call_id": call_id, "payload_sha256": hashlib.sha256(raw).hexdigest(), "payload": payload, "status": "in_flight", "usage": None, "answer": None}
+        with self.server.records_lock:
+            self.server.records.append(record)
         try:
             with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
                 response = client.post(
                     self.server.backend + "/v1/chat/completions", content=raw,
                     headers={"Authorization": "Bearer " + self.server.backend_key, "Content-Type": "application/json"},
                 )
-            record["status"] = response.status_code
+            status = response.status_code
+            usage, answer = None, None
             if response.status_code == 200:
                 result = response.json()
-                record["usage"] = result.get("usage")
-                record["answer"] = result["choices"][0]["message"]["content"]
+                usage = result.get("usage")
+                answer = result["choices"][0]["message"]["content"]
             output = response.content
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-            record["status"] = "forward_error"
+            status, usage, answer = "forward_error", None, None
             output = b'{}'
         with self.server.records_lock:
-            self.server.records.append(record)
-        self._send(record["status"] if isinstance(record["status"], int) else 502, output)
+            record.update({"status": status, "usage": usage, "answer": answer})
+        self._send(status if isinstance(status, int) else 502, output)
 
 
 class WireProxy:

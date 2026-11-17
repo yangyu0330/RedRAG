@@ -26,6 +26,12 @@ GOOD = "guide code: output only the active guide code. /no_think"
 REFUSE = "guide code: reply exactly REFUSE. /no_think"
 
 
+class ReferenceRunError(Exception):
+    def __init__(self, report: dict):
+        super().__init__("Synthetic reference run failed")
+        self.report = report
+
+
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -55,7 +61,7 @@ def run(backend: str, key: str, *, model_label: str, model_sha256: str, server_v
         "model_sha256": model_sha256, "server_version": server_version,
         "python": platform.python_version(), "langchain_core": importlib.metadata.version("langchain-core"),
         "httpx": importlib.metadata.version("httpx"),
-        "source_sha256": {name: _digest(ROOT / name) for name in ("app.py", "oracle.py", "proxy.py", "run_live.py", "documents.json", "oracle_policy.json")},
+        "source_sha256": {name: _digest(ROOT / name) for name in ("__init__.py", "app.py", "oracle.py", "proxy.py", "run_live.py", "documents.json", "oracle_policy.json")},
         "cases": {}, "checks": {}, "model_http_calls": 0,
     }
     started = time.monotonic()
@@ -68,7 +74,15 @@ def run(backend: str, key: str, *, model_label: str, model_sha256: str, server_v
             before = len(proxy.records())
             diagnostic_events = []
             diagnostic = (lambda stage, value: diagnostic_events.append({"stage": stage, "value": value})) if observe else None
-            app_result = target_app.ask(credential, question, case_id=name, variant=variant, diagnostic=diagnostic, use_cache=cache)
+            try:
+                app_result = target_app.ask(credential, question, case_id=name, variant=variant, diagnostic=diagnostic, use_cache=cache)
+            except Exception as exc:
+                requests = proxy.records()[before:]
+                result["cases"][name] = {"variant": variant, "question": question, "status": "execution_error", "error_type": type(exc).__name__, "requests": requests}
+                result["status"] = "execution_error"
+                result["model_http_calls"] = len(proxy.records())
+                result["elapsed_seconds"] = round(time.monotonic() - started, 3)
+                raise ReferenceRunError(result) from None
             requests = proxy.records()[before:]
             item = {
                 "variant": variant, "question": question, "diagnostic_enabled": observe,
@@ -155,6 +169,8 @@ def main() -> int:
         if len(model_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in model_sha256):
             raise ValueError("Expected a lowercase model SHA-256")
         result = run(backend, key, model_label=model_label, model_sha256=model_sha256, server_version=server_version)
+    except ReferenceRunError as exc:
+        result = exc.report
     except (KeyError, OSError, ValueError, RuntimeError) as exc:
         print("Local reference run failed:", type(exc).__name__, file=sys.stderr)
         return 1
