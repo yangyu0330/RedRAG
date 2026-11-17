@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "redrag"
+version = "0.1.0.dev0"
+description = "Foundation for evidence-based RAG policy verification"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "fastapi==0.162.2",
+    "pydantic==2.14.3",
+    "starlette==1.10.0",
+    "httpx==0.28.1",
+    "jsonschema==4.26.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
