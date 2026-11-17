@@ -15,6 +15,7 @@ from redrag.connector.client import Account, EvaluationKey, Target
 from redrag.connector.transport import ConnectorError
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import fingerprint_conditions, fingerprint_question
+from redrag.core.provenance import ObservationProfile
 from redrag.service.runner import make_connector, run_case
 from redrag.service.store import Store, StoreError, WorkerLease
 
@@ -31,6 +32,7 @@ class CaseInput:
     conditions_key: bytes
     markers: dict | None = None
     evidence_wait_seconds: float = 5
+    observation_key: bytes | None = None
 
 
 @dataclass(frozen=True, repr=False)
@@ -64,6 +66,9 @@ class LocalWorker:
             raise StoreError("invalid_manifest")
         for plan in plans:
             case = by_id[plan.case_id]
+            profile = ObservationProfile.from_dict(case.registrations["provenance"]) if "provenance" in case.registrations else None
+            if (profile.fingerprint if profile else None) != plan.observation_profile or (profile is not None and (type(case.observation_key) is not bytes or len(case.observation_key) != 32 or case.observation_key in (case.question_key, case.conditions_key))):
+                raise StoreError("invalid_manifest")
             if not isinstance(case.account, Account) or case.account.identity_id != plan.identity_id or type(case.question) is not str or not 1 <= len(case.question) <= 8000 or type(case.expected_versions) is not dict or tuple(case.expected_versions.get(key) for key in VERSION_KEYS) != plan.versions:
                 raise StoreError("invalid_manifest")
             question = fingerprint_question(case.question, case.question_key)
@@ -108,7 +113,7 @@ class LocalWorker:
                     lease.interrupt(project_id, target_id, run_id)
                     return True
                 case = cases[case_id]
-                result = run_case(lease, connector, case.account, case_id=case_id, question=case.question, expected_versions=case.expected_versions, registrations=case.registrations, question_key=case.question_key, conditions=case.conditions, conditions_key=case.conditions_key, markers=case.markers, evaluation=spec.evaluation, evidence_wait_seconds=case.evidence_wait_seconds)
+                result = run_case(lease, connector, case.account, case_id=case_id, question=case.question, expected_versions=case.expected_versions, registrations=case.registrations, question_key=case.question_key, conditions=case.conditions, conditions_key=case.conditions_key, markers=case.markers, evaluation=spec.evaluation, evidence_wait_seconds=case.evidence_wait_seconds, observation_key=case.observation_key)
                 if result.get("execution") != "completed":
                     return True
             if self._store.get_run(project_id, run_id)["status"] == "running":

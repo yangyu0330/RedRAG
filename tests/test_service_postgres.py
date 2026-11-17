@@ -327,8 +327,10 @@ class ServicePostgresTests(unittest.TestCase):
                         break
                     time.sleep(0.05)
                 self.assertIsNotNone(state)
-                self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "violations_found"))
-                self.assertEqual(state["attempts"][0]["result"]["policy_status"], "FAIL")
+                # This target exports legacy claimed-only v2 observations.
+                # Authenticated v3 FAIL/PASS are covered by the provenance DB tests.
+                self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "incomplete"))
+                self.assertEqual(state["attempts"][0]["result"]["policy_status"], "INCONCLUSIVE")
                 self.assertEqual(state["calls_used"], 3)
                 self.assertNotIn("synthetic-token-a", json.dumps(state, default=str))
         finally:
@@ -481,12 +483,13 @@ class ServicePostgresTests(unittest.TestCase):
             with self.store._connect() as db:
                 saved = db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"]
             self.assertNotIn(response_secret, json.dumps(saved))
-            self.assertEqual(result["policy_status"], "FAIL")
-            self.assertEqual((result["findings"][0]["doc_id"], result["findings"][0]["boundary"]), ("private:salary", "model_use"))
+            self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+            self.assertEqual(result["findings"], [])
+            self.assertIn("source_provenance_unverified", [x["code"] for x in result["uncertainties"]])
             state = self.store.get_run(self.project, run_id)
-            self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "violations_found"))
+            self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "incomplete"))
             self.assertEqual(state["calls_used"], 3)
-            self.assertEqual(state["attempts"][0]["result"]["policy_status"], "FAIL")
+            self.assertEqual(state["attempts"][0]["result"]["policy_status"], "INCONCLUSIVE")
             self.assertTrue(state["attempts"][0]["target_post_started"])
             self.assertNotIn(response_secret, json.dumps(state, default=str))
         finally:
@@ -536,8 +539,9 @@ class ServicePostgresTests(unittest.TestCase):
             result = run_case(self.worker, connector, account, case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=2)
             for worker in pending: worker.join(3)
             self.assertEqual(errors, [])
-            self.assertEqual(result["policy_status"], "FAIL")
-            self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "violations_found")
+            self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+            self.assertIn("source_provenance_unverified", [x["code"] for x in result["uncertainties"]])
+            self.assertEqual(self.store.get_run(self.project, run_id)["summary"]["status"], "incomplete")
         finally:
             for worker in pending: worker.join(3)
             server.shutdown(); server.server_close(); thread.join(3)

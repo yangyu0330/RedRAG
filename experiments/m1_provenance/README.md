@@ -1,5 +1,7 @@
 # #25 출처 값·전송 기록 최소 실험
 
+후속 구현: 이 문서 아래는 `ecf7473` 당시 최소 실험의 역사적 범위다. 제품에 연결한 새 `source-receipt-1` 계약·API/DB·판정 변경은 [구현 안내](../../docs/implementation/SOURCE_PROVENANCE.md), 기존 앱의 실제 모델 실행은 [22회 결과](results/supported-qwen3-20261117.json)를 따른다. 두 구현과 시험 근거를 혼동하지 않는다.
+
 2026-11-17 [사용자 승인 Astra 독립 검토](https://github.com/yangyu0330/RedRAG/blob/495469b/docs/reviews/2026-11-17-astra-source-binding-review.md)의 첫 구현 실험이다. 제품 수집기·판정기·API를 수정하지 않았다. [#25](https://github.com/yangyu0330/RedRAG/issues/25)의 해결이나 [#11](https://github.com/yangyu0330/RedRAG/issues/11)의 완료 근거가 아니다.
 
 ## 실제로 연결한 경로
