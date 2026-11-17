@@ -75,7 +75,7 @@ class FixtureChatModel(BaseChatModel):
             wire_messages.append({"role": roles[message.type], "content": message.content})
         payload = {
             "model": "local-qwen3", "messages": wire_messages, "temperature": 0,
-            "max_tokens": 16, "stream": False, "chat_template_kwargs": {"enable_thinking": False},
+            "max_tokens": 16, "stream": False, "cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False},
         }
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         try:

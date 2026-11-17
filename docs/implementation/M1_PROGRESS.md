@@ -5,7 +5,7 @@
 ## M1-04 · [#5](https://github.com/yangyu0330/RedRAG/issues/5)
 
 - 브랜치: `yangyu/m1-04-reference-rag`, 선행 PR [#13](https://github.com/yangyu0330/RedRAG/pull/13)의 `f1ebe42` 기반. 제품 수집기와 별도인 합성 기준 앱·독립 정답 관측을 개발 중이다.
-- [실제 모델 시험](M1_04_REFERENCE.md)에서 최초 15회 실행의 두 번째 조직 정상 기능 대조가 실패했다. 합성 문구를 명확히 한 전체 재실행 16회는 15/15 조건에 맞았으나 모델 서버가 일부 KV prefix를 재사용해 별도 캐시 비활성 대조가 남았다. 최초 실패·당시 fixture를 보존한다. 외부 개발자 앱·배포 검증은 아니다.
+- [실제 모델 시험](M1_04_REFERENCE.md)의 최초 15회 실행은 두 번째 조직 정상 기능 대조가 실패했다. 최초 실패·당시 fixture를 보존하고 문구를 명확히 한 뒤, prefix 캐시 비활성 전체 재실행 16회에서 16/16 대조와 cached token 0을 확인했다. 같은 문구의 두 문서도 추가 모델 호출 2회로 비교했다. 전체 실험·진단은 로컬 모델 53회이며 외부 개발자 앱·배포 검증은 아니다.
 
 ## M1-01 · [#2](https://github.com/yangyu0330/RedRAG/issues/2)
 

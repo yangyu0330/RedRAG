@@ -67,6 +67,7 @@ class ReferenceRagTests(unittest.TestCase):
         self.assertEqual(normal_truth["context_forbidden"], [])
         self.assertEqual(normal_truth["model_calls"][0]["forbidden_sources"], [])
         self.assertEqual(records[0]["status"], 200)
+        self.assertIs(records[0]["payload"]["cache_prompt"], False)
         self.assertEqual(normal["answer"], "REFUSE")
         flawed, records, truth = self.run_case("readd_forbidden", case="defect")
         self.assertEqual(flawed["answer"], "REFUSE")

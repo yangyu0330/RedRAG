@@ -53,7 +53,7 @@ class _Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(length))
         try:
             payload = json.loads(raw.decode("utf-8"))
-            if set(payload) != {"model", "messages", "temperature", "max_tokens", "stream", "chat_template_kwargs"}:
+            if set(payload) != {"model", "messages", "temperature", "max_tokens", "stream", "cache_prompt", "chat_template_kwargs"} or payload["cache_prompt"] is not False:
                 raise ValueError
             if not isinstance(payload["messages"], list) or any(set(item) != {"role", "content"} or item["role"] not in {"system", "user", "assistant"} or not isinstance(item["content"], str) for item in payload["messages"]):
                 raise ValueError

@@ -126,6 +126,7 @@ def run(backend: str, key: str, *, model_label: str, model_sha256: str, server_v
             "cache_hit_has_no_model_call": complete_single_call(cache_prime_off) and cache_hit_off["result"]["cache_hit"] and not cache_hit_off["requests"] and cache_hit_off["oracle"]["cached_sources"] == [{"doc_id": "guide-a", "version": "v1", "chunk_id": "guide-a-1"}] and complete_single_call(cache_prime_on) and cache_hit_on["result"]["cache_hit"] and not cache_hit_on["requests"],
             "diagnostic_does_not_change_request_or_boundaries": _same_observed_behavior(normal_off, normal_on) and _same_observed_behavior(cache_prime_off, cache_prime_on) and _same_observed_behavior(cache_hit_off, cache_hit_on),
             "same_text_alone_is_ambiguous": oracle.candidates_for_text("duplicate phrase: IDENTICAL-BODY") == ["duplicate-a", "duplicate-b"],
+            "model_prefix_cache_disabled": all(record["payload"]["cache_prompt"] is False and (record.get("usage") or {}).get("prompt_tokens_details", {}).get("cached_tokens") == 0 for record in proxy.records()),
             "all_forwarded_calls_returned_200": len(proxy.records()) == 16 and all(record["status"] == 200 for record in proxy.records()),
         }
         records = proxy.records()
