@@ -125,6 +125,11 @@ def fingerprint_conditions(conditions: dict[str, Any], key: bytes) -> str:
     """Bind a trusted run's fixed model/search/observation configuration."""
     if type(conditions) is not dict or type(key) is not bytes or len(key) < 32:
         raise JudgeConfigurationError("Invalid condition fingerprint configuration")
+    required_ids = ("model_id", "model_revision", "retriever_id", "retriever_revision", "index_revision", "cache_mode", "observer_config", "app_config", "comparison_key_version")
+    if any(type(conditions.get(name)) is not str or not conditions[name].strip() or conditions[name].strip().lower() in {"unknown", "unconfigured"} or len(conditions[name]) > 256 for name in required_ids):
+        raise JudgeConfigurationError("Required execution conditions are missing")
+    if any(type(conditions.get(name)) is not dict or not conditions[name] for name in ("model_parameters", "retrieval_parameters")):
+        raise JudgeConfigurationError("Required execution conditions are missing")
     try:
         encoded = json.dumps(conditions, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
         if len(encoded) > 65536:

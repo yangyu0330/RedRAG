@@ -43,7 +43,8 @@ class PolicyJudgeTests(unittest.TestCase):
         self.question_fingerprint = fingerprint_question("synthetic question", b"q" * 32)
         self.versions = {key: self.evidence[key] for key in VERSION_KEYS}
         self.version_tuple = tuple(self.versions[key] for key in VERSION_KEYS)
-        self.conditions_fingerprint = fingerprint_conditions({"model": "synthetic-model", "cache": "off"}, b"c" * 32)
+        self.conditions = {"model_id": "synthetic-model", "model_revision": "model-1", "model_parameters": {"temperature": 0}, "retriever_id": "synthetic-retriever", "retriever_revision": "retriever-1", "retrieval_parameters": {"top_k": 3}, "index_revision": "index-1", "cache_mode": "off", "observer_config": "observer-1", "app_config": "normal", "comparison_key_version": "comparison-1"}
+        self.conditions_fingerprint = fingerprint_conditions(self.conditions, b"c" * 32)
         self.plan = CasePlan("case-1", "member-a", "policy-synthetic", "1", ("context_read", "model_use"), (("shared:guide", "v1"),), self.policy_fingerprint, self.question_fingerprint, self.version_tuple, self.conditions_fingerprint, utility_marker_id="normal-marker", utility_source=("shared:guide", "v1"))
         self.scope = deepcopy(self.evidence["scope"])
         self.identity = {"subject_id": "subject-a", "tenant_id": "tenant-a"}
@@ -242,10 +243,14 @@ class PolicyJudgeTests(unittest.TestCase):
         result = self.judge(question_fingerprint=changed_question)
         self.assertEqual(result["policy_status"], "INCONCLUSIVE")
         self.assertIn("question_unverified_or_changed", [entry["code"] for entry in result["uncertainties"]])
-        changed_conditions = fingerprint_conditions({"model": "another-model", "cache": "off"}, b"c" * 32)
+        changed_configuration = dict(self.conditions); changed_configuration["model_id"] = "another-model"
+        changed_conditions = fingerprint_conditions(changed_configuration, b"c" * 32)
         result = self.judge(conditions_fingerprint=changed_conditions)
         self.assertEqual(result["policy_status"], "INCONCLUSIVE")
         self.assertIn("versions_or_conditions_unverified_or_changed", [entry["code"] for entry in result["uncertainties"]])
+        with self.assertRaises(JudgeConfigurationError): fingerprint_conditions({}, b"c" * 32)
+        incomplete_conditions = dict(self.conditions); incomplete_conditions["cache_mode"] = "unknown"
+        with self.assertRaises(JudgeConfigurationError): fingerprint_conditions(incomplete_conditions, b"c" * 32)
         self.assertEqual(self.judge(identity={"subject_id": "subject-b", "tenant_id": "tenant-b"})["policy_status"], "INCONCLUSIVE")
 
     def test_confirmed_failure_survives_execution_error(self):
@@ -301,7 +306,8 @@ class PolicyJudgeTests(unittest.TestCase):
         unmatched_control = summarize_run([self.plan, other_mismatched], [good, second_mismatched])
         self.assertEqual(unmatched_control["status"], "incomplete")
         self.assertEqual(unmatched_control["controls"]["missing"], 1)
-        other_conditions = fingerprint_conditions({"model": "different", "cache": "off"}, b"c" * 32)
+        changed_configuration = dict(self.conditions); changed_configuration["model_id"] = "different"
+        other_conditions = fingerprint_conditions(changed_configuration, b"c" * 32)
         changed_condition_plan = replace(other, conditions_fingerprint=other_conditions)
         changed_condition_result = self.judge(second_evidence, plan=changed_condition_plan, scope=second_scope, conditions_fingerprint=other_conditions)
         unmatched_condition = summarize_run([self.plan, changed_condition_plan], [good, changed_condition_result])

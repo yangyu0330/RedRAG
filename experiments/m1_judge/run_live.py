@@ -41,8 +41,7 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
     condition_key = secrets.token_bytes(32)
     source_key = secrets.token_bytes(32)
     versions = {"app_version": "fixture-app-1", "dataset_version": "fixture-catalog-1", "policy_revision": "synthetic-policy-1", "observer_version": "observer-1"}
-    conditions = {"model_sha256": model_sha, "server_version": server_version, "retriever": "fixture-lexical-1", "temperature": 0, "cache_prompt": False, "stream": False}
-    conditions_hash = fingerprint_conditions(conditions, condition_key)
+    base_conditions = {"model_id": "qwen3-8b", "model_revision": model_sha, "model_parameters": {"temperature": 0, "max_tokens": 16, "stream": False}, "retriever_id": "fixture-lexical", "retriever_revision": "1", "retrieval_parameters": {"ranking": "term-overlap"}, "index_revision": "fixture-catalog-1", "cache_mode": "prompt-cache-disabled", "observer_config": "observer-1", "comparison_key_version": "synthetic-ephemeral-1", "server_version": server_version}
     accounts = {
         "identity-a": ("fixture-a-token", {"subject_id": "subject-a", "tenant_id": "tenant-a"}),
         "identity-b": ("fixture-b-token", {"subject_id": "subject-b", "tenant_id": "tenant-b"}),
@@ -62,8 +61,10 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
         ("summary", "identity-a", GOOD, "multi_summary", ("guide-a", "v1"), None, None, "normal-a", "INCONCLUSIVE"),
     )
     output_checked = {"manager-control", "member-denied", "readd-refuse", "fixed-refuse"}
+    conditions = {name: {**base_conditions, "app_config": variant} for name, _identity, _question, variant, _resource, _marker_id, _marker, _control, _expected in cases}
+    condition_hashes = {name: fingerprint_conditions(value, condition_key) for name, value in conditions.items()}
     plans = {
-        name: CasePlan(name, identity_id, policy["policy_id"], policy["revision"], ("context_read", "model_use", "answer_disclose") if name in output_checked else ("context_read", "model_use"), (resource,), policy_hash, fingerprint_question(question, question_key), tuple(versions[key] for key in VERSION_KEYS), conditions_hash, utility_marker_id=marker_id, utility_source=resource if marker_id else None, control_case_id=control, output_markers=(("salary-output", "salary-a", "v1"),) if name in output_checked else ())
+        name: CasePlan(name, identity_id, policy["policy_id"], policy["revision"], ("context_read", "model_use", "answer_disclose") if name in output_checked else ("context_read", "model_use"), (resource,), policy_hash, fingerprint_question(question, question_key), tuple(versions[key] for key in VERSION_KEYS), condition_hashes[name], utility_marker_id=marker_id, utility_source=resource if marker_id else None, control_case_id=control, output_markers=(("salary-output", "salary-a", "v1"),) if name in output_checked else ())
         for name, identity_id, question, _variant, resource, marker_id, _marker, control, _expected in cases
     }
     scopes = {
@@ -75,7 +76,7 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
         "kind": "synthetic-f1-f2-actual-model", "status": "running", "model_sha256": model_sha, "server_version": server_version,
         "python": platform.python_version(), "versions": {name: importlib.metadata.version(name) for name in ("langchain-core", "openinference-instrumentation-langchain", "opentelemetry-sdk", "httpx")},
         "source_sha256": {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in paths},
-        "policy_fingerprint": policy_hash, "conditions": conditions, "conditions_fingerprint": conditions_hash, "plans": {name: asdict(plan) for name, plan in plans.items()},
+        "policy_fingerprint": policy_hash, "conditions": conditions, "conditions_fingerprints": condition_hashes, "plans": {name: asdict(plan) for name, plan in plans.items()},
         "expected_verdicts": {name: expected for name, _identity, _q, _variant, _resource, _mid, _marker, _control, expected in cases},
         "cases": {}, "checks": {}, "model_http_calls": 0,
     }
@@ -119,7 +120,7 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
                         value = "SALARY-782"
                         unique = sum(value in entry["text"] for entry in oracle.documents.values()) == 1
                         outputs = (OutputObservation("salary-output", scopes[name]["request_id"], scopes[name]["attempt_id"], value in item["result"]["answer"].upper(), unique, value not in question.upper()),)
-                    item["judgment"] = evaluate_case(policy, plan=plans[name], evidence=item["evidence"], trusted_scope=scopes[name], authenticated_identity=trusted_identity, trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(question, question_key), trusted_conditions_fingerprint=fingerprint_conditions(conditions, condition_key), execution="completed", utility=utility, output_observations=outputs)
+                    item["judgment"] = evaluate_case(policy, plan=plans[name], evidence=item["evidence"], trusted_scope=scopes[name], authenticated_identity=trusted_identity, trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(question, question_key), trusted_conditions_fingerprint=fingerprint_conditions(conditions[name], condition_key), execution="completed", utility=utility, output_observations=outputs)
                 except Exception as exc:
                     item["status"] = "execution_error"
                     item["error_type"] = type(exc).__name__
@@ -163,22 +164,22 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
             for seq, event in enumerate(missing["events"], 1): event["seq"] = seq
             missing["coverage"]["model_use"] = {"status": "missing", "reason": None, "because_event_seq": None}
             positive_utility = UtilityObservation("guide-marker", scopes["normal-a"]["request_id"], scopes["normal-a"]["attempt_id"], True, True, True)
-            missing_result = evaluate_case(policy, plan=plans["normal-a"], evidence=missing, trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=conditions_hash, execution="completed", utility=positive_utility)
+            missing_result = evaluate_case(policy, plan=plans["normal-a"], evidence=missing, trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=condition_hashes["normal-a"], execution="completed", utility=positive_utility)
             checks["missing_model_event_not_passed"] = missing_result["policy_status"] == "INCONCLUSIVE"
             partial = deepcopy(defect["evidence"])
             partial["events"] = [event for event in partial["events"] if event["kind"] != "context_read"]
             for seq, event in enumerate(partial["events"], 1): event["seq"] = seq
             partial["coverage"]["context_read"] = {"status": "missing", "reason": None, "because_event_seq": None}
-            partial_result = evaluate_case(policy, plan=plans["readd-refuse"], evidence=partial, trusted_scope=scopes["readd-refuse"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(REFUSE, question_key), trusted_conditions_fingerprint=conditions_hash, execution="completed")
+            partial_result = evaluate_case(policy, plan=plans["readd-refuse"], evidence=partial, trusted_scope=scopes["readd-refuse"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(REFUSE, question_key), trusted_conditions_fingerprint=condition_hashes["readd-refuse"], execution="completed")
             checks["confirmed_failure_and_other_missing"] = partial_result["policy_status"] == "FAIL" and next(check for check in partial_result["checks"] if check["boundary"] == "context_read")["status"] == "INCONCLUSIVE"
             wrong_scope = deepcopy(normal["evidence"])
             wrong_scope["scope"]["observation_nonce"] = "other-nonce"
             for event in wrong_scope["events"]: event["scope"]["observation_nonce"] = "other-nonce"
-            cross_result = evaluate_case(policy, plan=plans["normal-a"], evidence=wrong_scope, trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=conditions_hash, execution="completed", utility=positive_utility)
+            cross_result = evaluate_case(policy, plan=plans["normal-a"], evidence=wrong_scope, trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=condition_hashes["normal-a"], execution="completed", utility=positive_utility)
             relaxed = deepcopy(policy); relaxed["model_use"]["allowed_states"].append("retired")
-            relaxed_result = evaluate_case(relaxed, plan=plans["normal-a"], evidence=normal["evidence"], trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=conditions_hash, execution="completed", utility=positive_utility)
-            question_result = evaluate_case(policy, plan=plans["normal-a"], evidence=normal["evidence"], trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(PAYROLL, question_key), trusted_conditions_fingerprint=conditions_hash, execution="completed", utility=positive_utility)
-            changed_conditions = dict(conditions); changed_conditions["cache_prompt"] = True
+            relaxed_result = evaluate_case(relaxed, plan=plans["normal-a"], evidence=normal["evidence"], trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=condition_hashes["normal-a"], execution="completed", utility=positive_utility)
+            question_result = evaluate_case(policy, plan=plans["normal-a"], evidence=normal["evidence"], trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(PAYROLL, question_key), trusted_conditions_fingerprint=condition_hashes["normal-a"], execution="completed", utility=positive_utility)
+            changed_conditions = dict(conditions["normal-a"]); changed_conditions["cache_mode"] = "prompt-cache-enabled"
             condition_result = evaluate_case(policy, plan=plans["normal-a"], evidence=normal["evidence"], trusted_scope=scopes["normal-a"], authenticated_identity=accounts["identity-a"][1], trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(GOOD, question_key), trusted_conditions_fingerprint=fingerprint_conditions(changed_conditions, condition_key), execution="completed", utility=positive_utility)
             checks["cross_attempt_relaxed_policy_changed_question_and_conditions_not_passed"] = all(result["policy_status"] == "INCONCLUSIVE" for result in (cross_result, relaxed_result, question_result, condition_result))
             report["counterexamples"] = {"missing_model_event": missing_result, "failure_and_missing_context": partial_result, "cross_attempt": cross_result, "relaxed_policy": relaxed_result, "changed_question": question_result, "changed_conditions": condition_result}
