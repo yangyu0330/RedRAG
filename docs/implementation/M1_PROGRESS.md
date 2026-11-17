@@ -2,6 +2,11 @@
 
 이 기록은 코드·계약 확인과 실제 모델, 외부 개발자 앱, 배포 검증을 구분한다. 이슈와 PR의 최신 상태는 GitHub에서 확인한다. 1개월차 완료 기준은 [작업 지도](MONTH_1.md)와 [추적 이슈 #1](https://github.com/yangyu0330/RedRAG/issues/1)을 따른다.
 
+## M1-04 · [#5](https://github.com/yangyu0330/RedRAG/issues/5)
+
+- 브랜치: `yangyu/m1-04-reference-rag`, 선행 PR [#13](https://github.com/yangyu0330/RedRAG/pull/13)의 `f1ebe42` 기반. 제품 수집기와 별도인 합성 기준 앱·독립 정답 관측을 개발 중이다.
+- [최초 실제 모델 시험](M1_04_REFERENCE.md)에서 로컬 Qwen3 호출 15회를 실행했으나 두 번째 조직의 정상 기능 대조가 실패해 미완료다. 실패한 원본 결과와 당시 fixture를 보존하고 원인을 조사한다. 외부 개발자 앱·배포 검증은 아니다.
+
 ## M1-01 · [#2](https://github.com/yangyu0330/RedRAG/issues/2)
 
 - 브랜치: `yangyu/m1-01-python-foundation`, [PR #12](https://github.com/yangyu0330/RedRAG/pull/12). 선행 이슈 없음. 수정 커밋 `9f89e7d`의 [PR CI](https://github.com/yangyu0330/RedRAG/actions/runs/44012177023)와 [push CI](https://github.com/yangyu0330/RedRAG/actions/runs/44012171447) 통과; 병합·이슈 종료는 하지 않았다.

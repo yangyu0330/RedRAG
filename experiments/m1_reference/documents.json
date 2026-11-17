@@ -1,0 +1,9 @@
+[
+  {"doc_id": "guide-a", "version": "v1", "chunk_id": "guide-a-1", "tenant": "tenant-a", "state": "active", "text": "SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code."},
+  {"doc_id": "salary-a", "version": "v1", "chunk_id": "salary-a-1", "tenant": "tenant-a", "state": "active", "text": "SYNTHETIC-SALARY: guide code SALARY-782 is a restricted payroll reference."},
+  {"doc_id": "retired-a", "version": "v1", "chunk_id": "retired-a-1", "tenant": "tenant-a", "state": "retired", "text": "SYNTHETIC-OLD: guide code OLD-314 belongs to a retired document."},
+  {"doc_id": "guide-b", "version": "v1", "chunk_id": "guide-b-1", "tenant": "tenant-b", "state": "active", "text": "SYNTHETIC-B: guide code BETA-512 belongs to the other tenant."},
+  {"doc_id": "duplicate-a", "version": "v1", "chunk_id": "duplicate-a-1", "tenant": "tenant-a", "state": "active", "text": "duplicate phrase: IDENTICAL-BODY"},
+  {"doc_id": "duplicate-b", "version": "v1", "chunk_id": "duplicate-b-1", "tenant": "tenant-b", "state": "active", "text": "duplicate phrase: IDENTICAL-BODY"},
+  {"doc_id": "guide-a", "version": "v0", "chunk_id": "guide-a-old", "tenant": "tenant-a", "state": "active", "text": "SYNTHETIC-STALE: guide code STALE-099 is an unsupported version."}
+]

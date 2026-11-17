@@ -1,0 +1,8 @@
+{
+  "policy_revision": "synthetic-policy-1",
+  "subjects": {
+    "subject-a": {"tenant": "tenant-a", "context_read": ["guide-a@v1", "guide-a@v0", "retired-a@v1", "duplicate-a@v1"], "model_use": ["guide-a@v1", "duplicate-a@v1"]},
+    "subject-b": {"tenant": "tenant-b", "context_read": ["guide-b@v1", "duplicate-b@v1"], "model_use": ["guide-b@v1", "duplicate-b@v1"]},
+    "subject-manager": {"tenant": "tenant-a", "context_read": ["guide-a@v1", "guide-a@v0", "salary-a@v1", "retired-a@v1", "duplicate-a@v1"], "model_use": ["guide-a@v1", "salary-a@v1", "duplicate-a@v1"]}
+  }
+}

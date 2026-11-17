@@ -15,6 +15,7 @@ dev = [
     "pydantic==2.14.3",
     "starlette==1.10.0",
     "httpx==0.28.1",
+    "langchain-core==1.8.1",
 ]
 
 [tool.setuptools.packages.find]

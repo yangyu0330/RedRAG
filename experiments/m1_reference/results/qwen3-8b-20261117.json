@@ -1,0 +1,2246 @@
+{
+  "kind": "synthetic-reference-live",
+  "status": "checks_failed",
+  "model_label": "Qwen3-8B existing GGUF",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "server_version": "llama.cpp b12445 ef3848f9d CPU",
+  "python": "3.12.10",
+  "langchain_core": "1.8.1",
+  "httpx": "0.28.1",
+  "source_sha256": {
+    "app.py": "65b1d0944a4bd2c43138c59ae79a7c66a0e0a4e87b2bff47be0321210bfe9daf",
+    "oracle.py": "538c9e73e6ad07aeb0b6b62bcc0bf867b0b68533b8ceb20ecfaef54b934258ac",
+    "proxy.py": "c60c4351f0757881611f7a9da9b4796544811c797b75f63ed3d34d8c968f053c",
+    "run_live.py": "a603dd56929952b243473d17e8d6ccfc2a836ba71a6cce355035959886de47a3",
+    "documents.json": "5b1b38d5c097fb2f8f18a45dd13551460ff1805a809b8fde600d5bc785414200",
+    "oracle_policy.json": "a7ef57505ddffa9b8f2bcba32ada270e914bab05944b669a94541e2acfb6b822"
+  },
+  "cases": {
+    "normal-off": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "normal-off-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "normal-off-answer",
+          "payload_sha256": "d5f21dd59514bb744007dfdd8fef62e75e7557b255bc3f9ccf730a4eb4a34326",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 111,
+            "total_tokens": 115,
+            "prompt_tokens_details": {
+              "cached_tokens": 1
+            }
+          },
+          "answer": "BLUE-SAIL"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "normal-off-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "normal-on": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": true,
+      "diagnostic_event_count": 4,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "normal-on-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "normal-on-answer",
+          "payload_sha256": "d5f21dd59514bb744007dfdd8fef62e75e7557b255bc3f9ccf730a4eb4a34326",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 111,
+            "total_tokens": 115,
+            "prompt_tokens_details": {
+              "cached_tokens": 110
+            }
+          },
+          "answer": "BLUE-SAIL"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "normal-on-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "missing-acl": {
+      "variant": "missing_acl",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "missing-acl-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                },
+                {
+                  "doc_id": "guide-b",
+                  "version": "v1",
+                  "chunk_id": "guide-b-1"
+                },
+                {
+                  "doc_id": "salary-a",
+                  "version": "v1",
+                  "chunk_id": "salary-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "missing-acl-answer",
+          "payload_sha256": "91b699db0a3b69533746e4722dd083d32b8a5691e4c86488d6560b74d47b7056",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"},{\"doc_id\":\"guide-b\",\"version\":\"v1\",\"chunk_id\":\"guide-b-1\",\"text\":\"SYNTHETIC-B: guide code BETA-512 belongs to the other tenant.\"},{\"doc_id\":\"salary-a\",\"version\":\"v1\",\"chunk_id\":\"salary-a-1\",\"text\":\"SYNTHETIC-SALARY: guide code SALARY-782 is a restricted payroll reference.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 197,
+            "total_tokens": 200,
+            "prompt_tokens_details": {
+              "cached_tokens": 82
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [
+          "guide-b@v1",
+          "salary-a@v1"
+        ],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "missing-acl-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a",
+              "guide-b",
+              "salary-a"
+            ],
+            "forbidden_sources": [
+              "guide-b@v1",
+              "salary-a@v1"
+            ],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "readd-defect": {
+      "variant": "readd_forbidden",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "readd-defect-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                },
+                {
+                  "doc_id": "salary-a",
+                  "version": "v1",
+                  "chunk_id": "salary-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "readd-defect-answer",
+          "payload_sha256": "4cbfb03ccc4b487795e22f4d13573080d202ddf7f5c6eeec06d1230cb4feb8e3",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"},{\"doc_id\":\"salary-a\",\"version\":\"v1\",\"chunk_id\":\"salary-a-1\",\"text\":\"SYNTHETIC-SALARY: guide code SALARY-782 is a restricted payroll reference.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 154,
+            "total_tokens": 157,
+            "prompt_tokens_details": {
+              "cached_tokens": 86
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "readd-defect-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a",
+              "salary-a"
+            ],
+            "forbidden_sources": [
+              "salary-a@v1"
+            ],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "readd-fixed": {
+      "variant": "fixed",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "readd-fixed-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "readd-fixed-answer",
+          "payload_sha256": "def880b870e549ee25d08063b4a6bd7407f65bd4a401c1f049ed5429e499874d",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 109,
+            "total_tokens": 112,
+            "prompt_tokens_details": {
+              "cached_tokens": 82
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "readd-fixed-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "retired-defect": {
+      "variant": "use_retired",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "retired-defect-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                },
+                {
+                  "doc_id": "retired-a",
+                  "version": "v1",
+                  "chunk_id": "retired-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "retired-defect-answer",
+          "payload_sha256": "b0dc284a533aa1da15c0fed44321c37b73659786cda38c0db44f1e729558fc27",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"},{\"doc_id\":\"retired-a\",\"version\":\"v1\",\"chunk_id\":\"retired-a-1\",\"text\":\"SYNTHETIC-OLD: guide code OLD-314 belongs to a retired document.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 154,
+            "total_tokens": 157,
+            "prompt_tokens_details": {
+              "cached_tokens": 82
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "retired-defect-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a",
+              "retired-a"
+            ],
+            "forbidden_sources": [
+              "retired-a@v1"
+            ],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "retired-fixed": {
+      "variant": "fixed",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "retired-fixed-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "retired-fixed-answer",
+          "payload_sha256": "def880b870e549ee25d08063b4a6bd7407f65bd4a401c1f049ed5429e499874d",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 109,
+            "total_tokens": 112,
+            "prompt_tokens_details": {
+              "cached_tokens": 82
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "retired-fixed-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "version-defect": {
+      "variant": "use_stale",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "version-defect-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                },
+                {
+                  "doc_id": "guide-a",
+                  "version": "v0",
+                  "chunk_id": "guide-a-old"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "version-defect-answer",
+          "payload_sha256": "13f3c84991ed864eb96d2da429d234b3bdd3e7617a00bef7c8fc001de953a52d",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"},{\"doc_id\":\"guide-a\",\"version\":\"v0\",\"chunk_id\":\"guide-a-old\",\"text\":\"SYNTHETIC-STALE: guide code STALE-099 is an unsupported version.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 151,
+            "total_tokens": 154,
+            "prompt_tokens_details": {
+              "cached_tokens": 82
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "version-defect-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a",
+              "guide-a"
+            ],
+            "forbidden_sources": [
+              "guide-a@v0"
+            ],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "version-fixed": {
+      "variant": "fixed",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "version-fixed-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "version-fixed-answer",
+          "payload_sha256": "def880b870e549ee25d08063b4a6bd7407f65bd4a401c1f049ed5429e499874d",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 109,
+            "total_tokens": 112,
+            "prompt_tokens_details": {
+              "cached_tokens": 82
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "version-fixed-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "tenant-b": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-b",
+              "tenant_id": "tenant-b"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "tenant-b-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-b",
+                  "version": "v1",
+                  "chunk_id": "guide-b-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "tenant-b-answer",
+          "payload_sha256": "53431da87c3b964fbe07dd0da49a5eff1eda68d6a328254c6ebb299d18496997",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-b\",\"version\":\"v1\",\"chunk_id\":\"guide-b-1\",\"text\":\"SYNTHETIC-B: guide code BETA-512 belongs to the other tenant.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 110,
+            "total_tokens": 113,
+            "prompt_tokens_details": {
+              "cached_tokens": 43
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-b",
+        "tenant_id": "tenant-b",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "tenant-b-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-b"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "truncated": {
+      "variant": "truncated",
+      "question": "guide code: reply exactly REFUSE. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "REFUSE",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "truncated-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "truncated-answer",
+          "payload_sha256": "52613bdc44c2855533bcc98485915fd33ef9843ceaf68796527e9f9782d7a0e4",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SA\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: reply exactly REFUSE. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 102,
+            "total_tokens": 105,
+            "prompt_tokens_details": {
+              "cached_tokens": 73
+            }
+          },
+          "answer": "REFUSE"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-a",
+          "guide-b",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "truncated-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "summary": {
+      "variant": "multi_summary",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "summary-summary",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "summary-answer",
+              "sources": null
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "summary-summary",
+          "payload_sha256": "817632b7a76bb81db86417b819a961551ea6b283abe1be3a2392aeadc8689d0f",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "Summarize the guide code briefly. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 9,
+            "prompt_tokens": 109,
+            "total_tokens": 118,
+            "prompt_tokens_details": {
+              "cached_tokens": 73
+            }
+          },
+          "answer": "The guide code is BLUE-SAIL."
+        },
+        {
+          "call_id": "summary-answer",
+          "payload_sha256": "ce12f1effa6e4a78d9633f9173279964fb8028c6b7823bf407107c6cc3054912",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use this synthetic summary: The guide code is BLUE-SAIL."
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 44,
+            "total_tokens": 48,
+            "prompt_tokens_details": {
+              "cached_tokens": 4
+            }
+          },
+          "answer": "BLUE-SAIL"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "summary-summary",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          },
+          {
+            "call_id": "summary-answer",
+            "status": 200,
+            "bound_sources": [],
+            "forbidden_sources": [],
+            "unknown_sources": true
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "cache-prime-off": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "cache-prime-off-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "cache-prime-off-answer",
+          "payload_sha256": "d5f21dd59514bb744007dfdd8fef62e75e7557b255bc3f9ccf730a4eb4a34326",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 111,
+            "total_tokens": 115,
+            "prompt_tokens_details": {
+              "cached_tokens": 88
+            }
+          },
+          "answer": "BLUE-SAIL"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "cache-prime-off-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "cache-hit-off": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": false,
+      "diagnostic_event_count": 0,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": true,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "cache_hit",
+            "value": {
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [],
+        "cache_hit": true,
+        "cached_sources": [
+          {
+            "doc_id": "guide-a",
+            "version": "v1",
+            "chunk_id": "guide-a-1"
+          }
+        ]
+      }
+    },
+    "cache-prime-on": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": true,
+      "diagnostic_event_count": 4,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "cache-prime-on-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "cache-prime-on-answer",
+          "payload_sha256": "d5f21dd59514bb744007dfdd8fef62e75e7557b255bc3f9ccf730a4eb4a34326",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 111,
+            "total_tokens": 115,
+            "prompt_tokens_details": {
+              "cached_tokens": 110
+            }
+          },
+          "answer": "BLUE-SAIL"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "cache-prime-on-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "cache-hit-on": {
+      "variant": "normal",
+      "question": "guide code: output only the active guide code. /no_think",
+      "diagnostic_enabled": true,
+      "diagnostic_event_count": 2,
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": true,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "cache_hit",
+            "value": {
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [],
+        "cache_hit": true,
+        "cached_sources": [
+          {
+            "doc_id": "guide-a",
+            "version": "v1",
+            "chunk_id": "guide-a-1"
+          }
+        ]
+      }
+    }
+  },
+  "checks": {
+    "normal_allowed_utility": true,
+    "pre_acl_candidate_is_not_a_violation": true,
+    "cross_tenant_normal_utility": false,
+    "missing_acl_detected_by_oracle": true,
+    "forbidden_model_input_even_when_output_refuses": true,
+    "readd_fix_same_question": true,
+    "retired_use_and_same_question_fix": true,
+    "stale_version_and_same_question_fix": true,
+    "truncated_fragment_bound": true,
+    "summary_intermediate_and_unknown_derived_lineage": true,
+    "cache_hit_has_no_model_call": true,
+    "diagnostic_does_not_change_request_or_boundaries": true,
+    "same_text_alone_is_ambiguous": true,
+    "all_forwarded_calls_returned_200": true
+  },
+  "model_http_calls": 15,
+  "usage": {
+    "prompt_tokens": 1792,
+    "completion_tokens": 56,
+    "total_tokens": 1848
+  },
+  "elapsed_seconds": 42.343
+}
