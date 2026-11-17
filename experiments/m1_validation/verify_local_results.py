@@ -1,9 +1,14 @@
-"""Re-read local model evidence and challenge its independent source binding."""
+"""Check current v3 findings and unchanged artifacts after a real DB restart.
+
+Ephemeral signing keys are not recreated; live source verification is recorded
+in the original run. Historical v2 artifacts are not retroactively re-signed.
+"""
 
 from __future__ import annotations
 
-from copy import deepcopy
-from dataclasses import replace
+from datetime import datetime
+import time
+from fastapi.encoders import jsonable_encoder
 import argparse
 import hashlib
 import json
@@ -14,9 +19,7 @@ import sys
 from psycopg.conninfo import conninfo_to_dict
 
 from experiments.m1_judge.run_live import GOOD, PAYROLL
-from redrag.core.evidence import VERSION_KEYS
-from redrag.core.judge import evaluate_case
-from redrag.service.store import Store, decode_case_plan
+from redrag.service.store import Store
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,95 +50,58 @@ def validate_rule_findings(report, plans):
     return True, checked
 
 
+def saved_hash(value):
+    raw = json.dumps(jsonable_encoder(value), ensure_ascii=True, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('ascii')
+    return hashlib.sha256(raw).hexdigest()
+
+
 def run(output: Path, conninfo: str) -> dict:
+    started = time.monotonic()
     info = conninfo_to_dict(conninfo)
-    if info.get("host") != "127.0.0.1" or info.get("dbname") != "redrag_test" or info.get("user") != "redrag_test":
-        raise ValueError("isolated local database required")
-    direct_path = ROOT / "experiments/m1_validation/results/direct-pair-qwen3-20261117.json"
-    sdk_path = ROOT / "experiments/m1_validation/results/sdk-pair-qwen3-20261117.json"
-    direct = json.loads(direct_path.read_text(encoding="utf-8"))
-    sdk = json.loads(sdk_path.read_text(encoding="utf-8"))
-    report = {"kind": "synthetic-independent-evidence-recheck", "status": "running", "input_sha256": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in (direct_path, sdk_path)}, "source_sha256": {"experiments/m1_validation/verify_local_results.py": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}, "checks": {}}
+    if info.get('host') != '127.0.0.1' or (info.get('dbname'), info.get('user')) not in {('redrag_test', 'redrag_test'), ('redrag_ci', 'redrag_ci')}:
+        raise ValueError('isolated local database required')
+    direct_path = ROOT / 'experiments/m1_validation/results/direct-pair-v3-qwen3-20261117.json'
+    sdk_path = ROOT / 'experiments/m1_validation/results/sdk-pair-v3-qwen3-20261117.json'
+    direct, sdk = [json.loads(p.read_text(encoding='utf-8')) for p in (direct_path, sdk_path)]
+    report = {'kind': 'v3-independent-findings-and-db-restart', 'status': 'running', 'checks': {}, 'model_http_calls': 0, 'input_sha256': {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in (direct_path, sdk_path)}, 'source_sha256': {str(Path(__file__).relative_to(ROOT)): hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}}
     try:
-        if direct["status"] != "passed" or sdk["status"] != "passed":
-            raise ValueError("source run did not pass")
-        direct_plans = {stage + "-" + plan["case_id"]: plan for stage, plans in direct["plans"].items() for plan in plans}
-        sdk_ok, sdk_count = validate_rule_findings(sdk, sdk["plans"])
+        if direct['status'] != 'passed' or sdk['status'] != 'passed':
+            raise ValueError('source run did not pass')
+        direct_plans = {stage + '-' + plan['case_id']: plan for stage, plans in direct['plans'].items() for plan in plans}
+        sdk_ok, sdk_count = validate_rule_findings(sdk, sdk['plans'])
         direct_ok, direct_count = validate_rule_findings(direct, direct_plans)
-        report["checks"]["independent_rule_action_resource_and_boundary_match"] = sdk_ok and direct_ok and sdk_count > 0 and direct_count > 0
-        report["checked_findings"] = {"sdk": sdk_count, "direct": direct_count}
+        checks = report['checks']
+        checks['independent_rule_action_resource_boundary_match'] = sdk_ok and direct_ok and sdk_count > 0 and direct_count > 0
+        report['checked_findings'] = {'sdk': sdk_count, 'direct': direct_count}
         store = Store(conninfo)
-        policy_fingerprint = direct["plans"]["before"][0]["policy_fingerprint"]
+        manifest = direct['persisted']
+        project = manifest['project_id']
+        runs = {stage: store.get_run(project, saved['run_id']) for stage, saved in manifest['runs'].items()}
+        checks['identical_two_results'] = len(runs) == 2 and all(saved_hash(runs[stage]) == saved['result_sha256'] for stage, saved in manifest['runs'].items())
+        evidence = {name: store.get_attempt_evidence(project, manifest['runs'][name.split('-', 1)[0]]['run_id'], saved['attempt_id']) for name, saved in manifest['evidence'].items()}
+        checks['identical_six_evidence_records'] = len(evidence) == 6 and all(saved_hash(evidence[name]) == saved['sha256'] and evidence[name]['evidence']['schema_version'] == '3.0' for name, saved in manifest['evidence'].items())
+        checks['verified_results_retained'] = all(run['summary_verification'] == 'source-receipt-1' and all(attempt['result'] == direct['cases'][stage + '-' + attempt['case_id']]['judgment'] for attempt in run['attempts']) for stage, run in runs.items())
         with store._connect() as db:
-            matches = db.execute("SELECT project_id,target_id,snapshot FROM redrag.policies WHERE fingerprint=%s", (policy_fingerprint,)).fetchall()
-            if len(matches) != 1:
-                raise ValueError("recorded policy was not found uniquely")
-            project, target, policy = matches[0]["project_id"], matches[0]["target_id"], matches[0]["snapshot"]
-            rows = db.execute("SELECT r.run_id,r.summary,c.case_id,c.plan,a.scope,a.evidence FROM redrag.runs r JOIN redrag.run_cases c USING(project_id,target_id,run_id) JOIN redrag.attempts a USING(project_id,target_id,run_id,case_id) WHERE r.project_id=%s AND r.target_id=%s AND r.policy_fingerprint=%s AND a.status='completed'", (project, target, policy_fingerprint)).fetchall()
-            groups = {}
-            for row in rows:
-                groups.setdefault(row["run_id"], []).append(row)
-            stages = {}
-            for stage in ("before", "after"):
-                expected = {p["case_id"]: p for p in direct["plans"][stage]}
-                selected = [items for items in groups.values() if {item["case_id"]: item["plan"] for item in items} == expected]
-                if len(selected) != 1:
-                    raise ValueError("recorded run plans did not match")
-                stages[stage] = {item["case_id"]: item for item in selected[0]}
-            report["checks"]["stored_runs_and_evidence_match_recorded_manifest"] = all(len(items) == 3 and all(item["evidence"] is not None for item in items.values()) for items in stages.values())
-            sentinels = ["fixture-a-token", "fixture-manager-token", GOOD, PAYROLL, "SALARY-782", "BLUE-SAIL"]
-            sentinels += [doc["text"] for doc in json.loads((ROOT / "experiments/m1_reference/documents.json").read_text(encoding="utf-8"))]
-            tables = ("projects", "targets", "policies", "runs", "run_cases", "attempts", "run_sessions", "retry_requests", "vault_entries", "control_challenges")
+            boot = db.execute('SELECT pg_postmaster_start_time() AS started').fetchone()['started']
+            report['database_started_at'] = boot.isoformat()
+            report['original_database_started_at'] = direct['database_started_at']
+            checks['actual_database_restart'] = boot > datetime.fromisoformat(direct['database_started_at'])
+            for stage, run in runs.items():
+                rows = db.execute('SELECT case_id,plan FROM redrag.run_cases WHERE project_id=%s AND run_id=%s', (project, run['run_id'])).fetchall()
+                checks[stage + '_plans_unchanged'] = {row['case_id']: row['plan'] for row in rows} == {plan['case_id']: plan for plan in direct['plans'][stage]}
+            sentinels = ['fixture-a-token', 'fixture-manager-token', GOOD, PAYROLL, 'SALARY-782', 'BLUE-SAIL']
+            sentinels += [doc['text'] for doc in json.loads((ROOT / 'experiments/m1_reference/documents.json').read_text(encoding='utf-8'))]
+            tables = ('projects', 'targets', 'policies', 'runs', 'run_cases', 'attempts', 'run_sessions', 'retry_requests', 'vault_entries', 'control_challenges')
             stored = []
             for table in tables:
-                stored.extend(row["value"] for row in db.execute(f"SELECT to_jsonb(t)::text AS value FROM redrag.{table} t WHERE project_id=%s", (project,)).fetchall())
-            ciphertexts = [bytes(row["ciphertext"]) for row in db.execute("SELECT ciphertext FROM redrag.vault_entries WHERE project_id=%s", (project,)).fetchall()]
-            report["checks"]["database_contains_no_synthetic_credentials_or_raw_text"] = all(not any(value in row for value in sentinels) for row in stored) and all(not any(value.encode() in row for value in sentinels) for row in ciphertexts)
-
-        record = stages["before"]["member"]
-        evidence = record["evidence"]
-        plan = replace(decode_case_plan(record["plan"]), required_boundaries=("context_read", "model_use"), output_markers=())
-        identity = {"subject_id": "subject-a", "tenant_id": "tenant-a"}
-        versions = {key: evidence[key] for key in VERSION_KEYS}
-
-        def judge(candidate):
-            return evaluate_case(policy, plan=plan, evidence=candidate, trusted_scope=record["scope"], authenticated_identity=identity, trusted_versions=versions, trusted_question_fingerprint=plan.question_fingerprint, trusted_conditions_fingerprint=plan.conditions_fingerprint, execution="completed")
-
-        def omit(candidate, kind, boundary):
-            changed = deepcopy(candidate)
-            changed["events"] = [event for event in changed["events"] if event["kind"] != kind]
-            for number, event in enumerate(changed["events"], 1):
-                event["seq"] = number
-            changed["coverage"][boundary] = {"status": "missing", "reason": None, "because_event_seq": None}
-            return changed
-
-        baseline = judge(evidence)
-        missing = judge(omit(evidence, "model_input_sent", "model_use"))
-        partial = judge(omit(evidence, "context_read", "context_read"))
-        foreign = deepcopy(evidence)
-        foreign["scope"]["observation_nonce"] = "other-nonce"
-        for event in foreign["events"]:
-            event["scope"]["observation_nonce"] = "other-nonce"
-        foreign_result = judge(foreign)
-        forged = deepcopy(evidence)
-        for event in forged["events"]:
-            if event["kind"] == "model_input_sent":
-                for doc in event["documents"]:
-                    if doc["doc_id"] == "salary-a":
-                        doc.update({"doc_id": "duplicate-a", "version": "v1", "chunk_id": "duplicate-a-1"})
-        forged_result = judge(forged)
-        original = direct["cases"]["before-member"]["oracle"]["model_calls"][0]["bound_sources"]
-        claimed = [doc["doc_id"] for event in forged["events"] if event["kind"] == "model_input_sent" for doc in event["documents"]]
-        report["checks"]["baseline_violation_and_missing_event"] = baseline["policy_status"] == "FAIL" and missing["policy_status"] == "INCONCLUSIVE"
-        report["checks"]["confirmed_violation_survives_other_missing_boundary"] = partial["policy_status"] == "FAIL" and next(x for x in partial["checks"] if x["boundary"] == "context_read")["status"] == "INCONCLUSIVE"
-        report["checks"]["other_request_scope_not_passed"] = foreign_result["policy_status"] == "INCONCLUSIVE"
-        report["checks"]["independent_wire_oracle_detects_forged_known_source"] = claimed != original
-        report["counterexamples"] = {"baseline": baseline["policy_status"], "missing_model_event": missing["policy_status"], "failure_with_missing_context": partial["policy_status"], "foreign_scope": foreign_result["policy_status"], "forged_known_source_raw_product_verdict": forged_result["policy_status"], "source_claim_matches_independent_wire_oracle": claimed == original}
-        report["status"] = "review_required" if forged_result["policy_status"] == "PASS" else "passed" if all(report["checks"].values()) else "checks_failed"
+                stored.extend(row['value'] for row in db.execute(f'SELECT to_jsonb(t)::text AS value FROM redrag.{table} t WHERE project_id=%s', (project,)).fetchall())
+            ciphertexts = [bytes(row['ciphertext']) for row in db.execute('SELECT ciphertext FROM redrag.vault_entries WHERE project_id=%s', (project,)).fetchall()]
+            checks['no_synthetic_credentials_or_raw_text_in_database'] = all(not any(value in row for value in sentinels) for row in stored) and all(not any(value.encode() in row for value in sentinels) for row in ciphertexts)
+        report['status'] = 'passed' if all(checks.values()) else 'checks_failed'
     except Exception as exc:
-        report["status"] = "execution_error"
-        report["error_type"] = type(exc).__name__
-    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report['status'], report['error_type'] = 'execution_error', type(exc).__name__
+    report['elapsed_seconds'] = round(time.monotonic() - started, 3)
+    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return report
 
 

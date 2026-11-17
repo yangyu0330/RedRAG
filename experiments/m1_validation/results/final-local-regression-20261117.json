@@ -1,0 +1,21 @@
+{
+  "kind": "local-regression",
+  "python": "3.12.10",
+  "platform": "Windows",
+  "provider": "synthetic HTTP model; no real-model calls in unittest",
+  "database": "actual isolated PostgreSQL 17.11, loopback redrag_ci",
+  "tests": 201,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "expected_failures": 0,
+  "elapsed_seconds": 261.833,
+  "command": "uv run --locked python -m unittest discover -s tests -v",
+  "local_log_sha256": "6de54135613b402a1e6da15b969f2499dbfbd4b12aacb4d0e44d5cd60bc6dbb7",
+  "source_sha256": {
+    "tests\\test_m1_validation.py": "2468270e75035f529b4323ec5af2bd1b754ccb7cb3f2c1f0c9c2c4cd679d7a89",
+    "tests\\test_direct_source_contract.py": "549413ce0f236a4f53de8437a568b95c911b5f106ca9ec5d83bc6332cd689bf5",
+    "uv.lock": "4e721be2cb5314808d4754cefe0afe969e3a35a79e93ec3df891b0bb0593ab90"
+  },
+  "status": "passed"
+}

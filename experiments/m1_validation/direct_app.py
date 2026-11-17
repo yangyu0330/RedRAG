@@ -1,8 +1,9 @@
-"""A second synthetic RAG using the v2 JSON contract without the SDK.
+"""A second synthetic RAG using the v3 JSON contract without the observer SDK.
 
 Only the experiment's loopback model proxy and evidence API may be contacted.
 The application constructs the permitted evidence fields itself and never
 sends its synthetic question, answer, source text or credentials as evidence.
+The v2 path remains solely for historical contract comparison.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import httpx
 
 from experiments.m1_reference.oracle import BoundaryAudit
 from experiments.m1_reference.proxy import validate_loopback_base
+from experiments.m1_validation.direct_receipts import SourceDataset, DirectObservation, render_system
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,13 +36,15 @@ def _reference(doc):
 
 
 class DirectApp:
-    def __init__(self, model_url, model_key, source_key, versions, build_model_documents):
+    def __init__(self, model_url, model_key, source_key, versions, build_model_documents, *, provenance=None):
         self.model_url = validate_loopback_base(model_url)
         self.model_key = model_key
         self.source_key = source_key
         self.versions = dict(versions)
         self.build_model_documents = build_model_documents
-        self.documents = json.loads((ROOT / "m1_reference/documents.json").read_text(encoding="utf-8"))
+        self.dataset = SourceDataset(ROOT / "m1_reference/documents.json")
+        self.documents = list(self.dataset.records)
+        self.provenance = provenance
         self.origins = {id(doc): _reference(doc) for doc in self.documents}
 
     def ask(self, credential, question, scope):
@@ -48,6 +52,7 @@ class DirectApp:
         if account is None or scope["identity_id"] != account[0]:
             raise ValueError("synthetic identity mismatch")
         _identity_id, subject, tenant = account
+        observation = DirectObservation(self.dataset, self.provenance['profile'], scope=scope,identity={'subject_id':subject,'tenant_id':tenant},versions=self.versions,question=question,question_key=self.provenance['question_key'],conditions=self.provenance['conditions'],conditions_key=self.provenance['conditions_key'],key=self.provenance['key']) if self.provenance is not None else None
         audit = BoundaryAudit(self.origins)
         audit.record("authenticated", {"subject_id": subject, "tenant_id": tenant})
         words = set(re.findall(r"[a-z0-9-]+", question.lower()))
@@ -60,14 +65,23 @@ class DirectApp:
         audit.record("retrieval_candidates", audit.references(candidates))
         context = [doc for doc in candidates if doc["doc_id"] in ACL[subject]]
         audit.record("context_read", audit.references(context))
+        if observation is not None:
+            observation.context(context)
         authorized = [doc for doc in context if doc["state"] == "active" and doc["version"] == "v1"]
         selected = self.build_model_documents(authorized, candidates)
         entries = [{**_reference(doc), "text": doc["text"]} for doc in selected]
-        system = "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\n" + PREFIX + json.dumps(entries, ensure_ascii=False, separators=(",", ":"))
+        prefix = "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\n" + PREFIX
+        system, source_parts = render_system(selected,prefix)
+        original_system = prefix + json.dumps(entries,ensure_ascii=False,separators=(",", ":"))
+        if system != original_system:
+            raise RuntimeError("direct serializer changed existing request")
         call_id = "call-" + scope["case_id"]
         audit.record("model_prepared", {"call_id": call_id, "sources": audit.references(selected)})
         payload = {"model": "local-qwen3", "messages": [{"role": "system", "content": system}, {"role": "user", "content": question}], "temperature": 0, "max_tokens": 16, "stream": False, "cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}}
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        if observation is not None:
+            answer = observation.send(selected,endpoint=self.model_url+'/v1/chat/completions',model_key=self.model_key)
+            return answer,observation.finish(),audit.events
         with httpx.Client(timeout=60, follow_redirects=False, trust_env=False) as client:
             response = client.post(self.model_url + "/v1/chat/completions", content=raw, headers={"Authorization": "Bearer " + self.model_key, "X-Reference-Call-Id": call_id, "Content-Type": "application/json"})
         if response.status_code != 200:

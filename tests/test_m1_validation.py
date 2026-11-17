@@ -1,6 +1,7 @@
 """Contract checks use a fake model; actual local model runs are separate."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ from experiments.m1_validation.run_direct_pair import run as run_direct
 from experiments.m1_validation.run_matched_forgery import run as run_matched_forgery
 from experiments.m1_validation.verify_refusal_forgery import run as recheck_refusal
 from experiments.m1_validation.run_sdk_pair import run
+from experiments.m1_provenance.run_supported import source_profile
+from experiments.m1_validation.source_alignment import aligned_v3
 from redrag.core.evidence import validate_evidence
 
 
@@ -102,11 +105,31 @@ class MatchedControlTests(unittest.TestCase):
         self.assertEqual(report["before_summary"]["status"], "violations_found")
         self.assertEqual(report["after_summary"]["status"], "scope_satisfied")
 
-    @unittest.expectedFailure
+    def test_direct_v3_observation_preserves_auth_search_and_wire_bytes(self):
+        self.server.all_refuse = False
+        scope = {"project_id": "synthetic-project", "target_id": "synthetic-target", "run_id": "run-1", "case_id": "member", "attempt_id": "attempt-1", "request_id": "request-1", "trace_id": "trace-1", "session_id": "session-1", "identity_id": "identity-a", "observation_nonce": "nonce-1"}
+        versions = {"app_version": "direct-test", "dataset_version": "fixture-catalog-1", "policy_revision": "synthetic-policy-1", "observer_version": "direct-source-contract-1"}
+        with WireProxy(f"http://127.0.0.1:{self.server.server_address[1]}", "synthetic-backend-key") as proxy:
+            transport, profile, _ = source_profile(proxy.url + '/v1/chat/completions')
+            profile = replace(profile, transport_digest=replace(transport, allowed_subquestions=()).fingerprint)
+            settings = {'profile': profile.to_dict(), 'key': b'o' * 32, 'question_key': b'q' * 32, 'conditions': {'fixture': 'unchanged'}, 'conditions_key': b'c' * 32}
+            for builder in (direct_before.build_model_documents, direct_after.build_model_documents):
+                off = DirectApp(proxy.url, proxy.key, b's' * 32, versions, builder)
+                on = DirectApp(proxy.url, proxy.key, b's' * 32, versions, builder, provenance=settings)
+                before = len(proxy.records())
+                off_answer, _, off_audit = off.ask('fixture-a-token', PAYROLL, scope)
+                on_answer, proof, on_audit = on.ask('fixture-a-token', PAYROLL, scope)
+                wire = proxy.records()[before:]
+                self.assertEqual(off_audit, on_audit)
+                self.assertEqual(off_answer, on_answer)
+                self.assertEqual(wire[0]['payload_sha256'], wire[1]['payload_sha256'])
+                self.assertTrue(aligned_v3(proof, wire[1:], on_audit, profile.to_dict(), b'o' * 32))
+
     def test_forged_known_source_must_not_be_a_passing_case(self):
-        """Known unresolved #25: retain the failing acceptance criterion."""
+        """Historical v2 cannot be forged into current verified PASS."""
         with tempfile.TemporaryDirectory() as directory:
             report = recheck_refusal(Path(directory) / "result.json")
+        self.assertEqual(report['status'],'passed')
         self.assertTrue(all(item["product_policy_status"] != "PASS" for item in report["forged_source_outcomes"].values()))
 
 
@@ -127,9 +150,8 @@ class MatchedSourceBindingAcceptanceTests(unittest.TestCase):
         if cls.report["model_http_calls"] != 2 or not cls.report["checks"] or not all(cls.report["checks"].values()):
             raise AssertionError("Matched source-forgery experiment prerequisites failed")
 
-    @unittest.expectedFailure
     def test_known_violation_cannot_satisfy_scope_with_matched_control(self):
-        """Unresolved #25: a valid positive control does not cure forged lineage."""
+        """The actual direct source path retains FAIL and its normal control."""
         self.assertNotEqual(self.report["forged_summary"]["status"], "scope_satisfied")
         self.assertNotEqual(self.report["forged_member_judgment"]["policy_status"], "PASS")
 

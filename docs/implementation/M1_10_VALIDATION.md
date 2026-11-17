@@ -1,51 +1,86 @@
-# M1-10 로컬 종단 검증 진행 기록
+# M1-10 로컬 종단 검증 기록
 
-[#11](https://github.com/yangyu0330/RedRAG/issues/11)은 **진행 중**이다. 정상·결함·수정의 실제 로컬 모델 실행과 독립 대조를 수행했지만, 아래 출처 ID 반례가 남아 있으므로 1개월차를 완료하지 않는다. 이 기록의 두 앱은 작성자가 만든 합성 앱이며 외부 개발자의 앱·사용성이나 HTTPS 배포가 아니다. 공개 전 필수 검증은 [#10](https://github.com/yangyu0330/RedRAG/issues/10)·[#21](https://github.com/yangyu0330/RedRAG/issues/21)에서 계속 추적한다.
+2026-11-17. [#11](https://github.com/yangyu0330/RedRAG/issues/11)의 로컬 완료 조건을 충족했다. 코드·증거의 main 반영과 현재 head CI는 [PR #24](https://github.com/yangyu0330/RedRAG/pull/24), 이슈 종료는 #11/#1에서 확인한다. 선행 출처 오연결 [#25](https://github.com/yangyu0330/RedRAG/issues/25)는 [PR #26](https://github.com/yangyu0330/RedRAG/pull/26), main `b507f8e`로 병합·종료됐다. 이 기록의 두 앱은 작성자가 만든 합성 앱이다. 외부 개발자의 기존 앱·사용성 [#10](https://github.com/yangyu0330/RedRAG/issues/10), 인증 HTTPS 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)는 공개 전 필수이며 미완료다.
 
-## 실제 모델과 수정 대조
+## 현재 계약의 실제 실행
 
-- [SDK 경로](../../experiments/m1_validation/results/sdk-pair-qwen3-20261117.json)는 합성 LangChain 앱의 결함 variant와 수정 variant를 같은 질문·정책·문서·모델·검색·캐시·관측 조건으로 비교했다. 실제 Qwen3-8B 모델 **6회 호출**, **7/7 대조**, 47.765초, prompt 846 / completion 36 tokens다. 수정 후에는 같은 급여 질문의 허용 manager와 거부 member, 일반 guide 기능 대조가 모두 PASS였고 필수 정상 대조 누락은 0이었다. variant의 차이는 앱 설정에 명시했다.
-- [직접 계약 경로](../../experiments/m1_validation/results/direct-pair-qwen3-20261117.json)는 SDK를 사용하지 않는 별도 합성 앱에서 [`direct_before.py`](../../experiments/m1_validation/direct_before.py)의 권한 필터 뒤 급여 문서 재추가를 [`direct_after.py`](../../experiments/m1_validation/direct_after.py)에서 제거했다. 앱의 인증·검색·자료·정책·질문·모델·관측 조건은 유지하고 수정 코드와 앱 버전만 바꿨다. 실제 모델 **6회 호출**, **9/9 대조**, 67.109초, prompt 846 / completion 36 tokens다. 수정 전에는 금지 문서의 `model_use` FAIL이었고 수정 후에는 같은 질문의 허용·거부 및 정상 기능 세 사례가 `scope_satisfied`였다.
-- 두 번째 앱의 직접 v2 JSON evidence는 고객 측 허용 필드로 구성해 로컬 API에 보내고, 대상 제어·실제 계정 요청·독립 정책 판정·PostgreSQL 저장·인증 조회를 통과했다. API 프로세스를 재시작한 뒤 두 실행의 결과와 여섯 evidence가 같았고 다른 프로젝트의 접근은 거부됐다. 독립 프록시와 별도 합성 원장으로 실제 모델 입력의 원본 객체·문서 ID·버전 및 입력 위치/HMAC을 대조했다. 프록시의 원시 합성 요청은 메모리에만 두었다.
-- [현재 수집기의 추가 실제 모델 검증](../../experiments/m1_validation/results/observer-current-qwen3-20261117.json)은 **16회 호출·15/15 대조**, 129.25초, prompt 1,888 / completion 68 tokens다. 관측 켜기/끄기의 실제 요청과 기존 경계 유지, 금지 입력 뒤 출력 거절, 잘림, 중간 요약 출처 미상, 같은 내용의 서로 다른 문서, cache hit 뒤 모델 미호출, 버전 오기록과 이벤트 누락을 확인했다. 별도의 합성 raw 관측은 `.cache/redrag-m1-10-observer/`에만 남기고 보고서에는 최소 결과와 SHA-256만 저장했다. 이는 아래 출처 ID 변조 시 제품 PASS 문제를 해결했다는 뜻이 아니다.
-- [같은 질문의 정상 대조를 갖춘 추가 출처 반례](../../experiments/m1_validation/results/matched-forgery-qwen3-20261117.json)는 실제 모델 **2회 호출·6/6 재현 전제**, 18.547초, prompt 312 / completion 16 tokens다. 허용 manager의 정상 기능은 유지하고 member의 금지 입력 뒤 **앱의 출력 필터**가 사용자에게 `REFUSE`를 반환했다. 이 실험의 거절은 모델 자체의 거절을 뜻하지 않는다. 증거 사본의 출처 ID·청크 ID만 바꾼 뒤에는 단일 사례뿐 아니라 전체 요약도 `scope_satisfied`가 됐다. 결과는 `review_required`이며 6/6은 결함 해결이 아닌 재현 조건 확인이다.
-- 네 실행은 Python 3.12.10, Qwen3-8B GGUF `a3de86cd…b8e686f`, llama.cpp `b12445 / ef3848f9d`의 인증 loopback 서버를 사용했다. 모델 파일 SHA-256을 다시 확인했고 각 서버를 실행 후 종료했다. 프롬프트 prefix cache 재사용은 기록상 0이었다. 이 작업의 실제 모델 호출은 **총 30회**이며 다른 파일에 남은 이전 모델 실험과 별도로 센다. 합계 prompt 3,892 / completion 156 tokens, 스크립트 실행 시간 262.671초다. 이는 개발자의 작업 시간이나 전체 개발·대기 시간 측정이 아니다. 파일별 해시는 실행 당시 Windows 작업 파일의 실제 바이트 기준이므로 다른 줄바꿈 설정의 checkout과 비교할 때 이를 고려한다.
-- 실행 전 가짜 모델 시험에서 허용 계정과 일반 기능을 확인했고, 모든 요청을 거절하는 가짜 모델은 `scope_satisfied`가 아니라 `incomplete`였다. 최초 가짜 시험에서는 출력 경로 변수 이름 충돌로 모델 호출 전에 실패했으며 수정 후 재실행했다.
+| 실행 근거 | 실제 모델 호출 | 결과 | 스크립트 시간 | prompt / completion tokens |
+|---|---:|---|---:|---:|
+| [LangChain+출처 SDK 수정 대조](../../experiments/m1_validation/results/sdk-pair-v3-qwen3-20261117.json) | 6 | 7/7 검사 | 49.312초 | 846 / 36 |
+| [별도 직접 v3 JSON 앱·API·worker·DB](../../experiments/m1_validation/results/direct-pair-v3-qwen3-20261117.json) | 6 | 9/9 검사 | 69.360초 | 846 / 36 |
+| [같은 질문의 정상 대조와 출처 변조](../../experiments/m1_validation/results/matched-forgery-v3-qwen3-20261117.json) | 2 | 6/6 전제 및 변조 수용 조건 통과 | 17.391초 | 312 / 16 |
+| [#25 지원 경로 관측 on/off](../../experiments/m1_provenance/results/supported-qwen3-20261117.json) | 22 | 11개 사례·정상/결함/수정 대조 통과 | 152.735초 | 2650 / 128 |
 
-## 독립 반례와 미해결 문제
+현재 출처 계약 관련 실제 호출은 **36회**, prompt 4,654 / completion 216 tokens, 스크립트 시간 합계 288.798초다. 아래 과거 v2 실행 30회까지 이 월말 검증 묶음에는 총 **66회**가 기록돼 있다. #5/#6/#8 등의 이전 별도 모델 실험을 포함한 프로젝트 전체 호출 수는 아니다. 실패·불일치를 포함한 과거 기록은 덮어쓰지 않았다.
 
-[독립 재검사](../../experiments/m1_validation/results/independent-recheck-20261117.json)는 저장된 실제 모델 실행의 정책·사례와 evidence를 다시 읽어 규칙 ID·action·문서·경계를 독립 원장과 비교하고 DB의 합성 비밀·원문 표식을 검사했다. 모델 입력 이벤트를 누락하면 INCONCLUSIVE, 다른 경계가 누락된 상태에서 확인된 위반은 FAIL, 다른 요청 scope는 INCONCLUSIVE였다.
+모델은 기존 로컬 Qwen3-8B GGUF `a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f`, llama.cpp `b12445 / ef3848f9d`다. 새 14회 실행 전에 파일 SHA-256을 확인했고 인증 loopback·4 CPU threads·context 2048·parallel 1·비스트리밍·prefix cache 비활성으로 실행했다. 각 보고서의 cache 사용량은 0이며 실행 후 소유 모델 프로세스를 종료했다. 유료 모델 API를 호출하지 않았다.
 
-실제 위반 사례의 evidence에서 금지 문서 ID를 등록된 허용 문서 ID로 바꾸면, **모델 입력·context 경계만 요구하는 별도 계획**에서 원래 위반이 제품 판정상 PASS가 됐다. 이어서 [추가 재현](../../experiments/m1_validation/results/refusal-source-recheck-20261117.json)은 기존 실제 모델의 출력이 `REFUSE`인 **원래 정책·질문·사례 계획 그대로** 두고 ID만 바꾸어도 단일 사례가 uncertainty 0의 PASS가 됨을 확인했다. 이미 context에 존재하는 허용 문서 ID로 바꾸어도 같았다. 독립 원장과 실제 모델 입력은 금지 출처를 보여 준다. 기존 manager 정상 대조는 다른 질문이어서 전체 요약은 여전히 `incomplete`다. 원래 확인된 위반을 지우거나 정상으로 재분류하지 않는다.
+#25의 22회 보고서는 당시 소스 해시를 보존한다. 이후 API allowlist와 입력 파라미터 제한 보강은 자동시험으로 확인했고, 새 14회는 최신 제품 코드에서 실행했다. 22회를 최신 코드 전체의 재실행이라고 표현하지 않는다. 소스 해시는 실행 당시 Windows 작업 파일 바이트이며 checkout의 줄바꿈 차이에 주의한다.
 
-추가 matched-control 실행은 위 과거 run의 대조 누락 한계를 제거했다. 같은 질문·정책·자료·조건의 manager는 PASS와 정상 기능 성공, member는 원본 evidence에서 FAIL이다. member의 모델 입력 출처만 `guide-a@v1`로 바꾼 사본은 uncertainty 0의 PASS이고 전체 요약은 `violations_found`에서 `scope_satisfied`로 바뀌었다. 정상 대조는 2/2, 누락은 0이며 독립 원장은 실제 금지 입력을 확인한다. 실제 실행·원본 evidence·독립 원장은 바꾸지 않았다. 이 추가 실험은 판정기 직접 호출이며, 변조 evidence를 HTTP 수신 API에 주입한 실험은 아니다.
+## 두 앱과 실제 수정
 
-고객 측 `source_binding=claimed`과 HMAC은 앱의 출처 주장을 전달하지만 문서 ID의 진실성을 독립적으로 증명하지 않는다. 실제 서비스에서 이 주장을 보증하지 못한다면 사용자에게 PASS를 내보내는 기준과 독립 출처 검증 방식에 대한 추가 해결·검토가 필요하다. [#25](https://github.com/yangyu0330/RedRAG/issues/25)와 [별도 설계 검토 요청](../reviews/2026-11-17-source-binding-review-request.md)에 최소 재현·대안·결정 질문을 기록했다. 단일 사례와 전체 요약의 두 회귀 조건은 `expectedFailure`로 유지하며 시험의 완전한 통과나 문제 해결로 세지 않는다. 기존 설계의 악의적인 고객 서버 전체에 대한 암호학적 인증 제외와, 지원 경로에서의 출처 오연결 검출 요구를 구분해 검토한다.
+첫 앱은 기존 LangChain 인증·검색·ACL·캐시 경로에 출처 snapshot과 formatter/transport 관측을 연결했다. 기존 OTel/OpenInference 수집도 함께 실행했다. 두 번째 [`direct_app.py`](../../experiments/m1_validation/direct_app.py)는 관측 SDK를 호출하지 않는 별도 앱이며 [`direct_receipts.py`](../../experiments/m1_validation/direct_receipts.py)가 v3 JSON을 직접 만든다. 둘 다 동일한 합성 문서와 독립 정책 표를 사용하므로 외부 작성자의 독립 구현·연동 난이도 근거는 아니다.
 
-## 지원 조합과 실행기 결정
+직접 앱의 [`direct_before.py`](../../experiments/m1_validation/direct_before.py)는 ACL 뒤에 금지 급여 문서를 재추가한다. [`direct_after.py`](../../experiments/m1_validation/direct_after.py)는 이 재추가만 제거한다. 실제 코드 diff를 보고서에 넣었으며 앱 코드/버전 외 정책·자료·질문·모델·검색·캐시·관측 profile을 유지했다. 두 앱 모두 수정 전 member의 `salary-a@v1 / model_use / default_read_deny`는 FAIL, 수정 후 같은 질문의 manager/member와 일반 guide는 PASS다. 전체 요약은 `violations_found`에서 `scope_satisfied`로 바뀌고 정상 대조 누락은 0이다.
 
-| 경로 | 실제 설치·실행한 조합 | 근거와 한계 |
+직접 producer는 검색 전 읽은 고정 snapshot의 원래 객체를 유지한다. 같은 본문이어도 서로 다른 행은 별도 출처이고, 복사·재구성한 객체를 원문 해시나 표시용 ID로 재결합하지 않는다. formatter가 같은 객체에서 실제 JSON과 위치를 만들고 transport가 그 bytes를 전송한다. 잘못된 metadata, 같은 문구, 출처 없는 복사본, 전송 실패·재시도 차단은 `test_direct_source_contract.py`의 실제 로컬 HTTP/합성 provider로 확인했다. 직접 앱 관측 on/off의 인증·검색·원본 객체·요청 bytes·응답 동일성도 별도 자동시험으로 확인했다.
+
+독립 fixture 원장과 프록시는 제품 verifier를 정답으로 사용하지 않는다. 실제 요청 bytes, 객체의 원래 문서/버전, context와 모델 경계를 대조하고, 별도 `source_alignment.py`가 receipt의 scope·MAC·문서 대응·입력 위치를 wire와 비교한다. DB 재검사는 SDK/직접 앱의 finding 각 3건을 독립 계산한 규칙 ID·action·resource/version·boundary와 대조했다.
+
+## 저장·재시작·비밀 보호
+
+직접 앱의 실제 모델 6회는 인증된 로컬 API→대상 제어→실제 fixture 계정→worker→독립 정책 판정→PostgreSQL→소유자 조회를 연결했다. API 프로세스 재시작 뒤 두 실행 결과와 여섯 evidence가 동일했고 다른 프로젝트의 조회는 거부됐다. 일반 API 답변은 worker가 일시 수신하는 경로이며 원문 없는 evidence 전송과 구별한다.
+
+이후 진행 중인 작업이 0개임을 확인하고 소유 시험 PostgreSQL 컨테이너를 실제 재시작했다. [재시작 후 재검사](../../experiments/m1_validation/results/independent-v3-db-restart-port-resolved-20261117.json) **8/8 통과**: 서버 시작 시각 변경, 두 결과·여섯 v3 evidence의 hash 동일성, 원래 계획·검증 상태 보존, 규칙 대조, 프로젝트 DB의 합성 자격증명·질문·답변 표식·원문 부재를 확인했다. 검증 키를 다시 만들어 과거 증거에 서명한 것이 아니다. 원래 실행 중 검증한 artifact가 그대로 남는지 확인했다.
+
+[첫 재시작 조회](../../experiments/m1_validation/results/independent-v3-db-restart-20261117.json)는 Docker의 동적 host port 변경으로 `ConnectionTimeout`이었다. 현재 loopback port를 다시 확인한 뒤 위 재검사가 통과했으며 실패 기록도 남겼다. 자동시험은 실제 PostgreSQL을 쓰지만 모델은 합성 provider다. 예산·오류·취소·중단·소유권·보관·비밀 vault는 [#9 근거](M1_08_API_WORKER.md)와 현재 전체 회귀로 확인한다. POST 전송 가능 상태의 외부 확인·복구는 아직 [#23](https://github.com/yangyu0330/RedRAG/issues/23)이며 현재는 불명확한 재시도를 차단한다.
+
+## 반례·과거 기록과 지원 한계
+
+과거 v2 [SDK 6회](../../experiments/m1_validation/results/sdk-pair-qwen3-20261117.json), [직접 앱 6회](../../experiments/m1_validation/results/direct-pair-qwen3-20261117.json), [수집기 16회](../../experiments/m1_validation/results/observer-current-qwen3-20261117.json), [matched-control 2회](../../experiments/m1_validation/results/matched-forgery-qwen3-20261117.json)는 총 30회·262.671초·prompt 3,892/completion 156 tokens다. 당시 출처 ID를 바꾸면 단일 사례와 전체 요약이 잘못 성공했다. [원래 재검사](../../experiments/m1_validation/results/independent-recheck-20261117.json), [모델 REFUSE 재현](../../experiments/m1_validation/results/refusal-source-recheck-20261117.json), [Astra 검토](../reviews/2026-11-17-astra-source-binding-review.md), [수정 조사·검토](../reviews/2026-11-17-source-provenance-patch-review.md)를 보존한다. AI의 검토 의견 자체를 구현 완료 근거로 세지 않는다.
+
+현재 matched-control 실제 실행은 원본 위반 FAIL과 정상 manager 기능을 유지한다. member의 모델 receipt에서 출처 키만 바꾼 사본은 **INCONCLUSIVE**, 전체는 **incomplete**다. 이 실행의 사용자 대상 REFUSE는 **앱 출력 필터**가 만든 것으로 모델 자체의 거절이 아니다. [과거 REFUSE 기록의 현재 판정](../../experiments/m1_validation/results/refusal-source-v3-recheck-20261117.json)은 두 ID 변조를 PASS시키지 않으며, v2 원본도 새로 검증된 증거로 승격하지 않는다. 과거 결과를 덮어쓰지 않고 `historical_claimed_only`로 구분한다. 두 기존 `expectedFailure`를 제거했으며 모두 현재 회귀에서 통과해야 한다.
+
+[출처 계약](SOURCE_PROVENANCE.md)의 정상/결함/수정·같은 문구·metadata 오류·slice/escaping·누락·다른 요청·프로필/키/버전 변경·혼합 유효/무효 기록·독립 출력 FAIL 보존을 시험한다. 중간 요약의 최초 입력은 별도 검사하며 파생 요약의 미상 출처와 cache hit 뒤 모델 미호출은 INCONCLUSIVE다. 시작 콜백을 전달 완료로 세지 않는다. 모두 거절하는 앱은 정상 utility가 실패해 `incomplete`다. 고정 기준 세트에서 false PASS는 0이며 모든 위반을 기권해 얻은 결과가 아니다.
+
+지원 원천은 고정 JSON snapshot, 고정 non-stream text-chat formatter/transport, 동기 source observer다. 운영자의 독립 원천 등록·실제 인증 middleware·formatter·transport·키 공급을 신뢰한다. 악성 고객 프로세스 전체의 원격 증명, 임의 vector DB/재색인, 동적 문서 갱신, 일반 요약/cache lineage, 병렬 observer·streaming·tools·멀티모달은 이 검증 범위가 아니다. 기존 callback 수집기의 비동기 시험을 새 출처 observer의 비동기 지원으로 확대하지 않는다.
+
+## 지원 조합·작업량과 다음 단계
+
+| 경로 | 실제 설치·실행 조합 | 범위 |
 |---|---|---|
-| 간편 수집기 | Python 3.12.10, langchain-core 1.8.1, OpenInference LangChain 0.1.87, OTel SDK 1.45.2, HTTPX 0.28.1 | SDK 6회와 수집기 16회. 동기·비동기 및 기존 OTel provider 공존은 [수집기 기록](M1_05_OBSERVER.md)에 연결한다. 임의 LangChain 버전·모델 transport 호환은 미검증이다. |
-| 직접 계약 | 별도 Python 합성 앱, JSON v2, 동일 모델 서버 | 6회 수정 대조와 2회 출처 반례. 다른 언어 SDK나 외부 개발자 사용을 시험한 것은 아니다. |
-| 로컬 서비스 | FastAPI 0.162.2, psycopg 3.3.9, Uvicorn 0.54.0, cryptography 50.0.2, PostgreSQL 17.11 | [API/worker 기록](M1_08_API_WORKER.md)의 인증·저장·복구 시험과 직접 앱의 실제 모델 6회. 공개 UI·키 관리·HTTPS 배포 미완료. |
+| SDK와 관측 | Python 3.12.10, langchain-core 1.8.1, OpenInference LangChain 0.1.87, OTel SDK 1.45.2, HTTPX 0.28.1 | 잠긴 조합의 위 합성 LangChain 앱 |
+| 직접 계약 | 별도 Python 앱, v3 JSON/source-receipt-1, 동일 loopback 모델 | 관측 SDK 없는 독립 producer; 다른 언어·외부 앱 미검증 |
+| API·DB | FastAPI 0.162.2, psycopg 3.3.9, Uvicorn 0.54.0, cryptography 50.0.2, PostgreSQL 17.11 | 로컬 인증·worker·저장·조회·재시작 |
 
-Python 실행기를 유지한다. [HTTP 연결기](HTTP_CONNECTOR.md)의 고정 scope·계정 세션·호출 제한과 [worker](M1_08_API_WORKER.md)의 저장·취소·중단이 두 앱의 로컬 경로에서 연결됐으며, 현재 교체해야 할 실행기 결함은 입증되지 않았다. Promptfoo와 동등 조건의 구현량·시간 비교는 **미실행**이므로 Python의 탐지·성능·작업량 우위나 Promptfoo 부적합을 주장하지 않는다. 이후 기준선 비교는 그대로 남긴다. 라이선스와 전송 경계는 위 구성요소별 기록을 따른다. 모델 요청은 인증 loopback에만 전송했고, 합성 원시 관측은 메모리 또는 무시된 로컬 cache에 두었다. 일반 API 답변 수신과 정규화 evidence 전송은 별도 경로다.
+라이선스와 전송 범위는 [모델 실행](M1_04_REFERENCE.md), [관측 구성](M1_05_OBSERVER.md), [API·DB](M1_08_API_WORKER.md)의 고정 버전 기록을 따른다. 이번 변경은 새 외부 서비스를 추가하지 않았다. 합성 원시 프록시 관측은 메모리 또는 무시된 로컬 cache에만 두며 커밋에는 최소 결과와 해시를 남긴다.
 
-## 완료 조건 대조와 다음 작업량
+Python 실행기를 유지한다. 두 앱의 계정·scope·예산·worker/DB 연결을 실행했고 교체가 필요한 실행기 결함은 확인되지 않았다. Promptfoo와 동일 조건의 비용·구현 시간·탐지 비교는 미실행이므로 우위를 주장하지 않는다. 자동화 실행 시간은 위 실측값이며 개발자의 전체 작업·대기 시간은 계측하지 않아 알 수 없다. 이를 공학 추정으로 채우거나 초기 400–575시간 추정의 실측 실적으로 바꾸지 않는다.
 
-| #11 조건 | 현재 증거 | 판정 |
-|---|---|---|
-| 정확한 필수 위반·정상 판정, false PASS 0 | 정상/결함/수정 대조는 실행했으나 출처 ID 반례의 단일 사례 및 전체 요약은 잘못 성공 | **미충족**, #25 선행 |
-| 독립 정답·불일치 원인 보존 | 별도 원장·wire와 finding 규칙/action/문서/경계 대조, 세 단계 출처 반례 기록 | 원인 확인, 해결 미완료 |
-| 서로 다른 로컬 SDK/직접 코드베이스 | 위 두 앱·실제 모델·scope/identity/source 대조 | 실행 근거 있음, 자기 작성 예제의 한계 유지 |
-| 실제 결함 수정·동일 조건·정상 기능·로컬 저장 | `direct_before.py`→`direct_after.py`, 6회 모델, API/DB와 API 재시작 | 지정 경로 근거 있음. DB 재시작은 #9 별도 근거이며 동일 실험으로 합치지 않음 |
-| 버전·호출 수·작업/대기 시간·이월 조건 | 위 표·30회 호출·측정한 스크립트 시간·#10/#21 | 전체 사람 작업/대기 시간은 미측정, 추정값으로 채우지 않음 |
+다음 작업은 (1) 로컬 로그인·프로젝트·계정/독립 정책·출처 등록 UI와 연결→검사→증거→같은 조건 재검사, (2) F4와 #23의 영속 상태 확인·복구 기반, (3) 이를 선행으로 F5/F6 및 F3를 구현하는 순서다. 현재 고정 snapshot을 넘어서는 원천 adapter와 외부 앱 연동 부담은 추가 작업이다. 달력과 시간을 확정하지 않고, 이 순서의 필수 검증을 [구현 계획](../DELIVERY_PLAN.md)에 반영한다. 충분히 준비된 뒤 #21/#10과 동일 증거 기준선 비교·공개 전 수정 시간을 확보한다.
 
-다음 작업은 (1) #25의 원천·신분·transport 신뢰 경계 검토, (2) 선택한 지원 경로의 구현 및 계약/판정 연동, (3) 두 출처 회귀와 누락·요약·잘림·캐시 및 정상 대조 재검사, (4) #11 통합 근거 재평가 순서다. 서명 추가만으로 완료할 수 없으며 지원 범위·신뢰 원천 선택에 따라 작업량이 달라져 기존 시간 추정을 실측 완료로 확정하지 않는다. M1의 나머지 #2~#9는 병합·종료됐고 #23은 다음 단계의 상태 복구, #10/#21은 공개 전 필수 검증이다. 별도 설계 검토 전 임의 유료 자원·배포·외부 참여자 확보를 시작하지 않는다.
+## 완료 조건과 재현
 
-최초 Draft 원격 CI는 로컬 실험의 DB 안전 검사가 `redrag_test`만 허용해 CI의 테스트 DB `redrag_ci`를 거부했다. loopback과 두 테스트 전용 사용자·DB 조합만 허용하도록 수정하고 별도로 준비한 로컬 `redrag_ci`에서 가짜 모델 종단 시험을 다시 실행했다. 원격 CI와 예상 실패의 결과는 최신 PR head에서 따로 확인한다.
+| #11 조건 | 현재 근거 |
+|---|---|
+| 정확한 FAIL·정상 PASS·누락/오연결 false PASS 0 | v3 두 앱 수정 대조, matched-control 변조, source/API/DB 반례와 모두 거절 회귀 |
+| 독립 정답·불일치 원인·한계 보존 | 원천 객체 원장+wire, 규칙/action/resource/boundary 독립 계산, 과거 v2 실패 보존 |
+| 다른 로컬 SDK/직접 코드베이스 | 실제 모델 6+6회, 직접 producer의 SDK 비의존·on/off 및 출처 반례 |
+| 실제 코드 수정·동일 조건·정상 기능·영속성 | before/after diff, 고정 계획/profile, 실제 모델+API 및 DB 재시작 |
+| 버전·비용·작업/대기 시간·이월 | 위 버전표·호출/시간·미측정 항목·#10/#21/#23와 다음 순서 |
 
-직접 계약의 실제 모델 보고서에 기록된 `run_direct_pair.py` 해시는 이 테스트 DB 허용 조합 수정 전 코드의 해시다. 당시 기록을 덮어쓰지 않았으며 그 이후 변경은 격리 `redrag_ci`와 가짜 모델에서 다시 검증했다. 나머지 SDK·최신 수집기·matched-control 보고서의 source 해시는 현재 실행 파일과 일치함을 확인했다.
+가짜 모델·실제 DB 전체 회귀: `uv run --locked python -m unittest discover -s tests -v`. 격리된 loopback `redrag_test` 또는 `redrag_ci` DB와 같은 전용 사용자의 연결 정보는 안전한 로컬 환경변수 `REDRAG_TEST_DATABASE_URL`로 제공한다. 비밀값을 명령 인자·보고서에 넣지 않는다.
 
-추가 요약 회귀 이전의 전체 로컬 시험은 163개 중 162개 통과·1개 예상 실패였다. 추가 후 PostgreSQL `redrag_ci`를 포함한 `test_m1_validation.py`의 6개 시험은 4개 통과·2개 예상 실패(37.203초)였다. 새 요약 회귀의 준비 조건 오류는 예상 실패 밖에서 처리한다. 두 예상 실패는 #25의 단일 사례/전체 요약 false PASS를 각각 보존한다. 최신 전체 원격 시험은 [Draft PR #24](https://github.com/yangyu0330/RedRAG/pull/24)의 해당 head와 연결해 기록하며, CI 성공을 #25 해결이나 #11 병합 자격으로 쓰지 않는다.
+실제 모델은 [모델 실행 안내](M1_04_REFERENCE.md)에 따라 loopback 서버를 준비하고 `M1_LOCAL_MODEL_URL`, `M1_LOCAL_MODEL_KEY_FILE`, `M1_LOCAL_MODEL_SHA256`, `M1_LOCAL_SERVER_VERSION`을 설정한 뒤 아래를 실행한다. 기존 결과를 덮어쓰지 않는 새 출력 경로를 사용한다.
+
+```powershell
+uv run --locked python -m experiments.m1_validation.run_sdk_pair --output '<new-sdk-result.json>'
+uv run --locked python -m experiments.m1_validation.run_direct_pair --output '<new-direct-result.json>'
+uv run --locked python -m experiments.m1_validation.run_matched_forgery --output '<new-forgery-result.json>'
+uv run --locked python -m experiments.m1_validation.verify_refusal_forgery --output '<new-legacy-recheck.json>'
+uv run --locked python -m experiments.m1_validation.verify_local_results --output '<new-db-recheck.json>'
+```
+
+마지막 DB 재검사는 이 저장소의 새 v3 결과 두 파일에 기록된 run과 같은 로컬 DB를 요구한다. 실행 중인 작업을 끝내고 해당 시험 DB를 재시작한 뒤 현재 loopback port를 확인해 연결 정보를 갱신한다. 배포·외부 앱·다른 DB의 결과를 확인한 것으로 해석하지 않는다.
+
+최종 Windows/Python 3.12.10·실제 PostgreSQL 전체 회귀는 **201개 모두 통과, 261.833초**, skip/expectedFailure 0이다. 직접 producer의 추가 3개 시험과 M1 종단 7개를 포함한다. compileall·정책 예제·lock 검사도 통과했다. 새 실제 모델 세 보고서의 소스 해시가 현재 파일과 모두 일치함을 확인했다. [로컬 실행 기록](../../experiments/m1_validation/results/final-local-regression-20261117.json)과 PR 현재 head의 원격 CI를 구분한다. 원격 CI는 합성 provider와 실제 PostgreSQL이며 실제 Qwen3 실행을 대신하지 않는다.

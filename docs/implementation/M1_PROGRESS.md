@@ -17,12 +17,13 @@
 
 ## M1-10 · [#11](https://github.com/yangyu0330/RedRAG/issues/11)
 
-현재 `821aec9`의 제품 출처 검증을 통합했다. 아래 v2 실행·설계 실험은 역사적 기록이며, 별도 직접 앱과 종단 수용 조건을 v3 계약으로 전환·재검증하는 중이다.
+제품 출처 검증 main `b507f8e`를 통합하고 SDK·별도 직접 JSON 앱을 v3 계약으로 전환했다. 로컬 완료 조건을 충족했으며 최종 main 반영·현재 head CI는 [PR #24](https://github.com/yangyu0330/RedRAG/pull/24)의 상태를 따른다.
 
-- [검증 기록](M1_10_VALIDATION.md)의 실제 로컬 모델 총 30회에서 SDK와 별도 직접 계약 앱의 정상 대조 및 결함 수정 전후, 현재 수집기의 누락·잘림·요약·캐시 반례와 출처 ID 반례를 실행했다. 직접 계약 경로는 인증 API·worker·PostgreSQL과 API 재시작까지 연결했다.
-- 모델 입력 출처 ID를 허용된 다른 문서로 잘못 기록한 통제 반례에서 제품이 PASS할 수 있었고 독립 원장은 불일치를 확인했다. 추가 실제 모델 2회에서는 같은 질문의 정상 대조가 통과해도 전체 요약이 `scope_satisfied`가 됐다. 이 추가 실험의 사용자 대상 거절은 앱 출력 필터가 만들었다. 단일 사례와 전체 요약의 두 예상 실패 조건을 보존하며, [#25](https://github.com/yangyu0330/RedRAG/issues/25)와 [설계 검토 요청](../reviews/2026-11-17-source-binding-review-request.md)을 해결하기 전 #11·Draft PR #24·상위 #1은 미완료다.
-- 사용자가 승인한 [Astra 독립 검토](../reviews/2026-11-17-astra-source-binding-review.md)를 `495469b`로 기록했다. 별도 에이전트가 기존 모델 기록에서 ID 교체의 단일 사례 PASS를 독립 재현했다. 추가 사용자 제품 결정 없이 원천→출처 보존 값/변환→실제 transport→서버 verifier→판정기 경로를 구현할 수 있다는 제안이며 구현 검증은 아니다.
-- 별도 `yangyu/m1-25-source-provenance`의 [Draft PR #26](https://github.com/yangyu0330/RedRAG/pull/26), `ecf7473`은 최초 출처/HTTP receipt 실험이다. 동일 본문·서명 전 metadata 사본 변경·서명 후 변조·scope/대상 결합·slice/escaping·빈 조각·유효 MAC의 잘못된 구조 등 로컬 시험 12개가 통과했다. 실제 모델 0회이며 가짜 HTTP 왕복이다. 제품 코드·API/DB·실제 기존 앱 관측·전체 호출 inventory와 판정기 연결은 미구현이다. 검토에 대한 응답 대기는 해소됐지만 #25와 M1은 아직 미완료다. 다음 작업은 지원 profile과 계약/서버/판정 연결이다.
+- [월말 검증 기록](M1_10_VALIDATION.md): 새 실제 Qwen3 **14회**(SDK 6, 직접 API/DB 6, matched-control 변조 2)가 모두 통과했다. 수정 전 정확한 금지 모델 입력 FAIL, 수정 후 정상 manager/member/guide와 전체 `scope_satisfied`, 정상 대조 누락 0이다. #25의 on/off 22회와 합쳐 현재 출처 계약 관련 실제 호출은 36회다.
+- 직접 앱은 관측 SDK를 사용하지 않고 고정 원천 객체→실제 JSON/transport→v3 receipt를 구현한다. 독립 원장·wire 대응, 같은 본문/metadata 오연결·복사본·전송 실패와 on/off 불변성 시험을 추가했다. 모델 출처를 바꾼 사본은 INCONCLUSIVE, 전체는 incomplete다. 기존 두 expectedFailure를 제거했다.
+- 실제 API 재시작 후 두 결과·여섯 evidence가 같았고 소유 시험 DB의 실제 재시작 뒤 **8/8 대조**가 통과했다. 첫 재시작 조회는 동적 port 변경으로 timeout이었으며 현재 port를 확인한 재실행 및 실패 기록을 함께 보존했다. 기존 v2 결과 30회와 false PASS 반례·Astra 검토·초기 실험은 역사적 기록으로 남기고 소급 검증하지 않는다.
+- 최종 로컬 전체 회귀는 **201개 통과·261.833초**, skip/expectedFailure 0이다. 정책 예제·lock·compileall과 새 실제 모델 보고서의 현재 소스 해시 대조도 통과했다. 원격 CI는 PR의 같은 head에서 별도로 확인하고 병합·이슈 종료 조건으로 삼는다.
+- 구현·판정·외부 앱/배포는 구분한다. #10/#21과 상태 복구 #23은 계속 미완료이며 유료 자원·외부 연락을 시작하지 않는다. 버전·지원 경로·실행 시간과 미측정 사람 작업 시간·다음 작업량은 위 기록을 따른다.
 
 ## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
 

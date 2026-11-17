@@ -77,7 +77,7 @@ UI에서는 계정×문서 허용표와 간단한 사용 규칙으로 입력하�
 | 챗봇 호출 | POST JSON, 질문·답변의 고정 필드 경로 매핑 | WebSocket/SSE·브라우저 조작은 미지원; 같은 실제 앱 경로를 쓰는 JSON 어댑터로 연결 가능 |
 | 사용자 인증 | 계정별 Bearer 또는 지정 API-key 헤더 | OAuth 자동 로그인·쿠키 브라우저 세션은 첫 수집기 범위 밖 |
 | 대화 세션 | stateless 또는 응답의 session ID 한 필드를 다음 요청 필드로 매핑 | 임의 코드 변환·숨은 세션 규칙은 준비 미완료 |
-| 간편 수집기 | Python＋LangChain의 검증한 버전 조합 한 개 | 정확한 버전은 1개월차 통합 시험 후 lockfile·호환표로 고정; 모든 LangChain 버전 호환 주장은 금지 |
+| 간편 수집기 | Python＋LangChain의 검증한 버전 조합 한 개 | 시험 버전은 lockfile·[M1 호환표](implementation/M1_10_VALIDATION.md)에 고정; source observer는 고정 snapshot·동기 text-chat 경로이며 모든 LangChain 버전 호환 주장은 금지 |
 | 직접 계약 | 언어 독립 JSON, 실제 신분·문서 출처·요청 대응·종료 기록 | 언어별 자동 SDK 제공을 뜻하지 않음 |
 | 상태 제어 | 격리 공간, operation ID, status/readback, 원상 복구를 갖춘 정해진 동작 | 이 계약이 없는 대상은 해당 상태 시험 준비 미완료 |
 | 과거 기록 | 위 증거 계약의 JSON 파일, 범위·크기 제한 | 임의 OTel/Langfuse/LangSmith 데이터 자동 해석을 첫 공개에 약속하지 않음 |

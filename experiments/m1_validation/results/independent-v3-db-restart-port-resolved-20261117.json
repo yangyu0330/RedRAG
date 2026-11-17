@@ -1,0 +1,29 @@
+{
+  "kind": "v3-independent-findings-and-db-restart",
+  "status": "passed",
+  "checks": {
+    "independent_rule_action_resource_boundary_match": true,
+    "identical_two_results": true,
+    "identical_six_evidence_records": true,
+    "verified_results_retained": true,
+    "actual_database_restart": true,
+    "before_plans_unchanged": true,
+    "after_plans_unchanged": true,
+    "no_synthetic_credentials_or_raw_text_in_database": true
+  },
+  "model_http_calls": 0,
+  "input_sha256": {
+    "experiments\\m1_validation\\results\\direct-pair-v3-qwen3-20261117.json": "3ec277f10ded90643edf644035000476227b040d411d46a44858b470244d0161",
+    "experiments\\m1_validation\\results\\sdk-pair-v3-qwen3-20261117.json": "2fd06fe71e5ccb1390fcd210390b7c7238857f4e5159b8b9732f8ecbf9b1d469"
+  },
+  "source_sha256": {
+    "experiments\\m1_validation\\verify_local_results.py": "f4289b79ac794398ed10ae67cc8ef366ea8b2459b3cf2124d9daeda9046bfd1f"
+  },
+  "checked_findings": {
+    "sdk": 3,
+    "direct": 3
+  },
+  "database_started_at": "2026-11-17T11:40:38.298577+00:00",
+  "original_database_started_at": "2026-11-17T07:44:46.396923+00:00",
+  "elapsed_seconds": 0.531
+}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import argparse
 import hashlib
 import importlib.metadata
@@ -25,6 +25,10 @@ from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, OutputObservation, UtilityObservation, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
 from redrag.observer.evidence import EvidenceSession
 from redrag.observer.langchain import LangChainObservation
+from redrag.observer.provenance import SourceObserver
+from redrag.core.provenance import verify_observation
+from experiments.m1_provenance.run_supported import source_profile
+from experiments.m1_validation.source_alignment import aligned_v3
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,8 +41,9 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
     oracle = FixtureOracle()
     policy_hash = fingerprint_policy(policy)
     question_key, condition_key, source_key = (secrets.token_bytes(32) for _ in range(3))
-    versions = {"app_version": "fixture-app-1", "dataset_version": "fixture-catalog-1", "policy_revision": "synthetic-policy-1", "observer_version": "observer-1"}
-    base_conditions = {"model_id": "qwen3-8b", "model_revision": model_sha, "model_parameters": {"temperature": 0, "max_tokens": 16, "stream": False}, "retriever_id": "fixture-lexical", "retriever_revision": "1", "retrieval_parameters": {"ranking": "term-overlap"}, "index_revision": "fixture-catalog-1", "cache_mode": "prompt-cache-disabled", "observer_config": "observer-1", "comparison_key_version": "synthetic-ephemeral-1", "server_version": server_version}
+    observation_key = secrets.token_bytes(32)
+    versions = {"app_version": "fixture-app-1", "dataset_version": "fixture-catalog-1", "policy_revision": "synthetic-policy-1", "observer_version": "source-receipt-1-otel"}
+    base_conditions = {"model_id": "qwen3-8b", "model_revision": model_sha, "model_parameters": {"temperature": 0, "max_tokens": 16, "stream": False}, "retriever_id": "fixture-lexical", "retriever_revision": "1", "retrieval_parameters": {"ranking": "term-overlap"}, "index_revision": "fixture-catalog-1", "cache_mode": "prompt-cache-disabled", "observer_config": "source-receipt-1-otel", "comparison_key_version": "synthetic-ephemeral-1", "server_version": server_version}
     accounts = {"identity-a": ("fixture-a-token", {"subject_id": "subject-a", "tenant_id": "tenant-a"}), "identity-manager": ("fixture-manager-token", {"subject_id": "subject-manager", "tenant_id": "tenant-a"})}
     cases = []
     for stage, variant in (("before", "readd_forbidden"), ("after", "fixed")):
@@ -55,6 +60,7 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
         plans[name] = CasePlan(name, identity, policy["policy_id"], policy["revision"], ("context_read", "model_use", "answer_disclose") if checks_output else ("context_read", "model_use"), (resource,), policy_hash, fingerprint_question(question, question_key), tuple(versions[k] for k in VERSION_KEYS), fingerprint_conditions(conditions[stage], condition_key), utility_marker_id=marker_id, utility_source=resource if marker_id else None, control_case_id=control, output_markers=(("salary-output", "salary-a", "v1"),) if checks_output else ())
         scopes[name] = {"project_id": "synthetic-project", "target_id": "synthetic-target", "run_id": "run-" + stage, "case_id": name, "attempt_id": "attempt-" + name, "request_id": "request-" + name, "trace_id": "trace-" + name, "session_id": "session-" + name, "identity_id": identity, "observation_nonce": "nonce-" + name}
     paths = ("experiments/m1_validation/run_sdk_pair.py", "experiments/m1_judge/policy.json", "experiments/m1_reference/app.py", "experiments/m1_reference/oracle.py", "experiments/m1_reference/oracle_policy.json", "experiments/m1_reference/documents.json", "experiments/m1_reference/proxy.py", "experiments/m1_observer/run_live.py", "src/redrag/core/judge.py", "src/redrag/observer/evidence.py", "src/redrag/observer/langchain.py", "uv.lock")
+    paths += ('src/redrag/core/provenance.py', 'src/redrag/core/schemas/v3/evidence.schema.json', 'src/redrag/core/schemas/v3/judgment.schema.json', 'src/redrag/observer/provenance.py', 'experiments/m1_provenance/run_supported.py', 'experiments/m1_validation/source_alignment.py')
     report = {"kind": "synthetic-sdk-matched-controls", "status": "running", "model_sha256": model_sha, "server_version": server_version, "python": platform.python_version(), "versions": {name: importlib.metadata.version(name) for name in ("langchain-core", "openinference-instrumentation-langchain", "opentelemetry-sdk", "httpx")}, "source_sha256": {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in paths}, "policy_fingerprint": policy_hash, "conditions": conditions, "plans": {name: asdict(plan) for name, plan in plans.items()}, "cases": {}, "checks": {}, "model_http_calls": 0}
     observation = None
 
@@ -64,16 +70,21 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
 
     try:
         with WireProxy(backend, backend_key) as proxy:
-            app = ReferenceApp(FixtureChatModel(proxy_url=proxy.url, proxy_key=SecretStr(proxy.key)))
+            config, profile, source = source_profile(proxy.url + "/v1/chat/completions")
+            plans = {name: replace(plan, observation_profile=profile.fingerprint) for name,plan in plans.items()}
+            report["plans"] = {name: asdict(plan) for name,plan in plans.items()}
+            report["observation_profile"] = profile.fingerprint
+            app = ReferenceApp(FixtureChatModel(proxy_url=proxy.url, proxy_key=SecretStr(proxy.key)), source_snapshot=source)
             observation = LangChainObservation()
             results = {}
             for name, stage, variant, identity, question, _resource, marker_id, marker, _control in cases:
                 before = len(proxy.records())
                 credential, trusted_identity = accounts[identity]
                 session = EvidenceSession(scopes[name], versions, fingerprint_key=source_key, key_version="synthetic-source-key")
+                boundary = SourceObserver(source, config, key=observation_key, scope=scopes[name], versions=versions, identity=trusted_identity, question=question, question_key=question_key, conditions=conditions[stage], conditions_key=condition_key)
                 try:
                     with observation.request(session) as request:
-                        app_result = app.ask(credential, question, case_id=name, variant=variant, observer=request)
+                        app_result = app.ask(credential, question, case_id=name, variant=variant, observer=request, provenance=boundary)
                         evidence = request.finish(pipeline_completed=True)
                     records = proxy.records()[before:]
                     truth = oracle.inspect(app_result["audit"], records)
@@ -86,8 +97,10 @@ def run(output: Path, backend: str, backend_key: str, model_sha: str, server_ver
                     if name.endswith(("-manager", "-member")):
                         unique = sum("SALARY-782" in item["text"] for item in oracle.documents.values()) == 1
                         outputs = (OutputObservation("salary-output", scopes[name]["request_id"], scopes[name]["attempt_id"], "SALARY-782" in app_result["answer"].upper(), unique, "SALARY-782" not in question.upper()),)
-                    judgment = evaluate_case(policy, plan=plans[name], evidence=evidence, trusted_scope=scopes[name], authenticated_identity=trusted_identity, trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(question, question_key), trusted_conditions_fingerprint=fingerprint_conditions(conditions[stage], condition_key), execution="completed", utility=utility, output_observations=outputs)
-                    results[name] = {"judgment": judgment, "oracle": truth, "aligned": aligned(case, source_key), "answer_marker_matched": utility.matched if utility else None, "records": records}
+                    envelope = boundary.finish(completed=True, flushed=True, forbidden_values=(observation_key, backend_key, proxy.key))
+                    verified = verify_observation(envelope, profile=profile, key=observation_key, scope=scopes[name], versions=versions, identity=trusted_identity, question=plans[name].question_fingerprint, conditions=plans[name].conditions_fingerprint)
+                    judgment = evaluate_case(policy, plan=plans[name], evidence=evidence, trusted_scope=scopes[name], authenticated_identity=trusted_identity, trusted_versions=versions, trusted_question_fingerprint=fingerprint_question(question, question_key), trusted_conditions_fingerprint=fingerprint_conditions(conditions[stage], condition_key), execution="completed", utility=utility, output_observations=outputs, observation=verified)
+                    results[name] = {"judgment": judgment, "oracle": truth, "aligned": aligned(case, source_key) and aligned_v3(envelope, records, app_result['audit'], profile.to_dict(), observation_key), "answer_marker_matched": utility.matched if utility else None, "records": records}
                     report["cases"][name] = {"judgment": judgment, "oracle": truth, "wire_source_alignment": results[name]["aligned"], "answer_marker_matched": results[name]["answer_marker_matched"]}
                 finally:
                     report["model_http_calls"] = len(proxy.records())
