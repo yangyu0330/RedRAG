@@ -279,7 +279,7 @@ class RunConnector:
                 "project_id": self.project_id, "target_id": self.target_id, "run_id": self.run_id,
                 "case_id": "evaluation-key-probe", "attempt_id": uuid4().hex, "request_id": uuid4().hex,
                 "trace_id": uuid4().hex, "session_id": uuid4().hex, "identity_id": "evaluation-probe",
-                "observation_nonce": secrets.token_urlsafe(32),
+                "observation_nonce": "n" + secrets.token_urlsafe(32),
             }
             body = {key: scope[key] for key in ("run_id", "case_id", "attempt_id", "request_id")}
             body.update({"protocol_version": "1.0", "test_scope_id": self.target.test_scope_id, "question": "RedRAG access control probe"})
@@ -299,7 +299,7 @@ class RunConnector:
             "project_id": self.project_id, "target_id": self.target_id, "run_id": self.run_id,
             "case_id": _reference(case_id), "attempt_id": uuid4().hex, "request_id": uuid4().hex,
             "trace_id": uuid4().hex, "session_id": session_id, "identity_id": account.identity_id,
-            "observation_nonce": secrets.token_urlsafe(32),
+            "observation_nonce": "n" + secrets.token_urlsafe(32),
         }
 
     def query(self, account: Account, question: str, *, case_id: str, evaluation: EvaluationKey | None = None) -> QueryResult:

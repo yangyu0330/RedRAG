@@ -23,7 +23,7 @@ from redrag.core.judge import fingerprint_policy
 from redrag.observer.export import ExportError, ExportPolicy, normalize_evidence
 
 
-_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}\Z", re.ASCII)
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z", re.ASCII)
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{32,256}\Z", re.ASCII)
 _MIGRATION_LOCK = (1952801895, 1)
 _QUEUE_LOCK = (1952801895, 2)
@@ -285,7 +285,7 @@ class WorkerLease:
     def open_attempt(self, project_id: str, target_id: str, run_id: str, case_id: str, identity_id: str, *, expected_identity: dict, expected_versions: dict, registrations: dict) -> dict:
         self._check()
         project_id, target_id, run_id, case_id, identity_id = map(_id, (project_id, target_id, run_id, case_id, identity_id))
-        scope = {"project_id": project_id, "target_id": target_id, "run_id": run_id, "case_id": case_id, "attempt_id": _new_id(), "request_id": _new_id(), "trace_id": _new_id(), "session_id": _new_id(), "identity_id": identity_id, "observation_nonce": secrets.token_urlsafe(32)}
+        scope = {"project_id": project_id, "target_id": target_id, "run_id": run_id, "case_id": case_id, "attempt_id": _new_id(), "request_id": _new_id(), "trace_id": _new_id(), "session_id": _new_id(), "identity_id": identity_id, "observation_nonce": "n" + secrets.token_urlsafe(32)}
         _as_policy(registrations, scope, expected_identity, expected_versions, "redrag-policy-check-sentinel")
         with self._store._connect() as db:
             run = db.execute("SELECT r.status,r.case_limit,r.policy_revision,r.deadline_at,r.deadline_at > clock_timestamp() AS in_time,p.snapshot AS policy FROM redrag.runs r JOIN redrag.policies p ON (p.project_id,p.target_id,p.policy_id,p.revision)=(r.project_id,r.target_id,r.policy_id,r.policy_revision) WHERE r.project_id=%s AND r.target_id=%s AND r.run_id=%s FOR UPDATE OF r", (project_id, target_id, run_id)).fetchone()

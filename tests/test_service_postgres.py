@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -148,6 +149,13 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertEqual(state["status"], "interrupted")
             self.assertEqual(state["attempts"][0]["status"], "interrupted")
             self.assertIsNone(state["attempts"][0]["result"])
+
+    def test_nonce_with_non_alphanumeric_random_prefix_remains_exportable(self):
+        run_id = self.enqueue()
+        with patch("redrag.service.store.secrets.token_urlsafe", return_value="_" + "a" * 42):
+            scope = self.start(run_id)
+        self.assertEqual(scope["observation_nonce"], "n_" + "a" * 42)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
 
     def test_policy_revisions_and_credentials_are_isolated(self):
         changed = deepcopy(self.policy)

@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -193,6 +194,13 @@ class HttpConnectorTests(unittest.TestCase):
         self.assertNotIn("Authorization", proof_headers)
         self.assertNotIn("X-Test-Key", proof_headers)
         self.assertNotIn("synthetic-token", repr(self.a) + repr(a1))
+
+    def test_nonce_generation_handles_urlsafe_non_alphanumeric_prefix(self):
+        connector = self.connector()
+        with patch("redrag.connector.client.secrets.token_urlsafe", return_value="-" + "a" * 42):
+            result = connector.query(self.a, "same question", case_id="case-a")
+        self.assertEqual(result.scope["observation_nonce"], "n-" + "a" * 42)
+        self.assertEqual(result.evidence_status, "request_identity_compared")
 
     def test_missing_or_other_attempt_evidence_is_not_substituted(self):
         connector = self.connector()
