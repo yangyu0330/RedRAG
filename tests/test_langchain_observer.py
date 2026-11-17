@@ -228,6 +228,14 @@ class ObserverIntegrationTests(unittest.TestCase):
             evidence = request.finish(pipeline_completed=True)
         self.assertEqual(len(self.proxy.records()), 2)
         self.assertEqual(evidence["coverage"]["model_use"]["status"], "missing")
+        session = new_session("hidden-cache-call", cache=True)
+        with self.observation.request(session) as request:
+            session.identity("subject-a", "tenant-a", tenant_known=True)
+            session.cache_lookup(True, [])
+            self.app.model.invoke([HumanMessage(content="synthetic hidden cache call")], call_id="hidden-cache-call")
+            evidence = request.finish(pipeline_completed=True)
+        self.assertEqual(evidence["coverage"]["model_use"]["status"], "missing")
+        self.assertEqual(evidence["coverage"]["retrieval_candidates"]["status"], "missing")
         session = new_session("flush")
         with self.observation.request(session) as request:
             self.app.ask("fixture-a-token", "guide code", case_id="flush", observer=request)

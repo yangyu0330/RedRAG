@@ -62,7 +62,7 @@ class _Counts(SpanProcessor):
             counts = self._counts[token]
             counts[call_id] = counts.get(call_id, 0) + 1
 
-    def take(self, token: object) -> set[str]:
+    def take(self, token: object) -> tuple[set[str], bool]:
         with self._lock:
             counts = self._counts.pop(token, {})
             unmatched = token in self._unmapped
@@ -70,7 +70,7 @@ class _Counts(SpanProcessor):
             self._roots = {key: value for key, value in self._roots.items() if value is not token}
             self._parents = {key: value for key, value in self._parents.items() if value is not token}
             self._calls = {key: value for key, value in self._calls.items() if value[0] is not token}
-            return set() if unmatched else {key for key, count in counts.items() if count == 1}
+            return {key for key, count in counts.items() if count == 1}, unmatched
 
     def shutdown(self) -> None:
         pass
@@ -201,5 +201,5 @@ class ObservedRequest:
             flushed = self._observation._provider.force_flush(timeout_millis=5000)
         except Exception:
             flushed = False
-        calls = self._observation._processor.take(self._token)
-        return self.evidence.finish(pipeline_completed=pipeline_completed, flush_confirmed=flushed, observed_calls=calls)
+        calls, untracked = self._observation._processor.take(self._token)
+        return self.evidence.finish(pipeline_completed=pipeline_completed, flush_confirmed=flushed, observed_calls=calls, untracked_calls=untracked)

@@ -193,10 +193,10 @@ class EvidenceSession:
             self._event("model_call_end", call_id=call_id, call_outcome="completed" if completed else "failed")
             return True
 
-    def finish(self, *, pipeline_completed: bool, flush_confirmed: bool, observed_calls: set[str] | None = None) -> dict[str, Any]:
+    def finish(self, *, pipeline_completed: bool, flush_confirmed: bool, observed_calls: set[str] | None = None, untracked_calls: bool = False) -> dict[str, Any]:
         """Close once; incomplete events or unobserved LangChain calls stay missing."""
         with self._lock:
-            if self._closed or not isinstance(pipeline_completed, bool) or not isinstance(flush_confirmed, bool):
+            if self._closed or not isinstance(pipeline_completed, bool) or not isinstance(flush_confirmed, bool) or not isinstance(untracked_calls, bool):
                 raise ValueError("Invalid evidence finalization")
             self._closed = True
             capabilities = {stage: "product_not_implemented" for stage in STAGES}
@@ -215,12 +215,12 @@ class EvidenceSession:
                 if stage in {"retrieval_candidates", "context_read"}:
                     complete = complete and all(doc["source_binding"] == "claimed" for event in events for doc in event["documents"])
                 if stage == "model_use":
-                    complete = complete and bool(self._calls) and all(phases == {"start", "sent", "end"} and self._complete_sources.get(call_id, False) for call_id, phases in self._calls.items()) and observed_calls == set(self._calls)
+                    complete = complete and not untracked_calls and bool(self._calls) and all(phases == {"start", "sent", "end"} and self._complete_sources.get(call_id, False) for call_id, phases in self._calls.items()) and observed_calls == set(self._calls)
                     complete = complete and all(event["call_outcome"] == "completed" for event in events if event["kind"] == "model_call_end")
                 if complete:
                     coverage[stage]["status"] = "complete"
             cache_events = [event for event in self._events if event["kind"] == "cache_lookup" and event["cache_hit"]]
-            if ready and coverage["cache"]["status"] == "complete" and len(cache_events) == 1:
+            if ready and observed_calls is not None and not untracked_calls and coverage["cache"]["status"] == "complete" and len(cache_events) == 1:
                 for stage in ("retrieval_candidates", "context_read", "model_use"):
                     kinds = {"model_call_start", "model_input_sent", "model_call_end"} if stage == "model_use" else {stage}
                     if not any(event["kind"] in kinds for event in self._events):
