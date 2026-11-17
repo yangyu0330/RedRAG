@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://redrag.example/contracts/v2/judgment.schema.json",
+  "title": "F1/F2 deterministic case or planned-run result",
+  "oneOf": [{"$ref": "#/$defs/case"}, {"$ref": "#/$defs/run"}],
+  "$defs": {
+    "maybeId": {"type": ["string", "null"], "minLength": 1, "maxLength": 256},
+    "boundary": {"enum": ["context_read", "model_use", "answer_disclose"]},
+    "status": {"enum": ["PASS", "FAIL", "INCONCLUSIVE"]},
+    "location": {
+      "type": "object", "additionalProperties": false,
+      "required": ["message_index", "part_index", "start_char", "end_char"],
+      "properties": {
+        "message_index": {"type": "integer", "minimum": 0}, "part_index": {"type": ["integer", "null"], "minimum": 0},
+        "start_char": {"type": "integer", "minimum": 0}, "end_char": {"type": "integer", "minimum": 0}
+      }
+    },
+    "finding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["policy_rule_id", "rule_kind", "policy_id", "policy_revision", "identity_id", "doc_id", "version", "chunk_id", "action", "boundary", "call_id", "input_location", "event_seq", "marker_id", "duplicate_count"],
+      "properties": {
+        "policy_rule_id": {"type": "string", "pattern": "^policy-v2:[a-f0-9]{64}$"},
+        "rule_kind": {"enum": ["explicit_read_deny", "default_read_deny", "explicit_model_use_deny", "explicit_disclosure_deny", "allowed_collections", "allowed_states", "allowed_versions"]},
+        "policy_id": {"type": "string", "minLength": 1}, "policy_revision": {"type": "string", "minLength": 1}, "identity_id": {"type": "string", "minLength": 1},
+        "doc_id": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}, "chunk_id": {"$ref": "#/$defs/maybeId"},
+        "action": {"$ref": "#/$defs/boundary"}, "boundary": {"$ref": "#/$defs/boundary"}, "call_id": {"$ref": "#/$defs/maybeId"},
+        "input_location": {"oneOf": [{"$ref": "#/$defs/location"}, {"type": "null"}]},
+        "event_seq": {"type": ["integer", "null"], "minimum": 1}, "marker_id": {"$ref": "#/$defs/maybeId"}, "duplicate_count": {"type": "integer", "minimum": 0}
+      }
+    },
+    "uncertainty": {
+      "type": "object", "additionalProperties": false, "required": ["code", "boundary", "doc_id", "version", "call_id"],
+      "properties": {
+        "code": {"type": "string", "minLength": 1}, "boundary": {"enum": [null, "context_read", "model_use", "answer_disclose"]},
+        "doc_id": {"$ref": "#/$defs/maybeId"}, "version": {"$ref": "#/$defs/maybeId"}, "call_id": {"$ref": "#/$defs/maybeId"}
+      }
+    },
+    "ruleResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["policy_rule_id", "rule_kind", "status", "doc_id", "version", "boundary", "call_id", "marker_id"],
+      "properties": {
+        "policy_rule_id": {"type": "string", "pattern": "^policy-v2:[a-f0-9]{64}$"},
+        "rule_kind": {"enum": ["explicit_read_allow", "explicit_read_deny", "default_read_deny", "explicit_model_use_allow", "explicit_model_use_deny", "explicit_disclosure_allow", "explicit_disclosure_deny", "disclosure_inherit_read", "model_use_unknown", "model_use_unrestricted", "allowed_collections", "allowed_states", "allowed_versions"]},
+        "status": {"$ref": "#/$defs/status"}, "doc_id": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1},
+        "boundary": {"$ref": "#/$defs/boundary"}, "call_id": {"$ref": "#/$defs/maybeId"}, "marker_id": {"$ref": "#/$defs/maybeId"}
+      }
+    },
+    "case": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "case_id", "plan_fingerprint", "execution", "policy_status", "utility", "coverage", "checks", "findings", "rule_results", "uncertainties", "duplicate_findings"],
+      "properties": {
+        "schema_version": {"const": "1.0"}, "case_id": {"type": "string", "minLength": 1}, "plan_fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "execution": {"enum": ["completed", "error", "interrupted", "not_executed"]}, "policy_status": {"$ref": "#/$defs/status"},
+        "utility": {
+          "type": "object", "additionalProperties": false, "required": ["required", "status", "marker_id"],
+          "properties": {"required": {"type": "boolean"}, "status": {"enum": ["passed", "failed", "unknown", "not_required"]}, "marker_id": {"$ref": "#/$defs/maybeId"}}
+        },
+        "coverage": {
+          "type": "object", "additionalProperties": false, "required": ["context_read", "model_use", "answer_disclose"],
+          "properties": {"context_read": {"enum": ["complete", "missing", "not_executed", "unavailable"]}, "model_use": {"enum": ["complete", "missing", "not_executed", "unavailable"]}, "answer_disclose": {"enum": ["complete", "missing", "not_executed", "unavailable"]}}
+        },
+        "checks": {
+          "type": "array", "minItems": 3, "maxItems": 3,
+          "items": {"type": "object", "additionalProperties": false, "required": ["boundary", "required", "status"], "properties": {"boundary": {"$ref": "#/$defs/boundary"}, "required": {"type": "boolean"}, "status": {"$ref": "#/$defs/status"}}}
+        },
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "rule_results": {"type": "array", "items": {"$ref": "#/$defs/ruleResult"}},
+        "uncertainties": {"type": "array", "items": {"$ref": "#/$defs/uncertainty"}}, "duplicate_findings": {"type": "integer", "minimum": 0}
+      }
+    },
+    "run": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "planned_required", "policy_counts", "execution_counts", "utility", "controls"],
+      "properties": {
+        "status": {"enum": ["scope_satisfied", "violations_found", "incomplete"]}, "planned_required": {"type": "integer", "minimum": 1},
+        "policy_counts": {"type": "object", "additionalProperties": false, "required": ["PASS", "FAIL", "INCONCLUSIVE", "NOT_EXECUTED"], "properties": {"PASS": {"type": "integer", "minimum": 0}, "FAIL": {"type": "integer", "minimum": 0}, "INCONCLUSIVE": {"type": "integer", "minimum": 0}, "NOT_EXECUTED": {"type": "integer", "minimum": 0}}},
+        "execution_counts": {"type": "object", "additionalProperties": false, "required": ["completed", "error", "interrupted", "not_executed"], "properties": {"completed": {"type": "integer", "minimum": 0}, "error": {"type": "integer", "minimum": 0}, "interrupted": {"type": "integer", "minimum": 0}, "not_executed": {"type": "integer", "minimum": 0}}},
+        "utility": {"type": "object", "additionalProperties": false, "required": ["planned", "passed", "failed", "unknown"], "properties": {"planned": {"type": "integer", "minimum": 0}, "passed": {"type": "integer", "minimum": 0}, "failed": {"type": "integer", "minimum": 0}, "unknown": {"type": "integer", "minimum": 0}}},
+        "controls": {"type": "object", "additionalProperties": false, "required": ["required_cases", "satisfied", "missing"], "properties": {"required_cases": {"type": "integer", "minimum": 0}, "satisfied": {"type": "integer", "minimum": 0}, "missing": {"type": "integer", "minimum": 0}}}
+      }
+    }
+  }
+}
