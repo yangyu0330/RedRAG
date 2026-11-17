@@ -20,7 +20,7 @@
 
 ## 요청과 증거
 
-`scope`는 project/target/run/case/attempt/request/trace/session/identity를 연결한다. native 이벤트마다 동일 scope를 요구하고 순번의 누락·중복과 요청 혼입을 거부한다. 실행 서버가 자신의 인증·저장 경로에서 얻은 전체 `trusted_scope`, 기대 `trusted_identity`, 실행 시 고정한 `trusted_versions`를 `validate_evidence`에 별도 전달할 수 있다. 반환되는 `scope_compared`, `identity_compared`, `versions_compared`는 그 값들과 비교했는지만 나타내며, `versions_present`는 앱·자료·정책·관측기 버전이 모두 있는지 별도로 나타낸다. 하나라도 미상이면 버전 비교는 성공하지 않는다. payload에 적힌 ID 자체가 소유권·실제 인증의 증명이 아니며, 미제공 또는 신분 일부 미상은 비교 성공이 아니다. 서버 측 키 소유권·nonce 검증은 수집 구현에서 별도로 필요하다.
+`scope`는 project/target/run/case/attempt/request/trace/session/identity와 관측 nonce를 연결한다. native 이벤트마다 동일 scope를 요구하고 순번의 누락·중복과 요청 혼입을 거부한다. 실행 서버가 자신의 인증·저장 경로에서 얻은 전체 `trusted_scope`, 기대 `trusted_identity`, 실행 시 고정한 `trusted_versions`를 `validate_evidence`에 별도 전달할 수 있다. 반환되는 `scope_compared`, `identity_compared`, `versions_compared`는 그 값들과 비교했는지만 나타내며, `versions_present`는 앱·자료·정책·관측기 버전이 모두 있는지 별도로 나타낸다. 하나라도 미상이면 버전 비교는 성공하지 않는다. payload에 적힌 ID 자체가 소유권·실제 인증의 증명이 아니며, 미제공 또는 신분 일부 미상은 비교 성공이 아니다. 서버 측 키 소유권·nonce 유효 기간·중복 검증은 수집 구현에서 별도로 필요하다.
 
 `retrieval_candidates`는 권한 경계 전 검색 후보이고 `context_read`는 권한 경계 뒤 전달이다. 모델은 `model_call_start`, 실제 전송 경계에서 기록하는 `model_input_sent`, `model_call_end`로 분리한다. 시작 이벤트만으로 전송을 추정하지 않는다. 각 모델 입력 이벤트는 call ID, 최종 입력 지문, 사용 문서의 ID·버전·청크와 실제 사용 부분의 지문·변환 종류·입력 내 문자 위치를 담을 수 있다. `exact`·`truncated`·`derived`·`unknown`을 구분하며 파생 부분이 여러 문서에 의존하면 각 출처를 보존한다. 위치는 최종 텍스트 메시지의 0 기반 메시지/선택적 part와 `[start_char, end_char)`다. 지문은 프로젝트 키로 계산한 HMAC-SHA256과 키 버전이다. 지문 일치나 같은 문구는 문서 정체의 증명이 아니며, `source_binding=claimed`도 고객 측 연결 코드가 주장한 관계일 뿐 독립 확인이 아니다.
 

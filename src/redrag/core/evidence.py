@@ -8,7 +8,7 @@ from redrag.core.contracts import ContractError, _check_structure
 
 SCOPE_KEYS = (
     "project_id", "target_id", "run_id", "case_id", "attempt_id",
-    "request_id", "trace_id", "session_id", "identity_id",
+    "request_id", "trace_id", "session_id", "identity_id", "observation_nonce",
 )
 STAGES = ("retrieval_candidates", "context_read", "model_use", "cache", "source_fetch", "cite", "answer_disclose")
 VERSION_KEYS = ("app_version", "dataset_version", "policy_revision", "observer_version")
@@ -54,7 +54,7 @@ def validate_evidence(
     if origin == "native" and any(scope[key] is None for key in SCOPE_KEYS):
         raise ContractError("Native evidence requires all request references")
     if origin == "v1_import":
-        if any(scope[key] is not None for key in ("project_id", "target_id", "trace_id", "session_id", "identity_id")):
+        if any(scope[key] is not None for key in ("project_id", "target_id", "trace_id", "session_id", "identity_id", "observation_nonce")):
             raise ContractError("Legacy evidence cannot claim unobserved request references")
         if evidence["policy_revision"] is not None or evidence["observer_version"] is not None or evidence["execution"]["flush_confirmed"] is not None:
             raise ContractError("Legacy evidence cannot claim unobserved versions or flush")

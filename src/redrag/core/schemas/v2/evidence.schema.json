@@ -62,13 +62,13 @@
     "capability": {"enum": ["supported", "product_not_implemented", "target_absent", "setup_incomplete", "path_not_reached", "unknown"]},
     "scope": {
       "type": "object", "additionalProperties": false,
-      "required": ["project_id", "target_id", "run_id", "case_id", "attempt_id", "request_id", "trace_id", "session_id", "identity_id"],
+      "required": ["project_id", "target_id", "run_id", "case_id", "attempt_id", "request_id", "trace_id", "session_id", "identity_id", "observation_nonce"],
       "properties": {
         "project_id": {"$ref": "#/$defs/maybeId"}, "target_id": {"$ref": "#/$defs/maybeId"},
         "run_id": {"$ref": "#/$defs/maybeId"}, "case_id": {"$ref": "#/$defs/maybeId"},
         "attempt_id": {"$ref": "#/$defs/maybeId"}, "request_id": {"$ref": "#/$defs/maybeId"},
         "trace_id": {"$ref": "#/$defs/maybeId"}, "session_id": {"$ref": "#/$defs/maybeId"},
-        "identity_id": {"$ref": "#/$defs/maybeId"}
+        "identity_id": {"$ref": "#/$defs/maybeId"}, "observation_nonce": {"$ref": "#/$defs/maybeId"}
       }
     },
     "coverage": {

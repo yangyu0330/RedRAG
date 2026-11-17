@@ -114,7 +114,7 @@ def import_v1_evidence(response: dict[str, Any]) -> dict[str, Any]:
     scope = {
         "project_id": None, "target_id": None, "run_id": response["run_id"], "case_id": response["case_id"],
         "attempt_id": response["attempt_id"], "request_id": response["request_id"],
-        "trace_id": None, "session_id": None, "identity_id": None,
+        "trace_id": None, "session_id": None, "identity_id": None, "observation_nonce": None,
     }
     converted_events = []
     for event in events:

@@ -41,6 +41,7 @@ class LegacyMigrationTests(unittest.TestCase):
         self.assertIsNone(converted["scope"]["project_id"])
         self.assertIsNone(converted["scope"]["trace_id"])
         self.assertIsNone(converted["scope"]["session_id"])
+        self.assertIsNone(converted["scope"]["observation_nonce"])
         self.assertIsNone(converted["execution"]["flush_confirmed"])
         self.assertEqual(converted["events"][1]["kind"], "legacy_model_input_observed")
         self.assertIsNone(converted["events"][1]["scope"])

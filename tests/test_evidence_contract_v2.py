@@ -47,7 +47,7 @@ class EvidenceV2Tests(unittest.TestCase):
         self.assertEqual(self.evidence["coverage"]["model_use"]["status"], "complete")
 
     def test_mixed_project_request_session_or_identity_is_rejected(self):
-        for field in ("project_id", "target_id", "run_id", "case_id", "attempt_id", "request_id", "trace_id", "session_id", "identity_id"):
+        for field in ("project_id", "target_id", "run_id", "case_id", "attempt_id", "request_id", "trace_id", "session_id", "identity_id", "observation_nonce"):
             value = deepcopy(self.evidence)
             value["events"][1]["scope"][field] = "other-reference"
             with self.subTest(field=field), self.assertRaises(ContractError):
