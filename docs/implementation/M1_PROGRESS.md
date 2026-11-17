@@ -8,8 +8,8 @@
 
 ## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
 
-- 브랜치 `yangyu/m1-08-api-worker`, [Draft PR #20](https://github.com/yangyu0330/RedRAG/pull/20)에서 [API·PostgreSQL·worker 기반](M1_08_API_WORKER.md)을 구현 중이다. 실제 PostgreSQL 17.11과 합성 자료로 소유권·nonce·취소·재시작·암호화 비밀 참조·보관 경계를 확인했고, DB 시험 21개를 포함한 전체 로컬 시험 146개가 통과했다. 로컬 DB와 별도 API 프로세스의 재시작 전후 결과도 동일했다.
-- 합성 loopback 대상의 단일 사례는 대상 제어·연결기→정규화 증거→판정→DB로 연결했다. POST 전 실패에 한한 명시적 재시도는 확인했으나 전송 여부 미상의 복구, 상시 worker·보관 자동화 등 #9의 로컬 조건은 미완료다. 실제 외부 대상·HTTPS 배포와 외부 개발자 앱은 공개 전 #21/#10에서 별도로 검증한다.
+- 브랜치 `yangyu/m1-08-api-worker`, [Draft PR #20](https://github.com/yangyu0330/RedRAG/pull/20)에서 [API·PostgreSQL·worker 기반](M1_08_API_WORKER.md)을 구현 중이다. 실제 PostgreSQL 17.11과 합성 자료로 소유권·nonce·취소·재시작·암호화 비밀 참조·보관 경계를 확인했고, DB 시험 24개를 포함한 전체 로컬 시험 149개가 통과했다. 로컬 DB와 별도 API 프로세스의 재시작 전후 결과도 동일했다.
+- 합성 loopback 대상의 단일 사례는 대상 제어·연결기→정규화 증거→판정→DB로 연결했다. POST 전 실패에 한한 명시적 재시도와 결과의 보관 자동 정리·소유자 삭제를 확인했으나 전송 여부 미상의 복구와 상시 worker 등 #9의 로컬 조건은 미완료다. 실제 외부 대상·HTTPS 배포와 외부 개발자 앱은 공개 전 #21/#10에서 별도로 검증한다.
 
 ## M1-06 · [#7](https://github.com/yangyu0330/RedRAG/issues/7)
 

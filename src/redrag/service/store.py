@@ -281,6 +281,8 @@ class Store:
                 raise StoreError("not_found")
             if run["status"] not in ("failed", "interrupted", "cancelled"):
                 raise StoreError("invalid_state")
+            if run["purged_at"] is not None:
+                raise StoreError("invalid_state")
             if not run["in_time"] or run["calls_used"] >= run["call_limit"]:
                 raise StoreError("budget_exceeded")
             attempt = db.execute("SELECT attempt_id,status,target_post_started,scope->>'identity_id' AS identity_id FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s AND case_id=%s ORDER BY created_at DESC,attempt_id DESC LIMIT 1", (project_id, run["target_id"], run_id, case_id)).fetchone()
@@ -329,11 +331,29 @@ class Store:
             db.execute("UPDATE redrag.attempts SET evidence=%s,evidence_received_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND attempt_id=%s", (Jsonb(normalized), target["project_id"], target["target_id"], attempt["run_id"], attempt_id))
 
     def purge_expired(self) -> int:
-        """Delete stored normalized evidence/results after 30 days; keep attempt metadata."""
+        """Purge up to 100 terminal runs after 30 days; retain metadata."""
         with self._connect() as db:
-            rows = db.execute("UPDATE redrag.attempts SET evidence=NULL,result=NULL,purged_at=clock_timestamp() WHERE finished_at IS NOT NULL AND purged_at IS NULL AND finished_at < clock_timestamp() - interval '30 days' RETURNING attempt_id").fetchall()
-            db.execute("UPDATE redrag.runs SET summary=NULL,purged_at=clock_timestamp() WHERE finished_at IS NOT NULL AND purged_at IS NULL AND finished_at < clock_timestamp() - interval '30 days'")
+            rows = db.execute("SELECT project_id,target_id,run_id FROM redrag.runs WHERE status IN ('completed','failed','cancelled','interrupted') AND finished_at IS NOT NULL AND purged_at IS NULL AND finished_at < clock_timestamp() - interval '30 days' ORDER BY finished_at,project_id,target_id,run_id FOR UPDATE SKIP LOCKED LIMIT 100").fetchall()
+            for row in rows:
+                self._purge_locked(db, row["project_id"], row["target_id"], row["run_id"])
             return len(rows)
+
+    @staticmethod
+    def _purge_locked(db, project_id: str, target_id: str, run_id: str) -> None:
+        # Caller must hold the run row lock. Preserve status, scope and audit history.
+        db.execute("UPDATE redrag.attempts SET evidence=NULL,result=NULL,purged_at=COALESCE(purged_at,clock_timestamp()) WHERE project_id=%s AND target_id=%s AND run_id=%s", (project_id, target_id, run_id))
+        db.execute("UPDATE redrag.runs SET summary=NULL,purged_at=COALESCE(purged_at,clock_timestamp()) WHERE project_id=%s AND target_id=%s AND run_id=%s", (project_id, target_id, run_id))
+
+    def purge_run_artifacts(self, project_id: str, run_id: str) -> None:
+        """Delete one terminal run's evidence and results, retaining its audit metadata."""
+        project_id, run_id = map(_id, (project_id, run_id))
+        with self._connect() as db:
+            run = db.execute("SELECT target_id,status FROM redrag.runs WHERE project_id=%s AND run_id=%s FOR UPDATE", (project_id, run_id)).fetchone()
+            if run is None:
+                raise StoreError("not_found")
+            if run["status"] not in ("completed", "failed", "cancelled", "interrupted"):
+                raise StoreError("invalid_state")
+            self._purge_locked(db, project_id, run["target_id"], run_id)
 
     def worker(self) -> "WorkerLease":
         return WorkerLease(self)

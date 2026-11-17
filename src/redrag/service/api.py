@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 import hmac
 import json
+import logging
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -64,8 +67,32 @@ async def _json_body(request: Request, limit: int):
         return None
 
 
-def create_api(store: Store) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> FastAPI:
+    if type(retention_interval_seconds) not in (int, float) or not 0.05 <= retention_interval_seconds <= 86400:
+        raise ValueError("Invalid retention interval")
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        async def retention_loop():
+            while True:
+                try:
+                    count = await run_in_threadpool(store.purge_expired)
+                except Exception:
+                    logging.getLogger(__name__).warning("Retention sweep failed")
+                    count = 0
+                await asyncio.sleep(0.05 if count == 100 else retention_interval_seconds)
+
+        task = asyncio.create_task(retention_loop())
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
     async def authorize(project_id: str, auth: HTTPAuthorizationCredentials | None):
         if auth is None or auth.scheme.lower() != "bearer":
@@ -130,6 +157,14 @@ def create_api(store: Store) -> FastAPI:
             return _reply({"error": "invalid_configuration"}, 400)
         retry_id, failure = await _call(store.request_retry, project_id, run_id, payload["case_id"])
         return failure or _reply({"retry_id": retry_id, "status": "queued"}, 202)
+
+    @app.delete("/v1/projects/{project_id}/runs/{run_id}/artifacts")
+    async def delete_run_artifacts(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        _, failure = await _call(store.purge_run_artifacts, project_id, run_id)
+        return failure or _reply({"status": "artifacts_deleted"})
 
     @app.post("/v1/evidence")
     async def collect(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):

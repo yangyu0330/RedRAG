@@ -547,6 +547,7 @@ class ServicePostgresTests(unittest.TestCase):
         self.worker.finish_without_success(self.project, self.target, run_id, reason="evidence_missing")
         with self.store._connect() as db:
             db.execute("UPDATE redrag.attempts SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+            db.execute("UPDATE redrag.runs SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
         self.assertGreaterEqual(self.store.purge_expired(), 1)
         row = self.store.get_run(self.project, run_id)
         self.assertEqual(row["status"], "failed")
@@ -563,11 +564,85 @@ class ServicePostgresTests(unittest.TestCase):
             before = db.execute("SELECT evidence IS NOT NULL AS present FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
             self.assertTrue(before["present"])
             db.execute("UPDATE redrag.attempts SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+            db.execute("UPDATE redrag.runs SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
         self.assertGreaterEqual(self.store.purge_expired(), 1)
         with self.store._connect() as db:
             after = db.execute("SELECT evidence, status, reason_code FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
         self.assertIsNone(after["evidence"])
         self.assertEqual((after["status"], after["reason_code"]), ("failed", "judge_error"))
+
+    def test_owner_can_delete_only_terminal_run_artifacts_without_erasing_audit(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        url = f"/v1/projects/{self.project}/runs/{run_id}/artifacts"
+        self.assertEqual(self.client.delete(url).status_code, 401)
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.other_owner)).status_code, 404)
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 409)
+        account = Account("member-a", "subject-a", "tenant-a", "https://rag.example.com/chat", "bearer", "synthetic-token-a")
+        response = QueryResult(scope=scope, answer="synthetic answer", evidence_status="missing", evidence=None)
+        self.worker.finish_case(self.project, self.target, run_id, scope["attempt_id"], response=response, account=account, question="synthetic question", question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32)
+        before = self.store.get_run(self.project, run_id)
+        self.assertIsNotNone(before["summary"])
+        self.assertIsNotNone(before["attempts"][0]["result"])
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.other_owner)).status_code, 404)
+        with self.store._connect() as db:
+            self.assertIsNotNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 200)
+        self.assertEqual(self.client.delete(url, headers=self.headers(self.owner)).status_code, 200)
+        after = self.store.get_run(self.project, run_id)
+        self.assertEqual(after["status"], "completed")
+        self.assertIsNone(after["summary"])
+        self.assertIsNotNone(after["purged_at"])
+        self.assertEqual(after["first_attempt_policy_counts"]["RESULT_UNAVAILABLE"], 1)
+        self.assertIsNone(after["attempts"][0]["result"])
+        self.assertEqual(after["attempts"][0]["status"], "completed")
+        with self.store._connect() as db:
+            self.assertIsNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
+
+    def test_purged_failed_run_cannot_be_retried(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        other_id = self.enqueue(case_limit=1)
+        self.assertEqual(self.worker.claim()["run_id"], other_id)
+        versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        other_scope = self.worker.open_attempt(self.project, self.target, other_id, "case-1", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
+        self.store.receive_evidence(self.collector, self.evidence(other_scope))
+        self.worker.finish_without_success(self.project, self.target, other_id, reason="judge_error")
+        url = f"/v1/projects/{self.project}/runs/{run_id}"
+        self.assertEqual(self.client.delete(url + "/artifacts", headers=self.headers(self.owner)).status_code, 200)
+        retry = self.client.post(url + "/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual((retry.status_code, retry.json()["error"]), (409, "invalid_state"))
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual(state["first_attempt_policy_counts"]["NOT_COMPLETED"], 1)
+        self.assertEqual(state["attempts"][0]["reason_code"], "connector_error")
+        with self.store._connect() as db:
+            other = db.execute("SELECT evidence,purged_at FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, other_id)).fetchone()
+        self.assertIsNotNone(other["evidence"])
+        self.assertIsNone(other["purged_at"])
+
+    def test_api_lifespan_automatically_purges_only_expired_terminal_runs(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.store.receive_evidence(self.collector, self.evidence(scope))
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="judge_error")
+        recent_id = self.enqueue(case_limit=1)
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.runs SET finished_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND run_id=%s", (self.project, run_id))
+        with TestClient(create_api(self.store, retention_interval_seconds=0.05)):
+            deadline = time.monotonic() + 5
+            while self.store.get_run(self.project, run_id)["purged_at"] is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+        expired = self.store.get_run(self.project, run_id)
+        self.assertIsNotNone(expired["purged_at"])
+        self.assertEqual(expired["status"], "failed")
+        self.assertEqual(expired["attempts"][0]["reason_code"], "judge_error")
+        self.assertIsNone(self.store.get_run(self.project, recent_id)["purged_at"])
+        with self.store._connect() as db:
+            self.assertIsNone(db.execute("SELECT evidence FROM redrag.attempts WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()["evidence"])
 
     def test_wrong_scope_and_missing_evidence_do_not_make_a_passing_result(self):
         run_id = self.enqueue(case_limit=1)
