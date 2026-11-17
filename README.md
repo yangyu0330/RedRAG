@@ -62,4 +62,20 @@
 
 기존 v1은 직접 연동의 초기 계약이다. 새 설계의 action·상태·세션·복구 전체를 이미 구현한 것으로 간주하지 않는다. 참고 코드는 실제 인증·RAG 함수 연결이 필요하며 완성된 스캐너가 아니다. 로컬 계약 테스트와 실제 외부 RAG·모델·배포 검증도 구분한다.
 
+## 개발 환경과 로컬 검증
+
+Python **3.12.10**과 [uv 0.9.30](https://docs.astral.sh/uv/)을 설치한다. 이 조합을 기준으로 `uv.lock`의 정확한 직접·전이 의존성을 설치한다. 의존성 최초 다운로드에는 네트워크가 필요하다. 명령은 저장소 루트에서 실행한다.
+
+```text
+uv sync --locked --python 3.12.10
+uv run --locked python -m unittest discover -s tests -v
+uv run --locked python examples/python/validate_policy.py examples/integration/policy.example.json
+```
+
+첫 명령은 별도의 `.venv`를 생성한다. 시험은 합성 데이터와 로컬 테스트 클라이언트만 사용하며 모델 키·고객 문서·실제 계정을 요구하지 않는다. 실제 모델 시험은 아직 구현되지 않았고 향후 별도의 opt-in 경로로 추가한다. 실제 모델·외부 앱·배포 시험은 실행하지 않으므로 위 명령의 성공을 해당 통합의 성공으로 기록하지 않는다. CI도 같은 잠금 파일과 명령을 사용한다. 사용한 버전과 기존 시험 기준은 [진행 기록](docs/implementation/M1_PROGRESS.md)에 있다.
+
+`src/redrag`의 `core`는 독립 정책·판정, `observer`는 고객 측 수집·최소화, `connector`는 대상 연결, `service`는 API·작업·배포 설정을 담당할 패키지 경계다. 현재는 경계와 초기 배포 설정만 있으며 완성된 서비스는 아니다. 기존 `contracts/v1`과 `examples/python`은 이동하거나 의미를 바꾸지 않았다.
+
+`.env.example`에는 비밀 없는 배포 설정 예만 있다. 배포 설정은 `https`·포트 443 및 비공개 IP literal·로컬 이름 거부를 요구하고 일반 환경 변수로 테스트 허용 모드를 켤 수 없다. 테스트 전용 loopback HTTP fixture는 제품 패키지 밖 `tests/support`에서만 다룬다. **이 구문 검사는 DNS 결과나 실제 연결 IP를 검증하지 않고 네트워크 요청을 수행하지 않는다.** 후속 HTTP 연결기는 소유권, 모든 DNS 결과와 실제 peer, TLS, 리다이렉트 및 자격증명 범위를 검증해야 하며 이 설정만으로 배포하거나 외부 URL을 요청해서는 안 된다.
+
 [이전 MVP 계획](docs/MVP_PLAN.md)과 [범용 진입 방식 제안 이력](docs/FIRST_PUBLIC_RELEASE.md)은 결정 이력이다. 현재 기준은 위의 고정 목표와 제품 설계이며, 범용 코드 ZIP 스캐너를 별도 핵심 제품으로 만드는 제안은 채택하지 않는다.
