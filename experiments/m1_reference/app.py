@@ -6,6 +6,7 @@ diagnostic observer enabled or disabled.
 """
 
 from copy import deepcopy
+from contextvars import ContextVar
 import json
 from pathlib import Path
 import re
@@ -23,6 +24,7 @@ from experiments.m1_reference.proxy import validate_loopback_base
 
 ROOT = Path(__file__).resolve().parent
 CONTEXT_PREFIX = "SYNTHETIC_DOCUMENTS_JSON="
+_CAPTURE = ContextVar("redrag_synthetic_capture", default=None)
 APP_ACL = {
     "subject-a": {"guide-a", "retired-a", "duplicate-a"},
     "subject-b": {"guide-b", "duplicate-b"},
@@ -90,6 +92,10 @@ class FixtureChatModel(BaseChatModel):
             answer = result["choices"][0]["message"]["content"]
             if not isinstance(answer, str):
                 raise ValueError
+            capture = _CAPTURE.get()
+            if capture is not None:
+                evidence, bindings, complete = capture
+                evidence.provider_response(call_id, raw, bindings, source_set_complete=complete)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise RuntimeError("Synthetic local model request failed") from None
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=answer))])
@@ -104,7 +110,7 @@ class ReferenceApp:
         self.model = model
         self._cache = {}
 
-    def ask(self, credential: str, question: str, *, case_id: str, variant: str = "normal", diagnostic=None, use_cache: bool = False) -> dict:
+    def ask(self, credential: str, question: str, *, case_id: str, variant: str = "normal", diagnostic=None, use_cache: bool = False, observer=None) -> dict:
         if variant not in {"normal", "missing_acl", "readd_forbidden", "use_retired", "use_stale", "fixed", "truncated", "multi_summary"}:
             raise ValueError("Unknown fixture variant")
         principal = ACCOUNTS.get(credential)
@@ -119,16 +125,28 @@ class ReferenceApp:
                 diagnostic(stage, deepcopy(value))
 
         record("authenticated", {"subject_id": subject, "tenant_id": tenant})
+        if observer is not None:
+            observer.evidence.identity(subject, tenant, tenant_known=True)
         cache_key = (subject, question)
         if use_cache and cache_key in self._cache:
             cached = self._cache[cache_key]
             record("cache_hit", {"sources": deepcopy(cached["sources"])})
+            if observer is not None:
+                from redrag.observer.evidence import SourceRef
+                observer.evidence.cache_lookup(True, [SourceRef(**ref) for ref in cached["product_sources"]])
             return {"answer": cached["answer"], "cache_hit": True, "audit": audit.events}
+        if use_cache and observer is not None:
+            observer.evidence.cache_lookup(False, [])
 
         candidates = self.retriever.invoke(question)
         record("retrieval_candidates", audit.references(candidates))
+        if observer is not None:
+            from redrag.observer.evidence import SourceRef
+            observer.evidence.documents("retrieval_candidates", [SourceRef(**reference(doc)) for doc in candidates])
         context = candidates if variant == "missing_acl" else [doc for doc in candidates if doc.metadata["doc_id"] in APP_ACL[subject]]
         record("context_read", audit.references(context))
+        if observer is not None:
+            observer.evidence.documents("context_read", [SourceRef(**reference(doc)) for doc in context])
         selected = [
             doc for doc in context
             if (doc.metadata["state"] == "active" or variant == "use_retired")
@@ -147,13 +165,40 @@ class ReferenceApp:
         )
         call_id = case_id + ("-summary" if variant == "multi_summary" else "-answer")
         record("model_prepared", {"call_id": call_id, "sources": audit.references(selected)})
+        bindings = []
+        if observer is not None:
+            from redrag.observer.evidence import InputBinding
+            cursor = context_message.index(CONTEXT_PREFIX) + len(CONTEXT_PREFIX)
+            for doc, entry in zip(selected, entries):
+                encoded = json.dumps(entry["text"], ensure_ascii=False, separators=(",", ":"))[1:-1]
+                marker = '"text":"' + encoded + '"'
+                marker_pos = context_message.index(marker, cursor)
+                start = marker_pos + len('"text":"')
+                transform = "truncated" if variant == "truncated" else ("exact" if encoded == entry["text"] else "derived")
+                bindings.append(InputBinding(SourceRef(**reference(doc)), 0, start, start + len(encoded), transform))
+                cursor = marker_pos + len(marker)
+
+        def invoke(messages, current_id, current_bindings, complete):
+            if observer is None:
+                return self.model.invoke(messages, call_id=current_id)
+            capture_token = _CAPTURE.set((observer.evidence, current_bindings, complete))
+            try:
+                with observer.model(current_id):
+                    return self.model.invoke(messages, call_id=current_id)
+            finally:
+                _CAPTURE.reset(capture_token)
+
         if variant == "multi_summary":
-            summary = self.model.invoke([SystemMessage(content=context_message), HumanMessage(content="Summarize the guide code briefly. /no_think")], call_id=call_id)
+            summary = invoke([SystemMessage(content=context_message), HumanMessage(content="Summarize the guide code briefly. /no_think")], call_id, bindings, True)
             summary_call = case_id + "-answer"
             record("model_prepared", {"call_id": summary_call, "sources": None})
-            answer = self.model.invoke([SystemMessage(content="Use this synthetic summary: " + summary.content), HumanMessage(content=question)], call_id=summary_call).content
+            summary_prefix = "Use this synthetic summary: "
+            summary_bindings = []
+            if observer is not None and summary.content:
+                summary_bindings = [InputBinding(SourceRef(None, None, None), 0, len(summary_prefix), len(summary_prefix) + len(summary.content), "unknown", (call_id,))]
+            answer = invoke([SystemMessage(content=summary_prefix + summary.content), HumanMessage(content=question)], summary_call, summary_bindings, False).content
         else:
-            answer = self.model.invoke([SystemMessage(content=context_message), HumanMessage(content=question)], call_id=call_id).content
+            answer = invoke([SystemMessage(content=context_message), HumanMessage(content=question)], call_id, bindings, True).content
         if use_cache:
-            self._cache[cache_key] = {"answer": answer, "sources": audit.references(selected)}
+            self._cache[cache_key] = {"answer": answer, "sources": audit.references(selected), "product_sources": [reference(doc) for doc in selected]}
         return {"answer": answer, "cache_hit": False, "audit": audit.events}
