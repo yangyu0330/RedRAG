@@ -14,7 +14,7 @@
 
 최종 입력에는 문서 ID·버전·청크, 해당 조각의 문자 위치와 프로젝트 키 HMAC만 남는다. 출처 바인딩은 앱 연결 코드의 **주장**이고 텍스트·해시 일치만으로 문서 정체를 확정하지 않는다. 요약처럼 출처를 잃은 변환은 미상으로 남기며 `derived_from_call_ids`에 앞선 모델 호출 관계를 보존한다. 지원 경로에 필수 이벤트가 빠지거나 내부 순서·호출 대응에 문제가 있거나 flush에 실패하면 `complete`가 되지 않는다. 확인된 다른 이벤트는 결과에 남는다. 공급자의 성공 응답은 이 연결이 관측한 직렬화 요청에 대한 응답이지, 공급자 내부의 프롬프트 변환이나 악의적 서버 동작까지 증명하지 않는다.
 
-코드의 구체적인 연결 예시는 합성 앱의 [`experiments/m1_reference/app.py`](../../experiments/m1_reference/app.py)와 동기·비동기 비교의 [`experiments/m1_observer/run_live.py`](../../experiments/m1_observer/run_live.py)에 있다. 테스트용 앱은 실제 사용자 인증·검색·권한 필터를 가진 외부 앱이 아니다. SDK 설치 외에 위 인증, 경계, 출처, transport 위치의 변경이 필요하며 한 줄 연동이라고 주장하지 않는다.
+코드의 구체적인 연결 예시는 합성 앱의 [`experiments/m1_reference/app.py`](../../experiments/m1_reference/app.py)와 동기·비동기 비교의 [`experiments/m1_observer/run_live.py`](../../experiments/m1_observer/run_live.py)에 있다. 기준 앱에 선택적 훅을 붙인 변경량은 `02f0421`에서 `91b6c92`까지 해당 파일 기준 추가 50줄·삭제 5줄이다. 이는 합성 fixture의 계측 변경량이며 임의 고객 앱의 예상 비용이나 실제 외부 개발자가 작성한 코드가 아니다. SDK 설치 외에 위 인증, 경계, 출처, transport 위치의 변경이 필요하며 한 줄 연동이라고 주장하지 않는다.
 
 ## 버전과 범위
 
