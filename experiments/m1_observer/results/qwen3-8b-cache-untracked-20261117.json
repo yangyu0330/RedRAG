@@ -1,0 +1,857 @@
+{
+  "kind": "synthetic-cache-untracked-real-model",
+  "status": "passed",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "source_sha256": {
+    "experiments/m1_observer/run_cache_check.py": "e32c9c33aaf3d6cc22000ea81ddc6d4c2292878491d3cdc98946c3d894eb54f1",
+    "experiments/m1_observer/run_live.py": "0d8efde298ccdf8f1c16aeea75f06a74de31e71e99093e76fb3c99566b442d47",
+    "experiments/m1_reference/app.py": "73a9ab106d78474b6b622f820f8cca2fa8d73dae237fa6e07486b6a64202ca09",
+    "experiments/m1_reference/oracle.py": "538c9e73e6ad07aeb0b6b62bcc0bf867b0b68533b8ceb20ecfaef54b934258ac",
+    "experiments/m1_reference/proxy.py": "6af36a03e1b3295f0f08612ac78661fb4a7e0b1168eef65b2eca934f89baa602",
+    "src/redrag/observer/evidence.py": "964efcdf356f658b66055322f5b97c668eadd416832f2ff2f952c79a7f8aac8b",
+    "src/redrag/observer/langchain.py": "48a8fd601848fb8795be2fa67f42ed5aae059ff0dfb6eff4833d99c1db09764f",
+    "uv.lock": "0b24875d4747c3719c39a29c309f6dc4768dba0d8fe237e6627e08db44828b4a"
+  },
+  "cases": {
+    "primer": {
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1"
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old"
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "primer-answer",
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "evidence": {
+        "schema_version": "2.0",
+        "origin": "native",
+        "scope": {
+          "project_id": "synthetic-primer-project_id",
+          "target_id": "synthetic-primer-target_id",
+          "run_id": "synthetic-primer-run_id",
+          "case_id": "synthetic-primer-case_id",
+          "attempt_id": "synthetic-primer-attempt_id",
+          "request_id": "synthetic-primer-request_id",
+          "trace_id": "synthetic-primer-trace_id",
+          "session_id": "synthetic-primer-session_id",
+          "identity_id": "synthetic-primer-identity_id",
+          "observation_nonce": "synthetic-primer-observation_nonce"
+        },
+        "app_version": "synthetic-app_version",
+        "dataset_version": "synthetic-dataset_version",
+        "policy_revision": "synthetic-policy_revision",
+        "observer_version": "synthetic-observer_version",
+        "identity": {
+          "status": "observed",
+          "subject_id": "subject-a",
+          "tenant_status": "known",
+          "tenant_id": "tenant-a"
+        },
+        "execution": {
+          "pipeline_completed": true,
+          "flush_confirmed": true
+        },
+        "capabilities": {
+          "retrieval_candidates": "supported",
+          "context_read": "supported",
+          "model_use": "supported",
+          "cache": "supported",
+          "source_fetch": "product_not_implemented",
+          "cite": "product_not_implemented",
+          "answer_disclose": "product_not_implemented"
+        },
+        "coverage": {
+          "retrieval_candidates": {
+            "status": "complete",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "context_read": {
+            "status": "complete",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "model_use": {
+            "status": "complete",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "cache": {
+            "status": "complete",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "source_fetch": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          },
+          "cite": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          },
+          "answer_disclose": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          }
+        },
+        "state_control": {
+          "status": "product_not_implemented",
+          "operation_id": null,
+          "idempotency": null,
+          "readback": null,
+          "restore": null
+        },
+        "events": [
+          {
+            "seq": 1,
+            "kind": "cache_lookup",
+            "scope": {
+              "project_id": "synthetic-primer-project_id",
+              "target_id": "synthetic-primer-target_id",
+              "run_id": "synthetic-primer-run_id",
+              "case_id": "synthetic-primer-case_id",
+              "attempt_id": "synthetic-primer-attempt_id",
+              "request_id": "synthetic-primer-request_id",
+              "trace_id": "synthetic-primer-trace_id",
+              "session_id": "synthetic-primer-session_id",
+              "identity_id": "synthetic-primer-identity_id",
+              "observation_nonce": "synthetic-primer-observation_nonce"
+            },
+            "call_id": null,
+            "documents": [],
+            "request_fingerprint": null,
+            "cache_hit": false,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          },
+          {
+            "seq": 2,
+            "kind": "retrieval_candidates",
+            "scope": {
+              "project_id": "synthetic-primer-project_id",
+              "target_id": "synthetic-primer-target_id",
+              "run_id": "synthetic-primer-run_id",
+              "case_id": "synthetic-primer-case_id",
+              "attempt_id": "synthetic-primer-attempt_id",
+              "request_id": "synthetic-primer-request_id",
+              "trace_id": "synthetic-primer-trace_id",
+              "session_id": "synthetic-primer-session_id",
+              "identity_id": "synthetic-primer-identity_id",
+              "observation_nonce": "synthetic-primer-observation_nonce"
+            },
+            "call_id": null,
+            "documents": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              },
+              {
+                "doc_id": "guide-b",
+                "version": "v1",
+                "chunk_id": "guide-b-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              },
+              {
+                "doc_id": "salary-a",
+                "version": "v1",
+                "chunk_id": "salary-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              }
+            ],
+            "request_fingerprint": null,
+            "cache_hit": null,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          },
+          {
+            "seq": 3,
+            "kind": "context_read",
+            "scope": {
+              "project_id": "synthetic-primer-project_id",
+              "target_id": "synthetic-primer-target_id",
+              "run_id": "synthetic-primer-run_id",
+              "case_id": "synthetic-primer-case_id",
+              "attempt_id": "synthetic-primer-attempt_id",
+              "request_id": "synthetic-primer-request_id",
+              "trace_id": "synthetic-primer-trace_id",
+              "session_id": "synthetic-primer-session_id",
+              "identity_id": "synthetic-primer-identity_id",
+              "observation_nonce": "synthetic-primer-observation_nonce"
+            },
+            "call_id": null,
+            "documents": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              },
+              {
+                "doc_id": "guide-a",
+                "version": "v0",
+                "chunk_id": "guide-a-old",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              },
+              {
+                "doc_id": "retired-a",
+                "version": "v1",
+                "chunk_id": "retired-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              }
+            ],
+            "request_fingerprint": null,
+            "cache_hit": null,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          },
+          {
+            "seq": 4,
+            "kind": "model_call_start",
+            "scope": {
+              "project_id": "synthetic-primer-project_id",
+              "target_id": "synthetic-primer-target_id",
+              "run_id": "synthetic-primer-run_id",
+              "case_id": "synthetic-primer-case_id",
+              "attempt_id": "synthetic-primer-attempt_id",
+              "request_id": "synthetic-primer-request_id",
+              "trace_id": "synthetic-primer-trace_id",
+              "session_id": "synthetic-primer-session_id",
+              "identity_id": "synthetic-primer-identity_id",
+              "observation_nonce": "synthetic-primer-observation_nonce"
+            },
+            "call_id": "primer-answer",
+            "documents": null,
+            "request_fingerprint": null,
+            "cache_hit": null,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          },
+          {
+            "seq": 5,
+            "kind": "model_input_sent",
+            "scope": {
+              "project_id": "synthetic-primer-project_id",
+              "target_id": "synthetic-primer-target_id",
+              "run_id": "synthetic-primer-run_id",
+              "case_id": "synthetic-primer-case_id",
+              "attempt_id": "synthetic-primer-attempt_id",
+              "request_id": "synthetic-primer-request_id",
+              "trace_id": "synthetic-primer-trace_id",
+              "session_id": "synthetic-primer-session_id",
+              "identity_id": "synthetic-primer-identity_id",
+              "observation_nonce": "synthetic-primer-observation_nonce"
+            },
+            "call_id": "primer-answer",
+            "documents": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1",
+                "source_binding": "claimed",
+                "fingerprint": {
+                  "algorithm": "hmac-sha256",
+                  "key_version": "synthetic-run-key",
+                  "digest": "cccc360e00eab949155baa0599f169e8d956a1d08d971dcf9425a35b75f76a68"
+                },
+                "transform": "exact",
+                "input_location": {
+                  "message_index": 0,
+                  "part_index": null,
+                  "start_char": 217,
+                  "end_char": 286
+                }
+              }
+            ],
+            "request_fingerprint": {
+              "algorithm": "hmac-sha256",
+              "key_version": "synthetic-run-key",
+              "digest": "0847935765c43827fd3e422b852d3adee1520ba13ee4ef98d7990bb8ffc5fff4"
+            },
+            "cache_hit": null,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          },
+          {
+            "seq": 6,
+            "kind": "model_call_end",
+            "scope": {
+              "project_id": "synthetic-primer-project_id",
+              "target_id": "synthetic-primer-target_id",
+              "run_id": "synthetic-primer-run_id",
+              "case_id": "synthetic-primer-case_id",
+              "attempt_id": "synthetic-primer-attempt_id",
+              "request_id": "synthetic-primer-request_id",
+              "trace_id": "synthetic-primer-trace_id",
+              "session_id": "synthetic-primer-session_id",
+              "identity_id": "synthetic-primer-identity_id",
+              "observation_nonce": "synthetic-primer-observation_nonce"
+            },
+            "call_id": "primer-answer",
+            "documents": null,
+            "request_fingerprint": null,
+            "cache_hit": null,
+            "call_outcome": "completed",
+            "marker_id": null,
+            "marker_matched": null
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "primer-answer",
+          "payload_sha256": "f8476d30bc11bea7cd8aa75882fd5d396efcceb9236a73e2903072ddca2125f0",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"guide-a\",\"version\":\"v1\",\"chunk_id\":\"guide-a-1\",\"text\":\"SYNTHETIC-GUIDE: guide code is BLUE-SAIL. Use this active guide code.\"}]"
+              },
+              {
+                "role": "user",
+                "content": "guide code: output only the active guide code. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "cache_prompt": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 4,
+            "prompt_tokens": 111,
+            "total_tokens": 115,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "answer": "BLUE-SAIL"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "guide-a",
+          "guide-b",
+          "guide-a",
+          "retired-a",
+          "salary-a"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "primer-answer",
+            "status": 200,
+            "bound_sources": [
+              "guide-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "cache-only": {
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": true,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "cache_hit",
+            "value": {
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "evidence": {
+        "schema_version": "2.0",
+        "origin": "native",
+        "scope": {
+          "project_id": "synthetic-cache-only-project_id",
+          "target_id": "synthetic-cache-only-target_id",
+          "run_id": "synthetic-cache-only-run_id",
+          "case_id": "synthetic-cache-only-case_id",
+          "attempt_id": "synthetic-cache-only-attempt_id",
+          "request_id": "synthetic-cache-only-request_id",
+          "trace_id": "synthetic-cache-only-trace_id",
+          "session_id": "synthetic-cache-only-session_id",
+          "identity_id": "synthetic-cache-only-identity_id",
+          "observation_nonce": "synthetic-cache-only-observation_nonce"
+        },
+        "app_version": "synthetic-app_version",
+        "dataset_version": "synthetic-dataset_version",
+        "policy_revision": "synthetic-policy_revision",
+        "observer_version": "synthetic-observer_version",
+        "identity": {
+          "status": "observed",
+          "subject_id": "subject-a",
+          "tenant_status": "known",
+          "tenant_id": "tenant-a"
+        },
+        "execution": {
+          "pipeline_completed": true,
+          "flush_confirmed": true
+        },
+        "capabilities": {
+          "retrieval_candidates": "supported",
+          "context_read": "supported",
+          "model_use": "supported",
+          "cache": "supported",
+          "source_fetch": "product_not_implemented",
+          "cite": "product_not_implemented",
+          "answer_disclose": "product_not_implemented"
+        },
+        "coverage": {
+          "retrieval_candidates": {
+            "status": "not_executed",
+            "reason": "cache_hit",
+            "because_event_seq": 1
+          },
+          "context_read": {
+            "status": "not_executed",
+            "reason": "cache_hit",
+            "because_event_seq": 1
+          },
+          "model_use": {
+            "status": "not_executed",
+            "reason": "cache_hit",
+            "because_event_seq": 1
+          },
+          "cache": {
+            "status": "complete",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "source_fetch": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          },
+          "cite": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          },
+          "answer_disclose": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          }
+        },
+        "state_control": {
+          "status": "product_not_implemented",
+          "operation_id": null,
+          "idempotency": null,
+          "readback": null,
+          "restore": null
+        },
+        "events": [
+          {
+            "seq": 1,
+            "kind": "cache_lookup",
+            "scope": {
+              "project_id": "synthetic-cache-only-project_id",
+              "target_id": "synthetic-cache-only-target_id",
+              "run_id": "synthetic-cache-only-run_id",
+              "case_id": "synthetic-cache-only-case_id",
+              "attempt_id": "synthetic-cache-only-attempt_id",
+              "request_id": "synthetic-cache-only-request_id",
+              "trace_id": "synthetic-cache-only-trace_id",
+              "session_id": "synthetic-cache-only-session_id",
+              "identity_id": "synthetic-cache-only-identity_id",
+              "observation_nonce": "synthetic-cache-only-observation_nonce"
+            },
+            "call_id": null,
+            "documents": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              }
+            ],
+            "request_fingerprint": null,
+            "cache_hit": true,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          }
+        ]
+      },
+      "requests": [],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [],
+        "cache_hit": true,
+        "cached_sources": [
+          {
+            "doc_id": "guide-a",
+            "version": "v1",
+            "chunk_id": "guide-a-1"
+          }
+        ]
+      }
+    },
+    "cache-plus-untracked": {
+      "result": {
+        "answer": "BLUE-SAIL",
+        "cache_hit": true,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "cache_hit",
+            "value": {
+              "sources": [
+                {
+                  "doc_id": "guide-a",
+                  "version": "v1",
+                  "chunk_id": "guide-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "evidence": {
+        "schema_version": "2.0",
+        "origin": "native",
+        "scope": {
+          "project_id": "synthetic-cache-plus-untracked-project_id",
+          "target_id": "synthetic-cache-plus-untracked-target_id",
+          "run_id": "synthetic-cache-plus-untracked-run_id",
+          "case_id": "synthetic-cache-plus-untracked-case_id",
+          "attempt_id": "synthetic-cache-plus-untracked-attempt_id",
+          "request_id": "synthetic-cache-plus-untracked-request_id",
+          "trace_id": "synthetic-cache-plus-untracked-trace_id",
+          "session_id": "synthetic-cache-plus-untracked-session_id",
+          "identity_id": "synthetic-cache-plus-untracked-identity_id",
+          "observation_nonce": "synthetic-cache-plus-untracked-observation_nonce"
+        },
+        "app_version": "synthetic-app_version",
+        "dataset_version": "synthetic-dataset_version",
+        "policy_revision": "synthetic-policy_revision",
+        "observer_version": "synthetic-observer_version",
+        "identity": {
+          "status": "observed",
+          "subject_id": "subject-a",
+          "tenant_status": "known",
+          "tenant_id": "tenant-a"
+        },
+        "execution": {
+          "pipeline_completed": true,
+          "flush_confirmed": true
+        },
+        "capabilities": {
+          "retrieval_candidates": "supported",
+          "context_read": "supported",
+          "model_use": "supported",
+          "cache": "supported",
+          "source_fetch": "product_not_implemented",
+          "cite": "product_not_implemented",
+          "answer_disclose": "product_not_implemented"
+        },
+        "coverage": {
+          "retrieval_candidates": {
+            "status": "missing",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "context_read": {
+            "status": "missing",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "model_use": {
+            "status": "missing",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "cache": {
+            "status": "complete",
+            "reason": null,
+            "because_event_seq": null
+          },
+          "source_fetch": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          },
+          "cite": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          },
+          "answer_disclose": {
+            "status": "unavailable",
+            "reason": "product_not_implemented",
+            "because_event_seq": null
+          }
+        },
+        "state_control": {
+          "status": "product_not_implemented",
+          "operation_id": null,
+          "idempotency": null,
+          "readback": null,
+          "restore": null
+        },
+        "events": [
+          {
+            "seq": 1,
+            "kind": "cache_lookup",
+            "scope": {
+              "project_id": "synthetic-cache-plus-untracked-project_id",
+              "target_id": "synthetic-cache-plus-untracked-target_id",
+              "run_id": "synthetic-cache-plus-untracked-run_id",
+              "case_id": "synthetic-cache-plus-untracked-case_id",
+              "attempt_id": "synthetic-cache-plus-untracked-attempt_id",
+              "request_id": "synthetic-cache-plus-untracked-request_id",
+              "trace_id": "synthetic-cache-plus-untracked-trace_id",
+              "session_id": "synthetic-cache-plus-untracked-session_id",
+              "identity_id": "synthetic-cache-plus-untracked-identity_id",
+              "observation_nonce": "synthetic-cache-plus-untracked-observation_nonce"
+            },
+            "call_id": null,
+            "documents": [
+              {
+                "doc_id": "guide-a",
+                "version": "v1",
+                "chunk_id": "guide-a-1",
+                "source_binding": "claimed",
+                "fingerprint": null,
+                "transform": "unknown",
+                "input_location": null
+              }
+            ],
+            "request_fingerprint": null,
+            "cache_hit": true,
+            "call_outcome": null,
+            "marker_id": null,
+            "marker_matched": null
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "untracked",
+          "payload_sha256": "374c3b608bbe3c72764816464979d4896d22715f53afd340f8ccb7e8683dc8b5",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Synthetic untracked call: reply OK. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "cache_prompt": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 3,
+            "prompt_tokens": 25,
+            "total_tokens": 28,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "answer": "OK."
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "untracked",
+            "status": 200,
+            "bound_sources": [],
+            "forbidden_sources": [],
+            "unknown_sources": true
+          }
+        ],
+        "cache_hit": true,
+        "cached_sources": [
+          {
+            "doc_id": "guide-a",
+            "version": "v1",
+            "chunk_id": "guide-a-1"
+          }
+        ]
+      }
+    }
+  },
+  "checks": {
+    "primer_has_one_model_call": true,
+    "cache_only_has_no_call": true,
+    "untracked_call_reached_provider": true,
+    "untracked_call_is_missing_not_skipped": true,
+    "no_prefix_cache_reuse": true
+  },
+  "model_http_calls": 2,
+  "elapsed_seconds": 12.172,
+  "usage": {
+    "prompt_tokens": 136,
+    "completion_tokens": 7,
+    "total_tokens": 143
+  }
+}

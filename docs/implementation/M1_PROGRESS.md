@@ -2,6 +2,11 @@
 
 이 기록은 코드·계약 확인과 실제 모델, 외부 개발자 앱, 배포 검증을 구분한다. 이슈와 PR의 최신 상태는 GitHub에서 확인한다. 1개월차 완료 기준은 [작업 지도](MONTH_1.md)와 [추적 이슈 #1](https://github.com/yangyu0330/RedRAG/issues/1)을 따른다.
 
+## M1-05 · [#6](https://github.com/yangyu0330/RedRAG/issues/6)
+
+- 브랜치 `yangyu/m1-05-langchain-observer`, PR #15 기반. [수집기 연결과 제한](M1_05_OBSERVER.md): 고객 측 명시적 신분·문서·transport 훅과 전용 OTel/OpenInference 경로를 구현했다. 실제 외부 앱·배포와 exporter는 아직 검증되지 않았다.
+- 2026-11-17 로컬 실제 Qwen3-8B에서 코드 `63895d3`의 16회 호출과 15/15 조건을 확인했다. source 버전 오류는 독립 원장과 불일치했고 생략 이벤트는 `missing`이었다. 이후 캐시 hit 뒤 미연결 모델 호출을 놓칠 수 있는 반례를 수정하고 `7a101ca`에서 실제 모델 2회·5/5로 [재검사](../../experiments/m1_observer/results/qwen3-8b-cache-untracked-20261117.json)했다. 앞선 실행은 [합성 기록](../../experiments/m1_observer/results/qwen3-8b-observer-20261117.json)에 남겼다. 로컬 전체 자동시험은 fake backend를 포함해 67개 통과했다.
+
 ## M1-04 · [#5](https://github.com/yangyu0330/RedRAG/issues/5)
 
 - 브랜치: `yangyu/m1-04-reference-rag`, 선행 PR [#13](https://github.com/yangyu0330/RedRAG/pull/13)의 `f1ebe42` 기반. 제품 수집기와 별도인 합성 기준 앱·독립 정답 관측을 개발 중이다.
