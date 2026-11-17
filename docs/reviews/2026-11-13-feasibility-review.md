@@ -2,6 +2,8 @@
 
 검토일: 2026-11-13. 대상은 `DELIVERY_PLAN.md`, `PRODUCT_DESIGN.md`이며, 중복 지적을 피하기 위해 연결된 `PRODUCT_CHARTER.md`와 `VALIDATION_PLAN.md`도 읽었다. 오픈소스 조사 담당자가 별도로 수행한 문서·구현 가능성 검토다. 코드 실행, 설치, 성능·보안 테스트는 하지 않았다.
 
+**후속 일정 결정:** 2026-11-17 사용자는 첫 달 외부 참여 확보와 둘째 달 외부 개발자 checkpoint 권고를 로컬 우선으로 변경했다. 이 검토의 원문과 연동 부담 위험은 보존한다. 외부 자기 앱·사용성 검증은 공개 전 필수 [#10](https://github.com/yangyu0330/RedRAG/issues/10), HTTPS 시험 배포는 [#21](https://github.com/yangyu0330/RedRAG/issues/21)에서 완료 전까지 열린 상태로 추적한다. [현재 작업 지도](../implementation/MONTH_1.md)를 우선한다.
+
 검토 스냅샷 SHA-256:
 
 - `docs/DELIVERY_PLAN.md`: `DB309F07BFF113C410B99785F4C5B2C80EA608CAA8839E6D9444B1F881BC724E`
