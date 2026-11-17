@@ -7,6 +7,7 @@
 - `Store.migrate()`는 PostgreSQL에 프로젝트, 대상, 정책 스냅샷, 실행과 시도를 만든다. 정책 개정은 전체 내용의 fingerprint와 함께 불변으로 보존한다. 연결 문자열은 객체 표현에 출력하지 않는다.
 - 운영자가 프로세스 내부에서 별도로 등록한 무작위 owner key와 target evidence key는 해시만 DB에 저장한다. owner key는 한 프로젝트의 결과·정책·실행을 선택하며 evidence key는 별도 한 대상에만 묶인다. 동일 key를 재사용하지 않는다. 대상의 URL·JSON 매핑·방식은 설정 전체의 지문에 결합하고 워커가 다른 설정을 사용하면 거부한다. 설정 지문은 익명성 보장이 아니다. 공개 가입·자격증명 발급 UI는 없다. 키 길이 검사만으로 난수성은 증명되지 않으므로 운영자는 암호학적 난수로 발급해야 한다.
 - 제한 API는 인증된 운영자의 정책 등록, 실행 대기, 상태·결과 조회, 취소와 대상 key를 이용한 증거 수신을 제공한다. 증거의 project/target은 payload가 아닌 key 소유권에서 결정한다. 서버가 만든 시도 범위·계정·버전·등록 출처와 만료 시각을 대조하고 PostgreSQL 행 잠금으로 nonce의 동시 재사용을 거부한다. source binding의 진실성은 고객 측 주장이라는 한계가 남는다.
+- `SecretVault`는 운영자가 메모리로 제공한 32바이트 암호학적 난수 키로 계정 비밀을 AES-GCM 암호화하고 프로젝트·대상·참조 ID·비밀 개정·키 개정을 인증된 부가자료로 묶는다. DB에는 암호문·nonce·키 지문만 저장하고, 같은 키의 nonce를 영속적으로 예약해 재사용을 거부한다. 비밀 개정은 덮어쓰지 않으며 이전 키가 있어야 이전 개정을 읽는다. 신뢰된 워커는 참조를 읽어 해당 대상 설정에만 묶인 `Account`를 구성할 수 있다. 프로세스 메모리의 평문을 없앤다는 뜻은 아니다.
 - 정규화 증거는 64 KiB 이하로 수신하고 다시 allowlist 검증한다. 다른 본문 필드와 중복 JSON 키를 거부하며 일반 오류는 고정 코드만 반환한다. 알려진 evidence key는 본문에 포함되지 않게 검사한다. 타 서비스의 APM이나 reverse proxy 로깅 설정까지 이 코드가 제어하는 것은 아니다.
 - 실행 등록 시 정책·질문과 조건의 지문, 계정, 필수 문서·경계를 포함한 사례를 고정한다. 서버가 만든 요청 범위와 계정별 session을 연결기에 전달한다. 신뢰된 운영자 코드가 준비한 연결기로 대상 제어를 먼저 확인하고 `run_case`에 자격증명·비교 키를 넘기면 신분 확인·질문 전송과 별도 수신 증거의 판정·저장이 이어진다. 제어 확인을 포함한 각 외부 호출은 PostgreSQL 예산에서 먼저 차감한다. 원문 답변은 저장하지 않는다. 답변 뒤 별도 증거를 기본 5초, 설정 시 최대 30초 기다리고 제한 내에 오지 않으면 INCONCLUSIVE로 기록한다. 종료된 시도에 늦게 온 증거는 거부한다. 아직 이 구성요소를 자동으로 호출하는 상시 worker 프로세스나 운영자 설정·비밀 관리 경로는 없다.
 - 단일 worker의 PostgreSQL session 잠금과 queue·호출 예산, queued/running/cancelling/cancelled/failed/interrupted 상태를 마련했다. 대기는 프로젝트당 3개·전체 30개까지며 여러 프로젝트가 기다리면 직전에 선택하지 않은 프로젝트의 오래된 작업을 먼저 고른다. 현재 동시에 한 실행만 처리하는 보수적인 방식이다. 잠금 재획득 시 이전 running 시도는 interrupted로 남기며 자동 재실행하지 않는다. 취소나 실패 때 이미 받은 부분 증거와 시도는 지우지 않는다. 이미 시작한 외부 요청은 취소 신호만으로 대상에서 되돌릴 수 없다.
@@ -14,7 +15,7 @@
 
 ## 검증과 미완료
 
-로컬 격리 컨테이너의 PostgreSQL **17.11**, Python **3.12.10**, FastAPI **0.162.2**, psycopg/psycopg-binary **3.3.9**, Uvicorn **0.54.0**을 설치·연결했다. psycopg는 [LGPL-3.0](https://github.com/psycopg/psycopg/blob/master/LICENSE.txt), FastAPI는 [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE), Uvicorn은 [BSD-3-Clause](https://github.com/Kludex/uvicorn/blob/main/LICENSE.md)다. 배포 이미지로 배포할 때 각 구성요소의 라이선스 고지와 변경·교체 가능성을 별도로 확인해야 한다.
+로컬 격리 컨테이너의 PostgreSQL **17.11**, Python **3.12.10**, FastAPI **0.162.2**, psycopg/psycopg-binary **3.3.9**, Uvicorn **0.54.0**, cryptography **50.0.2**를 설치·연결했다. psycopg는 [LGPL-3.0](https://github.com/psycopg/psycopg/blob/master/LICENSE.txt), FastAPI는 [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE), Uvicorn은 [BSD-3-Clause](https://github.com/Kludex/uvicorn/blob/main/LICENSE.md), cryptography는 [Apache-2.0 또는 BSD-3-Clause](https://github.com/pyca/cryptography/blob/main/LICENSE)다. 암호화 API의 nonce·인증 요구는 [공식 문서](https://cryptography.io/en/latest/hazmat/primitives/aead/)를 따른다. 배포 이미지로 배포할 때 각 구성요소의 라이선스 고지와 변경·교체 가능성을 별도로 확인해야 한다.
 
 `REDRAG_TEST_DATABASE_URL`에 **격리된 폐기용 DB**의 연결 설정을 안전한 로컬 환경 변수로 제공한 다음 `uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -v`를 실행한다. 값은 명령 인자나 보고서에 넣지 않는다. 변수 없이 실행하면 DB 통합 시험은 skip되며 통과한 것으로 세지 않는다. CI는 테스트 전용 PostgreSQL 서비스와 합성 자격증명을 사용한다.
 
@@ -26,6 +27,10 @@
 
 프로젝트별 대기 3개 제한, 진행 중인 실행의 중복 claim 차단과 두 프로젝트의 선택 순서를 추가한 PostgreSQL 시험 **17개가 통과**했다. 대규모 부하나 여러 독립 worker를 지원한다는 뜻은 아니다.
 
+합성 비밀의 암호문 저장·프로젝트/대상 오연결·암호문 교체·키 개정·nonce 재사용 반례와, 비밀 참조로 만든 계정의 합성 요청을 PostgreSQL에서 확인했다. 키 fingerprint를 안전하게 다루려면 실제 키는 추측 가능한 문자열이 아닌 충분한 난수여야 한다. 키의 발급·안전한 로딩·회전·복구·접근 통제 및 기존 백업의 삭제는 아직 검증하지 않았다.
+
+비밀 참조를 포함한 최신 전체 로컬 회귀 시험은 실제 PostgreSQL 시험 19개를 포함해 **143개 통과**했다.
+
 최초 원격 push CI는 nonce 난수 문자열이 `_`로 시작했을 때 allowlist 식별자 규칙에 맞지 않아 실패했다. 생성하는 nonce에 영문 접두사를 붙이고 `_`와 `-`로 시작하는 난수에 대한 DB·연결기 회귀 사례를 추가했다. 수정 후 관련 로컬 DB 시험 9개와 연결기 시험 14개가 통과했으며, 최신 head의 원격 CI에서 전체를 다시 확인한다.
 
-**아직 필요한 작업:** 대상 제어 proof의 운영자 전달 경로, 안전한 비밀 참조, 상시 worker, 명시적 재시도와 상태 확인, 실제 HTTP 서버와 배포 DB 재시작, 기본 보관의 자동 실행·사용자 삭제, 인증된 HTTPS 배포 및 외부 개발자 자기 앱의 종단 검증. 완료 결과를 임의로 만들지 않으며, 이 상태에서 #9는 열린 Draft로 둔다.
+**아직 필요한 작업:** 대상 제어 proof의 운영자 전달 경로, 암호화 키의 안전한 로딩·운영, 상시 worker, 명시적 재시도와 상태 확인, 실제 HTTP 서버와 배포 DB 재시작, 기본 보관의 자동 실행·사용자 삭제, 인증된 HTTPS 배포 및 외부 개발자 자기 앱의 종단 검증. 완료 결과를 임의로 만들지 않으며, 이 상태에서 #9는 열린 Draft로 둔다.

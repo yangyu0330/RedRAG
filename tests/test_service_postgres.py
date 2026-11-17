@@ -21,6 +21,7 @@ from redrag.core.judge import CasePlan, fingerprint_policy, fingerprint_question
 from redrag.observer.export import EvidenceExporter, ExportPolicy
 from redrag.service.api import create_api
 from redrag.service.runner import make_connector, run_case
+from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError
 from support.local_transport import LocalFixtureTransport
 from test_http_connector import FixtureServer, Handler
@@ -192,7 +193,9 @@ class ServicePostgresTests(unittest.TestCase):
         thread.start()
         try:
             target = self.target_config
-            account = Account("member-a", "subject-a", "tenant-a", target.query_url, "bearer", "synthetic-token-a")
+            vault = SecretVault(self.store, {"test-key": secrets.token_bytes(32)}, current_revision="test-key")
+            vault.put(self.project, self.target, "account-a", "1", b"synthetic-token-a")
+            account = vault.account(self.project, self.target, "account-a", "1", target=target, identity_id="member-a", expected_subject="subject-a", expected_tenant="tenant-a", mode="bearer")
             mismatch = Target("https://rag.example.com/other", "https://rag.example.com/whoami", "mapped", target.mapping)
             with self.assertRaises(StoreError) as caught:
                 make_connector(self.worker, self.project, self.target, run_id, mismatch)
@@ -396,6 +399,52 @@ class ServicePostgresTests(unittest.TestCase):
             self.store.provision_project("duplicate-evidence-token", self.collector)
         self.assertEqual(caught.exception.code, "conflict")
         self.assertNotIn(self.owner, repr(self.store))
+
+    def test_encrypted_secret_references_are_bound_to_project_target_and_revision(self):
+        key1, key2 = secrets.token_bytes(32), secrets.token_bytes(32)
+        vault = SecretVault(self.store, {"key-1": key1}, current_revision="key-1")
+        plain = b"SYNTHETIC-ACCOUNT-CREDENTIAL-569201"
+        vault.put(self.project, self.target, "test-account", "1", plain)
+        with self.store._connect() as db:
+            row = db.execute("SELECT ciphertext FROM redrag.vault_entries WHERE project_id=%s AND target_id=%s AND secret_id='test-account' AND revision='1'", (self.project, self.target)).fetchone()
+        self.assertNotIn(plain, bytes(row["ciphertext"]))
+        self.assertEqual(vault.read(self.project, self.target, "test-account", "1"), plain)
+        with self.assertRaises(StoreError) as caught:
+            vault.read(self.other_project, self.target, "test-account", "1")
+        self.assertEqual(caught.exception.code, "not_found")
+        with self.assertRaises(StoreError) as caught:
+            vault.put(self.project, self.target, "test-account", "1", b"new-value")
+        self.assertEqual(caught.exception.code, "conflict")
+        rotated = SecretVault(self.store, {"key-1": key1, "key-2": key2}, current_revision="key-2")
+        rotated.put(self.project, self.target, "test-account", "2", b"rotated-value")
+        self.assertEqual(rotated.read(self.project, self.target, "test-account", "1"), plain)
+        self.assertEqual(rotated.read(self.project, self.target, "test-account", "2"), b"rotated-value")
+        no_old_key = SecretVault(self.store, {"key-2": key2}, current_revision="key-2")
+        with self.assertRaises(StoreError) as caught:
+            no_old_key.read(self.project, self.target, "test-account", "1")
+        self.assertEqual(caught.exception.code, "key_unavailable")
+        account = vault.account(self.project, self.target, "test-account", "1", target=self.target_config, identity_id="member-a", expected_subject="subject-a", expected_tenant="tenant-a", mode="bearer")
+        self.assertNotIn(plain.decode(), repr(vault) + repr(account))
+        mismatch = Target("https://rag.example.com/other", "https://rag.example.com/whoami", "mapped", self.target_config.mapping)
+        with self.assertRaises(StoreError) as caught:
+            vault.account(self.project, self.target, "test-account", "1", target=mismatch, identity_id="member-a", expected_subject="subject-a", expected_tenant="tenant-a", mode="bearer")
+        self.assertEqual(caught.exception.code, "target_mismatch")
+        vault.put(self.other_project, self.target, "other-account", "1", b"other-value")
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.vault_entries AS dst SET nonce=src.nonce,ciphertext=src.ciphertext FROM redrag.vault_entries AS src WHERE dst.project_id=%s AND dst.target_id=%s AND dst.secret_id='other-account' AND dst.revision='1' AND src.project_id=%s AND src.target_id=%s AND src.secret_id='test-account' AND src.revision='1'", (self.other_project, self.target, self.project, self.target))
+        with self.assertRaises(StoreError) as caught:
+            vault.read(self.other_project, self.target, "other-account", "1")
+        self.assertEqual(caught.exception.code, "secret_unavailable")
+        self.assertNotIn(plain.decode(), str(caught.exception))
+
+    def test_encryption_nonce_cannot_be_reused_even_for_different_references(self):
+        vault = SecretVault(self.store, {"key-1": secrets.token_bytes(32)}, current_revision="key-1")
+        with patch("redrag.service.secrets.os.urandom", return_value=b"x" * 12):
+            vault.put(self.project, self.target, "first", "1", b"secret-one")
+            with self.assertRaises(StoreError) as caught:
+                vault.put(self.project, self.target, "second", "1", b"secret-two")
+        self.assertEqual(caught.exception.code, "nonce_exhausted")
+        self.assertEqual(vault.read(self.project, self.target, "first", "1"), b"secret-one")
 
     def test_invalid_or_oversized_data_is_not_stored_or_echoed(self):
         run_id = self.enqueue()

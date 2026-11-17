@@ -16,6 +16,7 @@ langchain-observer = [
     "opentelemetry-sdk==1.45.2",
 ]
 service = [
+    "cryptography==50.0.2",
     "fastapi==0.162.2",
     "psycopg[binary]==3.3.9",
     "uvicorn==0.54.0",
@@ -30,6 +31,7 @@ dev = [
     "langchain-core==1.8.1",
     "openinference-instrumentation-langchain==0.1.87",
     "opentelemetry-sdk==1.45.2",
+    "cryptography==50.0.2",
     "psycopg[binary]==3.3.9",
     "uvicorn==0.54.0",
 ]

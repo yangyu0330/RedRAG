@@ -121,7 +121,7 @@ class Store:
         return psycopg.connect(self._conninfo, connect_timeout=5, row_factory=dict_row, **kwargs)
 
     def migrate(self) -> None:
-        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql", "005_queue_fairness.sql")
+        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql", "005_queue_fairness.sql", "006_secret_references.sql")
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)
             db.execute("CREATE SCHEMA IF NOT EXISTS redrag")
