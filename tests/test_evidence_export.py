@@ -26,7 +26,8 @@ AUTH = "SYNTHETIC-AUTH-SECRET-786214"
 PROMPT = "SYNTHETIC-PROMPT-SECRET-841062"
 DOCUMENT = "SYNTHETIC-DOCUMENT-SECRET-411795"
 EXCEPTION = "SYNTHETIC-EXCEPTION-SECRET-119704"
-SECRETS = (AUTH, PROMPT, DOCUMENT, EXCEPTION)
+ANSWER = "SYNTHETIC-ANSWER-SECRET-537208"
+SECRETS = (AUTH, PROMPT, DOCUMENT, EXCEPTION, ANSWER)
 
 
 class MemorySink:
@@ -52,7 +53,7 @@ class LoopbackHandler(BaseHTTPRequestHandler):
 
 
 class LoopbackSink:
-    """Test transport only; the product's production HTTP sink is not built."""
+    """Test-only transport; the public HTTPS sink is exercised separately."""
 
     def __init__(self, port):
         self.port = port
@@ -74,7 +75,7 @@ class FakeModelHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.server.auth_ok = self.headers.get("Authorization") == "Bearer " + AUTH
         self.server.payload = self.rfile.read(int(self.headers["Content-Length"]))
-        result = json.dumps({"choices": [{"message": {"content": "BLUE-SAIL"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}).encode()
+        result = json.dumps({"choices": [{"message": {"content": ANSWER}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(result))); self.end_headers(); self.wfile.write(result)
 
 
@@ -281,9 +282,13 @@ class EvidenceExportTests(unittest.TestCase):
                 versions = {key: "integration-" + key for key in VERSION_KEYS}
                 session = EvidenceSession(scope, versions, fingerprint_key=b"z" * 32, key_version="integration-key")
                 observer = LangChainObservation()
-                with observer.request(session) as request:
-                    app.ask("fixture-a-token", "guide code " + PROMPT, case_id="integration", observer=request)
-                    evidence = request.finish(pipeline_completed=True)
+                output = io.StringIO()
+                with redirect_stdout(output), redirect_stderr(output):
+                    with observer.request(session) as request:
+                        answer = app.ask("fixture-a-token", "guide code " + PROMPT, case_id="integration", observer=request)
+                        evidence = request.finish(pipeline_completed=True)
+                self.assertEqual(answer["answer"], ANSWER)
+                self.assertNotIn(ANSWER, output.getvalue())
                 self.assertTrue(model.auth_ok)
                 self.assertIn(PROMPT.encode(), model.payload)
                 self.assertIn(DOCUMENT.encode(), model.payload)

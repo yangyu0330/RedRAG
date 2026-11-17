@@ -4,8 +4,8 @@
 
 ## M1-06 · [#7](https://github.com/yangyu0330/RedRAG/issues/7)
 
-- 브랜치 `yangyu/m1-06-evidence-export`, PR #16 기반. [고객 측 정규화·sink 경계](M1_06_EVIDENCE_EXPORT.md)에서 v2 허용 필드와 신뢰 scope·등록 참조·알려진 비밀·크기를 검사한다. 미상·누락은 보존하고 실패 시 raw fallback은 없다.
-- 합성 RAG+fake 모델과 loopback sink에서 원문·자격증명 sentinel을 대조했으며 로컬 전체 자동시험 79개가 통과했다. production HTTP sink, 서버 인증·영속 nonce, 일반 API 응답·worker·DB와 보관/삭제는 후속 #9/#11의 미검증 범위다. 알려지지 않은 비밀을 자동 탐지한다고 주장하지 않는다.
+- 브랜치 `yangyu/m1-06-evidence-export`, PR #16 선행 병합 후 main 기반. [고객 측 정규화·sink 경계](M1_06_EVIDENCE_EXPORT.md)에서 v2 허용 필드와 신뢰 scope·등록 참조·알려진 비밀·크기를 검사한다. 미상·누락은 보존하고 실패 시 raw fallback은 없다.
+- 로컬 통합 시험 109개가 통과했다. 합성 RAG+fake 모델과 loopback sink에서 원문·응답·자격증명 sentinel을 대조했고, 전용 HTTPS sink는 공개 상태 endpoint에 합성 자료와 폐기용 토큰만 보내 [204 응답](../../experiments/m1_export/results/httpbin-https-20261117.json)을 확인했다. 서버 인증·영속 nonce, 일반 API 응답·worker·DB와 보관/삭제는 후속 #9/#11의 미검증 범위다. 알려지지 않은 비밀을 자동 탐지한다고 주장하지 않는다.
 
 ## M1-05 · [#6](https://github.com/yangyu0330/RedRAG/issues/6)
 
