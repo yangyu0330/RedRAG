@@ -4,7 +4,7 @@
 
 개발동아리에서 진행하는 개인 6개월 프로젝트다. 첫 공개 결과물은 외부 개발자가 배포된 HTTPS 사이트에서 자기 앱 연결부터 정책 등록·검사·증거 확인·수정 후 재검사까지 수행할 수 있는 제품이다. 샘플은 체험·판정기 검증에 사용한다.
 
-**현재 상태: 조사·제품 설계와 개발자 서버용 초기 연동 참고 코드 단계. 웹서비스·검사 엔진·실제 외부 앱 검증·배포는 아직 완료되지 않았다.**
+**현재 상태: 로컬 F1/F2·출처 검증·계정 연결·인증 API/worker/DB를 구현하고 두 합성 앱의 실제 모델 수정 재검사를 수행했다. 공개 웹 UI·F3~F6 전체 기능·실제 외부 앱 검증·HTTPS 배포는 미완료다.** [월말 검증 근거와 지원 한계](docs/implementation/M1_10_VALIDATION.md)를 따른다.
 
 ## 먼저 읽기
 
@@ -63,9 +63,9 @@
 
 기존 v1은 직접 연동의 초기 계약이다. 새 설계의 action·상태·세션·복구 전체를 이미 구현한 것으로 간주하지 않는다. 참고 코드는 실제 인증·RAG 함수 연결이 필요하며 완성된 스캐너가 아니다. 로컬 계약 테스트와 실제 외부 RAG·모델·배포 검증도 구분한다.
 
-정책·증거의 v2 구조와 보수적인 v1 가져오기는 [v2 계약 안내](contracts/v2/README.md)에 있다. 아직 수집기·실제 모델 경계·정책 판정기를 대신하지 않는다.
+정책의 v2 구조와 보수적인 v1 가져오기는 [v2 계약 안내](contracts/v2/README.md)에 있다. 내부 정책 판정은 [v3 출처 관측 계약](docs/implementation/SOURCE_PROVENANCE.md)의 고정 원천·실제 전송·서버 검증을 요구한다. v2 출처 주장만 있는 새 검사는 내부 경계를 PASS로 처리하지 않으며 과거 기록은 당시 검증 수준과 함께 보존한다.
 
-공개 HTTPS 대상의 계정·세션 연결 범위와 테스트 결과는 [HTTP 연결기 안내](docs/implementation/HTTP_CONNECTOR.md)에 있다. UI, 비밀 저장, 외부 개발자 앱 검증과 배포는 아직 구현하지 않았다.
+공개 HTTPS 대상의 계정·세션 연결 범위와 테스트 결과는 [HTTP 연결기 안내](docs/implementation/HTTP_CONNECTOR.md)에 있다. 로컬 비밀 vault·소유권·저장·복구 범위는 [API/worker 기록](docs/implementation/M1_08_API_WORKER.md)에 있다. 공개 UI, 외부 개발자 앱 검증과 배포는 미완료다.
 
 ## 개발 환경과 로컬 검증
 
@@ -77,10 +77,10 @@ uv run --locked python -m unittest discover -s tests -v
 uv run --locked python examples/python/validate_policy.py examples/integration/policy.example.json
 ```
 
-첫 명령은 별도의 `.venv`를 생성한다. 시험은 합성 데이터와 로컬 테스트 클라이언트만 사용하며 모델 키·고객 문서·실제 계정을 요구하지 않는다. 실제 모델 시험은 아직 구현되지 않았고 향후 별도의 opt-in 경로로 추가한다. 실제 모델·외부 앱·배포 시험은 실행하지 않으므로 위 명령의 성공을 해당 통합의 성공으로 기록하지 않는다. CI도 같은 잠금 파일과 명령을 사용한다. 사용한 버전과 기존 시험 기준은 [진행 기록](docs/implementation/M1_PROGRESS.md)에 있다.
+첫 명령은 별도의 `.venv`를 생성한다. 자동시험은 합성 계정·문서와 로컬 HTTP 가짜 모델을 사용한다. DB 통합 시험까지 실행하려면 격리 loopback PostgreSQL의 전용 `redrag_test` 또는 `redrag_ci` 사용자/DB 연결 정보를 `REDRAG_TEST_DATABASE_URL`의 안전한 로컬 환경으로 제공한다. 없으면 DB 시험은 건너뛰므로 전체 검증 성공으로 세지 않는다. CI는 같은 잠금 파일·명령과 실제 PostgreSQL을 사용한다. 실제 Qwen3 모델 시험은 별도 opt-in이며 [실행 근거·재현 명령](docs/implementation/M1_10_VALIDATION.md)에 구분했다. 자동시험 성공은 외부 앱·배포 성공이 아니다.
 
-`src/redrag`의 `core`는 독립 정책·판정, `observer`는 고객 측 수집·최소화, `connector`는 대상 연결, `service`는 API·작업·배포 설정을 담당할 패키지 경계다. 현재는 경계와 초기 배포 설정만 있으며 완성된 서비스는 아니다. 기존 `contracts/v1`과 `examples/python`은 이동하거나 의미를 바꾸지 않았다.
+`src/redrag`의 `core`는 독립 정책·판정, `observer`는 고객 측 수집·최소화, `connector`는 대상 연결, `service`는 로컬 인증 API·작업·DB·vault를 담당한다. 고정된 지원 경로의 구현이며 완성된 공개 웹서비스는 아니다. 기존 `contracts/v1`과 `examples/python`은 이동하거나 의미를 바꾸지 않았다.
 
-`.env.example`에는 비밀 없는 배포 설정 예만 있다. 배포 설정은 `https`·포트 443 및 비공개 IP literal·로컬 이름 거부를 요구하고 일반 환경 변수로 테스트 허용 모드를 켤 수 없다. 테스트 전용 loopback HTTP fixture는 제품 패키지 밖 `tests/support`에서만 다룬다. **이 구문 검사는 DNS 결과나 실제 연결 IP를 검증하지 않고 네트워크 요청을 수행하지 않는다.** 후속 HTTP 연결기는 소유권, 모든 DNS 결과와 실제 peer, TLS, 리다이렉트 및 자격증명 범위를 검증해야 하며 이 설정만으로 배포하거나 외부 URL을 요청해서는 안 된다.
+`.env.example`에는 비밀 없는 배포 설정 예만 있다. 배포 설정은 `https`·포트 443 및 비공개 IP literal·로컬 이름 거부를 요구하고 일반 환경 변수로 테스트 허용 모드를 켤 수 없다. 테스트 전용 loopback HTTP fixture는 제품 패키지 밖 `tests/support`에서만 다룬다. **이 구문 검사는 DNS 결과나 실제 연결 IP를 검증하지 않고 네트워크 요청을 수행하지 않는다.** 실제 연결기의 대상 제어·DNS/peer·TLS·리다이렉트·자격증명 범위 검증과 지원 한계는 위 HTTP 연결기 안내를 따른다. 설정 파일의 구문 검사만으로 배포나 외부 접근 검증을 대신하지 않는다.
 
 [이전 MVP 계획](docs/MVP_PLAN.md)과 [범용 진입 방식 제안 이력](docs/FIRST_PUBLIC_RELEASE.md)은 결정 이력이다. 현재 기준은 위의 고정 목표와 제품 설계이며, 범용 코드 ZIP 스캐너를 별도 핵심 제품으로 만드는 제안은 채택하지 않는다.

@@ -12,7 +12,7 @@ from redrag.service.store import Store
 def main():
     conninfo = os.environ.get("REDRAG_TEST_DATABASE_URL", "")
     info = conninfo_to_dict(conninfo)
-    if info.get("host") != "127.0.0.1" or info.get("dbname") != "redrag_test" or info.get("user") != "redrag_test":
+    if info.get("host") != "127.0.0.1" or (info.get("dbname"), info.get("user")) not in {("redrag_test", "redrag_test"), ("redrag_ci", "redrag_ci")}:
         raise RuntimeError("isolated local database required")
     port = int(os.environ.get("REDRAG_TEST_API_PORT", "0"))
     if not 1024 <= port <= 65535:

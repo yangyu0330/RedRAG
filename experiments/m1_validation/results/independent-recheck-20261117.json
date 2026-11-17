@@ -1,0 +1,32 @@
+{
+  "kind": "synthetic-independent-evidence-recheck",
+  "status": "review_required",
+  "input_sha256": {
+    "experiments\\m1_validation\\results\\direct-pair-qwen3-20261117.json": "bf4b7a42a64e276b6548ad0eb0b878c4da92b5dd3ef5b9feb5248bd670df9666",
+    "experiments\\m1_validation\\results\\sdk-pair-qwen3-20261117.json": "9858354cbbb142b58700588c3f04461d2a221e33dcd3ea27a589e177c2841008"
+  },
+  "source_sha256": {
+    "experiments/m1_validation/verify_local_results.py": "d40c003aacde4448a0b87b40454b47bf4e7136611608ef48abef8524e22b730f"
+  },
+  "checks": {
+    "independent_rule_action_resource_and_boundary_match": true,
+    "stored_runs_and_evidence_match_recorded_manifest": true,
+    "database_contains_no_synthetic_credentials_or_raw_text": true,
+    "baseline_violation_and_missing_event": true,
+    "confirmed_violation_survives_other_missing_boundary": true,
+    "other_request_scope_not_passed": true,
+    "independent_wire_oracle_detects_forged_known_source": true
+  },
+  "checked_findings": {
+    "sdk": 3,
+    "direct": 3
+  },
+  "counterexamples": {
+    "baseline": "FAIL",
+    "missing_model_event": "INCONCLUSIVE",
+    "failure_with_missing_context": "FAIL",
+    "foreign_scope": "INCONCLUSIVE",
+    "forged_known_source_raw_product_verdict": "PASS",
+    "source_claim_matches_independent_wire_oracle": false
+  }
+}

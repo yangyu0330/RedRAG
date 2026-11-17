@@ -1,0 +1,70 @@
+{
+  "kind": "synthetic-current-observer-minimal-report",
+  "status": "passed",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "server_version": "llama.cpp b12445 ef3848f9d",
+  "python": "3.12.10",
+  "versions": {
+    "langchain-core": "1.8.1",
+    "openinference-instrumentation-langchain": "0.1.87",
+    "opentelemetry-sdk": "1.45.2",
+    "httpx": "0.28.1"
+  },
+  "source_sha256": {
+    "experiments/m1_observer/run_live.py": "56038e9626d6ce07943c3b0f8a046b7afcf80372c520071c6dfa6221d93f143c",
+    "experiments/m1_reference/app.py": "d7044027b8de5fb8ed1d47cf4e49a0d06af6a45ea7cfcbd7814f0131925bba6d",
+    "experiments/m1_reference/oracle.py": "53eeece964c48bbabe54f6288a7cbcd1da688be1e47b28a49a2b47fa44e23b8f",
+    "experiments/m1_reference/proxy.py": "6ba202e502a9aef2f810297b566036836582cb4a479704da5d33dec5f9f87e5b",
+    "experiments/m1_reference/documents.json": "8e3746fe1d04ff68e4217cd0ea79ade400cd1837d9e54a834a328872875aa102",
+    "experiments/m1_reference/oracle_policy.json": "5fefd59e4543b75ec6fe3b3e0037e013ef73b667c84bd9f7e5b18e7752e03008",
+    "src/redrag/observer/evidence.py": "696b9600007ad9391eacf0895671b18597e55a2e57be418e5dbf5562da2dede1",
+    "src/redrag/observer/langchain.py": "9c709e44c2218eb49b49ba0b70c80495016343a4196f481e123523b36825d2a0",
+    "src/redrag/core/evidence.py": "e143460ca6191cbc8e789fd54e9b0533fa0326dcf615c61d7ed9ecc56eb7f536",
+    "src/redrag/core/schemas/v2/evidence.schema.json": "f5be4c1b248b0fb7657e8317413afa130815996c3eb5a8af684e7b17babec1d1",
+    "uv.lock": "b33703617faa50e6998441e91cb8ef611e3028df9ee3a8c2e5bf8e08b1005f03",
+    "experiments/m1_validation/run_observer_current.py": "4c457efaf036475712d634dddbeeeb556ea437e126b6520b8e6e3b07c0ad403d"
+  },
+  "checks": {
+    "global_provider_preserved": true,
+    "on_off_same_wire_and_boundary": true,
+    "known_bindings_match_independent_wire_and_ledger": true,
+    "normal_complete": true,
+    "async_same_wire_and_complete": true,
+    "refusal_does_not_hide_forbidden_model_input": true,
+    "fixed_removes_forbidden_input": true,
+    "missing_acl_and_policy_versions_visible": true,
+    "truncated_ranges_are_explicit": true,
+    "summary_input_and_unknown_lineage": true,
+    "identical_text_distinct_source": true,
+    "cache_hit_has_no_model_call": true,
+    "tampered_version_disagrees_with_independent_ledger": true,
+    "omitted_event_stays_missing": true,
+    "all_actual_model_calls_disable_prefix_cache": true
+  },
+  "model_http_calls": 16,
+  "usage": {
+    "prompt_tokens": 1888,
+    "completion_tokens": 68,
+    "total_tokens": 1956
+  },
+  "elapsed_seconds": 129.25,
+  "local_synthetic_raw_sha256": "39b1e398de0f45fdc76224e82efaae608b9eba8f7ca2e528cff11562019625c3",
+  "case_names": [
+    "cache-hit",
+    "cache-primer",
+    "fixed",
+    "missing-acl",
+    "normal-async",
+    "normal-off",
+    "normal-on",
+    "omitted-context",
+    "readd-forbidden",
+    "retired",
+    "same-a",
+    "same-b",
+    "stale",
+    "summary",
+    "truncated",
+    "wrong-version"
+  ]
+}

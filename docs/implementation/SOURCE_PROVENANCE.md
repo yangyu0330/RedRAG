@@ -50,3 +50,5 @@ v2 전송·조회는 계속 가능하지만 claimed-only 내부 경계는 새로
 - `experiments/m1_provenance/run_supported.py`: 같은 경로를 실제 로컬 모델에 실행하는 명령. 실행 결과 파일과 source hash를 따로 남기며 단위 시험으로 실제 모델 성공을 대신하지 않는다.
 
 외부 개발자 앱, HTTPS 배포, 임의 vector DB/재색인/동적 source revision/임의 요약·cache lineage, 악성 고객 프로세스 attestation은 이 profile로 검증하지 않았다. #25/#11 완료 여부는 이 문서 존재가 아니라 최신 실행 근거와 전체 완료 조건으로 판단한다.
+
+별도 직접 JSON producer의 구현·실제 API/worker/DB 수정 대조와 재시작 검증은 [M1 월말 기록](M1_10_VALIDATION.md)에 있다. 이 producer도 독립 등록된 고정 snapshot의 원래 객체에서 JSON과 출처 범위를 함께 만들며, 복사본·전송 실패는 미확인으로 남긴다. 관측 SDK 없이 같은 계약을 만드는 두 번째 로컬 코드베이스이고 외부 개발자 앱은 아니다.
