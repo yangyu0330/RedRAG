@@ -22,6 +22,7 @@ MAX_NODES = 50000
 MAX_DEPTH = 16
 MAX_STRING_BYTES = 4096
 _OPAQUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}\Z", re.ASCII)
+_SAFE_SINK_ERRORS = frozenset(("invalid_payload", "request_too_large", "unauthorized", "upstream_error", "transport_error", "transport_blocked_address", "transport_connection_failed", "transport_timeout", "transport_tls_failed", "transport_redirect_blocked", "transport_target_mismatch", "transport_response_too_large", "transport_invalid_response", "transport_call_limit"))
 
 
 class ExportError(ValueError):
@@ -208,11 +209,13 @@ class EvidenceExporter:
             if self._attempted:
                 raise ExportError("already_attempted")
             self._attempted = True
-        failed = False
+        failure = None
         try:
             self._sink.send(payload)
+        except ExportError as exc:
+            failure = exc.code if exc.code in _SAFE_SINK_ERRORS else "sink_failed"
         except Exception:
-            failed = True
-        if failed:
-            raise ExportError("sink_failed") from None
+            failure = "sink_failed"
+        if failure is not None:
+            raise ExportError(failure) from None
         return "handed_to_sink"
