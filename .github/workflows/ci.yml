@@ -10,6 +10,22 @@ permissions:
 jobs:
   local-contracts:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+        env:
+          POSTGRES_USER: redrag_ci
+          POSTGRES_PASSWORD: disposable_ci_only_password
+          POSTGRES_DB: redrag_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U redrag_ci -d redrag_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      REDRAG_TEST_DATABASE_URL: postgresql://redrag_ci:disposable_ci_only_password@127.0.0.1:5432/redrag_ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

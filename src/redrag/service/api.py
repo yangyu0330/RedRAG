@@ -1,0 +1,135 @@
+"""Restricted pilot API. TLS termination and a real executor are separate."""
+
+from __future__ import annotations
+
+import hmac
+import json
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.concurrency import run_in_threadpool
+
+from redrag.service.store import Store, StoreError
+
+
+_bearer = HTTPBearer(auto_error=False)
+_STATUS = {
+    "unauthorized": 401, "not_found": 404, "nonce_used": 409,
+    "attempt_closed": 409, "invalid_state": 409, "policy_revision_conflict": 409,
+    "queue_full": 429, "invalid_evidence": 400, "invalid_policy": 400,
+    "invalid_configuration": 400, "invalid_budget": 400,
+}
+
+
+def _reply(data: dict, status: int = 200) -> JSONResponse:
+    return JSONResponse(jsonable_encoder(data), status_code=status, headers={"Cache-Control": "no-store"})
+
+
+async def _call(fn, *args, **kwargs):
+    try:
+        return await run_in_threadpool(fn, *args, **kwargs), None
+    except StoreError as exc:
+        code = exc.code if exc.code in _STATUS else "service_error"
+        return None, _reply({"error": code}, _STATUS.get(code, 500))
+    except Exception:
+        return None, _reply({"error": "service_error"}, 500)
+
+
+async def _json_body(request: Request, limit: int):
+    """Read a bounded object, rejecting duplicate keys without echoing input."""
+    try:
+        length = request.headers.get("content-length")
+        if length is not None and (not length.isdigit() or int(length) > limit):
+            return None
+        chunks = bytearray()
+        async for chunk in request.stream():
+            if len(chunks) + len(chunk) > limit:
+                return None
+            chunks.extend(chunk)
+        def unique(pairs):
+            obj = {}
+            for key, value in pairs:
+                if key in obj:
+                    raise ValueError
+                obj[key] = value
+            return obj
+        def invalid_constant(_value):
+            raise ValueError
+        value = json.loads(bytes(chunks), object_pairs_hook=unique, parse_constant=invalid_constant)
+        return value if type(value) is dict else None
+    except (ValueError, UnicodeError, RecursionError):
+        return None
+
+
+def create_api(store: Store) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    async def authorize(project_id: str, auth: HTTPAuthorizationCredentials | None):
+        if auth is None or auth.scheme.lower() != "bearer":
+            return _reply({"error": "unauthorized"}, 401)
+        project, failure = await _call(store.owner_project, auth.credentials)
+        if failure is not None:
+            return failure
+        if not hmac.compare_digest(project.encode("utf-8"), project_id.encode("utf-8")):
+            return _reply({"error": "not_found"}, 404)
+        return None
+
+    @app.get("/health")
+    async def health():
+        return _reply({"status": "alive"})
+
+    @app.post("/v1/projects/{project_id}/targets/{target_id}/policies")
+    async def register_policy(project_id: str, target_id: str, request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        payload = await _json_body(request, 1024 * 1024)
+        if payload is None:
+            return _reply({"error": "invalid_policy"}, 400)
+        digest, failure = await _call(store.put_policy, project_id, target_id, payload)
+        return failure or _reply({"fingerprint": digest}, 201)
+
+    @app.post("/v1/projects/{project_id}/runs")
+    async def create_run(project_id: str, request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        payload = await _json_body(request, 8192)
+        keys = {"target_id", "policy_id", "policy_revision", "case_limit", "call_limit", "run_seconds"}
+        if payload is None or set(payload) != keys:
+            return _reply({"error": "invalid_configuration"}, 400)
+        run_id, failure = await _call(store.enqueue, project_id, payload["target_id"], payload["policy_id"], payload["policy_revision"], case_limit=payload["case_limit"], call_limit=payload["call_limit"], run_seconds=payload["run_seconds"])
+        return failure or _reply({"run_id": run_id, "status": "queued"}, 202)
+
+    @app.get("/v1/projects/{project_id}/runs/{run_id}")
+    async def get_run(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        run, failure = await _call(store.get_run, project_id, run_id)
+        return failure or _reply(run)
+
+    @app.post("/v1/projects/{project_id}/runs/{run_id}/cancel")
+    async def cancel_run(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        status, failure = await _call(store.cancel, project_id, run_id)
+        return failure or _reply({"status": status})
+
+    @app.post("/v1/evidence")
+    async def collect(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        if auth is None or auth.scheme.lower() != "bearer":
+            return _reply({"error": "unauthorized"}, 401)
+        _, failure = await _call(store.evidence_target, auth.credentials)
+        if failure is not None:
+            return failure
+        payload = await _json_body(request, 64 * 1024)
+        if payload is None:
+            return _reply({"error": "invalid_evidence"}, 400)
+        _, failure = await _call(store.receive_evidence, auth.credentials, payload)
+        return failure or _reply({"status": "accepted"}, 202)
+
+    return app

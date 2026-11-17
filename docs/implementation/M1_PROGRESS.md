@@ -2,6 +2,11 @@
 
 이 기록은 코드·계약 확인과 실제 모델, 외부 개발자 앱, 배포 검증을 구분한다. 이슈와 PR의 최신 상태는 GitHub에서 확인한다. 1개월차 완료 기준은 [작업 지도](MONTH_1.md)와 [추적 이슈 #1](https://github.com/yangyu0330/RedRAG/issues/1)을 따른다.
 
+## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
+
+- 브랜치 `yangyu/m1-08-api-worker`에서 [API·PostgreSQL·worker 기반](M1_08_API_WORKER.md)을 구현 중이다. 실제 PostgreSQL 17.11과 합성 자료로 소유권·nonce·취소·재시작·보관 경계를 확인했고, DB 시험 8개를 포함한 전체 로컬 시험 130개가 통과했다.
+- 연결기→실제 대상→증거→판정→DB의 전체 실행, HTTPS 배포와 외부 개발자 앱은 아직 검증하지 않았다. 이슈는 완료가 아니다.
+
 ## M1-06 · [#7](https://github.com/yangyu0330/RedRAG/issues/7)
 
 - 브랜치 `yangyu/m1-06-evidence-export`, PR #16 선행 병합 후 main 기반. [고객 측 정규화·sink 경계](M1_06_EVIDENCE_EXPORT.md)에서 v2 허용 필드와 신뢰 scope·등록 참조·알려진 비밀·크기를 검사한다. 미상·누락은 보존하고 실패 시 raw fallback은 없다.
