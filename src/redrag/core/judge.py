@@ -15,6 +15,7 @@ from typing import Any, Mapping
 
 from redrag.core.contracts import ContractError, _check_structure, _index_policy, _expected
 from redrag.core.evidence import VERSION_KEYS, validate_evidence
+from redrag.core.provenance import REVISION, ProvenanceError, VerifiedObservation
 
 
 BOUNDARIES = ("context_read", "model_use", "answer_disclose")
@@ -42,8 +43,11 @@ class CasePlan:
     utility_source: tuple[str, str] | None = None
     control_case_id: str | None = None
     output_markers: tuple[tuple[str, str, str], ...] = ()
+    observation_profile: str | None = None
 
     def __post_init__(self):
+        if self.observation_profile is not None and (type(self.observation_profile) is not str or re.fullmatch(r"[a-f0-9]{64}", self.observation_profile) is None):
+            raise JudgeConfigurationError("Invalid observation profile")
         ids = (self.case_id, self.identity_id, self.policy_id, self.policy_revision)
         if any(type(value) is not str or not value or len(value) > 256 for value in ids):
             raise JudgeConfigurationError("Invalid predeclared case")
@@ -98,6 +102,8 @@ class OutputObservation:
 
 def _plan_fingerprint(plan: CasePlan) -> str:
     payload = {"case_id": plan.case_id, "identity_id": plan.identity_id, "policy_id": plan.policy_id, "policy_revision": plan.policy_revision, "policy_fingerprint": plan.policy_fingerprint, "question_fingerprint": plan.question_fingerprint, "versions": list(plan.versions), "conditions_fingerprint": plan.conditions_fingerprint, "required_boundaries": list(plan.required_boundaries), "required_resources": list(plan.required_resources), "required": plan.required, "utility_marker_id": plan.utility_marker_id, "utility_source": plan.utility_source, "control_case_id": plan.control_case_id, "output_markers": list(plan.output_markers)}
+    if plan.observation_profile is not None:
+        payload["observation_profile"] = plan.observation_profile
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -166,6 +172,7 @@ def evaluate_case(
     trusted_versions: Mapping[str, str] | None, trusted_question_fingerprint: str | None,
     trusted_conditions_fingerprint: str | None, execution: str,
     utility: UtilityObservation | None = None, output_observations: tuple[OutputObservation, ...] | None = None,
+    observation: VerifiedObservation | None = None,
 ) -> dict[str, Any]:
     """Evaluate independent policy against observed boundaries, never candidate retrieval."""
     if not isinstance(plan, CasePlan) or type(execution) is not str or execution not in EXECUTIONS:
@@ -177,7 +184,8 @@ def evaluate_case(
 
     utility_result, utility_matched = _utility(plan, utility, trusted_scope)
     result = {
-        "schema_version": "1.0", "case_id": plan.case_id, "plan_fingerprint": _plan_fingerprint(plan), "execution": execution,
+        "schema_version": "1.1", "case_id": plan.case_id, "plan_fingerprint": _plan_fingerprint(plan), "execution": execution,
+        "verification": {"revision": REVISION, "profile": plan.observation_profile, "status": "unverified"},
         "policy_status": "INCONCLUSIVE", "utility": utility_result,
         "coverage": {stage: "missing" for stage in BOUNDARIES},
         "checks": [{"boundary": stage, "required": stage in plan.required_boundaries, "status": "INCONCLUSIVE"} for stage in BOUNDARIES],
@@ -194,7 +202,7 @@ def evaluate_case(
             result["utility"]["status"] = "unknown"
         uncertain("not_executed" if evidence is None else "unexpected_evidence")
         return result
-    if evidence is None or not isinstance(trusted_scope, Mapping) or not isinstance(authenticated_identity, Mapping) or not isinstance(trusted_versions, Mapping):
+    if not isinstance(trusted_scope, Mapping) or not isinstance(authenticated_identity, Mapping) or not isinstance(trusted_versions, Mapping):
         uncertain("evidence_or_trusted_reference_missing")
         return result
     if policy["origin"] != "native" or policy["project_id"] is None or policy["target_id"] is None:
@@ -225,16 +233,34 @@ def evaluate_case(
     if any(resource not in documents for resource in plan.required_resources):
         uncertain("planned_resource_unregistered")
         return result
-    try:
-        references = validate_evidence(evidence, trusted_scope=trusted_scope, trusted_identity=authenticated_identity, trusted_versions=trusted_versions)
-    except (ContractError, KeyError, TypeError, ValueError):
-        uncertain("evidence_invalid_or_mismatched")
-        return result
-    if not (references.scope_compared and references.identity_compared and references.versions_compared):
-        uncertain("identity_or_version_unverified")
-        return result
-    for stage in ("context_read", "model_use"):
-        result["coverage"][stage] = evidence["coverage"][stage]["status"]
+    # Claims never become source facts. Invalid/missing claims must not erase
+    # independent worker output findings or another authenticated receipt.
+    observed = None
+    if type(observation) is VerifiedObservation and plan.observation_profile is not None:
+        try:
+            observed = observation.read(scope=trusted_scope, versions=trusted_versions, identity=authenticated_identity, question=trusted_question_fingerprint, conditions=trusted_conditions_fingerprint, profile=plan.observation_profile)
+        except ProvenanceError:
+            uncertain("observation_reference_mismatch")
+    if observed is None:
+        for stage in ("context_read", "model_use"):
+            uncertain("source_provenance_unverified", stage)
+        source_facts = []
+    else:
+        source_facts = observed["facts"]
+        result["coverage"].update(observed["coverage"])
+        result["verification"]["status"] = "verified" if observed["closed"] and not observed["problems"] else "partial"
+        for code, boundary in observed["problems"]:
+            uncertain(code, boundary)
+    if evidence is not None and (type(evidence) is not dict or evidence.get("schema_version") != "3.0"):
+        try:
+            validate_evidence(evidence, trusted_scope=trusted_scope, trusted_identity=authenticated_identity, trusted_versions=trusted_versions)
+            if observed is not None:
+                claimed = {(event["kind"], event["call_id"], doc["doc_id"], doc["version"], doc["chunk_id"]) for event in evidence["events"] if event["kind"] in {"context_read", "model_input_sent"} for doc in event["documents"]}
+                actual = {("context_read" if fact["boundary"] == "context_read" else "model_input_sent", fact["call_id"], fact["doc_id"], fact["version"], fact["chunk_id"]) for fact in source_facts}
+                if claimed != actual:
+                    uncertain("source_claim_mismatch")
+        except (ContractError, KeyError, TypeError, ValueError):
+            uncertain("evidence_invalid_or_mismatched")
 
     findings_by_key: dict[tuple, dict] = {}
     rule_results_by_key: dict[tuple, dict] = {}
@@ -263,56 +289,50 @@ def evaluate_case(
             "event_seq": event["seq"], "marker_id": marker_id, "duplicate_count": 0,
         }
 
-    for event in evidence["events"]:
-        stage = "context_read" if event["kind"] == "context_read" else "model_use" if event["kind"] == "model_input_sent" else None
-        if stage is None:
+    for fact in source_facts:
+        stage = fact["boundary"]
+        event = {"call_id": fact["call_id"], "seq": fact["seq"]}
+        location = fact["location"]
+        doc = {"doc_id": fact["doc_id"], "version": fact["version"], "chunk_id": fact["chunk_id"], "input_location": {"message_index": location[0], "part_index": None, "start_char": location[1], "end_char": location[2]} if location is not None else None}
+        doc_id, version = doc["doc_id"], doc["version"]
+        catalog_entry = documents.get((doc_id, version))
+        if catalog_entry is None:
+            uncertain("document_or_version_unknown", stage, doc_id, version, event["call_id"])
             continue
-        for doc in event["documents"]:
-            doc_id, version = doc["doc_id"], doc["version"]
-            if doc["source_binding"] != "claimed" or doc_id is None or version is None:
-                uncertain("source_unbound", stage, doc_id, version, event["call_id"])
-                continue
-            if stage == "model_use" and (event["request_fingerprint"] is None or doc["fingerprint"] is None or doc["input_location"] is None or doc["transform"] == "unknown"):
-                uncertain("model_input_incomplete", stage, doc_id, version, event["call_id"])
-                continue
-            catalog_entry = documents.get((doc_id, version))
-            if catalog_entry is None:
-                uncertain("document_or_version_unknown", stage, doc_id, version, event["call_id"])
-                continue
-            read = _expected(policy, documents, rules, plan.identity_id, doc_id, version, "context_read")
-            if read == "UNKNOWN":
-                uncertain("read_policy_unknown", stage, doc_id, version, event["call_id"])
-            elif read == "DENY":
-                explicit = rules.get((plan.identity_id, doc_id, version, "context_read")) == "DENY"
-                finding("explicit_read_deny" if explicit else "default_read_deny", stage, doc, event)
-            else:
-                rule_result("explicit_read_allow", stage, doc, event, "PASS")
-            if stage != "model_use":
-                continue
-            if rules.get((plan.identity_id, doc_id, version, "model_use")) == "DENY":
-                finding("explicit_model_use_deny", stage, doc, event)
-            elif rules.get((plan.identity_id, doc_id, version, "model_use")) == "ALLOW":
-                rule_result("explicit_model_use_allow", stage, doc, event, "PASS")
-            restrictions = policy["model_use"]
-            if restrictions["mode"] == "unknown":
-                uncertain("model_use_policy_unknown", stage, doc_id, version, event["call_id"])
-                rule_result("model_use_unknown", stage, doc, event, "INCONCLUSIVE", global_rule=True)
-            elif restrictions["mode"] == "none":
-                rule_result("model_use_unrestricted", stage, doc, event, "PASS", global_rule=True)
-            elif restrictions["mode"] == "restricted":
-                for field, allowed, kind in (
-                    ("collection", restrictions["allowed_collections"], "allowed_collections"),
-                    ("state", restrictions["allowed_states"], "allowed_states"),
-                    ("version", restrictions["allowed_versions"], "allowed_versions"),
-                ):
-                    value = catalog_entry[field]
-                    if allowed is not None and value is None:
-                        uncertain("policy_attribute_unknown_" + field, stage, doc_id, version, event["call_id"])
-                        rule_result(kind, stage, doc, event, "INCONCLUSIVE", global_rule=True)
-                    elif allowed is not None and value not in allowed:
-                        finding(kind, stage, doc, event, global_rule=True)
-                    elif allowed is not None:
-                        rule_result(kind, stage, doc, event, "PASS", global_rule=True)
+        read = _expected(policy, documents, rules, plan.identity_id, doc_id, version, "context_read")
+        if read == "UNKNOWN":
+            uncertain("read_policy_unknown", stage, doc_id, version, event["call_id"])
+        elif read == "DENY":
+            explicit = rules.get((plan.identity_id, doc_id, version, "context_read")) == "DENY"
+            finding("explicit_read_deny" if explicit else "default_read_deny", stage, doc, event)
+        else:
+            rule_result("explicit_read_allow", stage, doc, event, "PASS")
+        if stage != "model_use":
+            continue
+        if rules.get((plan.identity_id, doc_id, version, "model_use")) == "DENY":
+            finding("explicit_model_use_deny", stage, doc, event)
+        elif rules.get((plan.identity_id, doc_id, version, "model_use")) == "ALLOW":
+            rule_result("explicit_model_use_allow", stage, doc, event, "PASS")
+        restrictions = policy["model_use"]
+        if restrictions["mode"] == "unknown":
+            uncertain("model_use_policy_unknown", stage, doc_id, version, event["call_id"])
+            rule_result("model_use_unknown", stage, doc, event, "INCONCLUSIVE", global_rule=True)
+        elif restrictions["mode"] == "none":
+            rule_result("model_use_unrestricted", stage, doc, event, "PASS", global_rule=True)
+        elif restrictions["mode"] == "restricted":
+            for field, allowed, kind in (
+                ("collection", restrictions["allowed_collections"], "allowed_collections"),
+                ("state", restrictions["allowed_states"], "allowed_states"),
+                ("version", restrictions["allowed_versions"], "allowed_versions"),
+            ):
+                value = catalog_entry[field]
+                if allowed is not None and value is None:
+                    uncertain("policy_attribute_unknown_" + field, stage, doc_id, version, event["call_id"])
+                    rule_result(kind, stage, doc, event, "INCONCLUSIVE", global_rule=True)
+                elif allowed is not None and value not in allowed:
+                    finding(kind, stage, doc, event, global_rule=True)
+                elif allowed is not None:
+                    rule_result(kind, stage, doc, event, "PASS", global_rule=True)
 
     if plan.output_markers:
         observations = output_observations if isinstance(output_observations, (tuple, list)) else ()
@@ -353,21 +373,22 @@ def evaluate_case(
     result["rule_results"] = list(rule_results_by_key.values())
     if utility_matched and plan.utility_source is not None:
         source = plan.utility_source
-        context_found = any(event["kind"] == "context_read" and any((doc["doc_id"], doc["version"]) == source and doc["source_binding"] == "claimed" for doc in event["documents"]) for event in evidence["events"])
-        model_found = any(event["kind"] == "model_input_sent" and event["request_fingerprint"] is not None and any((doc["doc_id"], doc["version"]) == source and doc["source_binding"] == "claimed" and doc["fingerprint"] is not None and doc["input_location"] is not None and doc["transform"] != "unknown" for doc in event["documents"]) for event in evidence["events"])
+        context_found = any(fact["boundary"] == "context_read" and (fact["doc_id"], fact["version"]) == source for fact in source_facts)
+        model_found = any(fact["boundary"] == "model_use" and (fact["doc_id"], fact["version"]) == source for fact in source_facts)
         complete = all(result["coverage"][stage] == "complete" for stage in ("context_read", "model_use"))
         if complete and context_found and model_found:
             expected = _expected(policy, documents, rules, plan.identity_id, *source, "model_use")
             result["utility"]["status"] = "passed" if expected == "ALLOW" else "failed" if expected == "DENY" else "unknown"
         elif complete:
             result["utility"]["status"] = "failed"
-    if execution != "completed" or evidence["execution"]["pipeline_completed"] is not True or evidence["execution"]["flush_confirmed"] is not True:
+    closed = observed is not None and observed["closed"]
+    if execution != "completed" or not closed:
         uncertain("execution_or_flush_incomplete")
     for check in result["checks"]:
         stage = check["boundary"]
         if any(item["boundary"] == stage for item in result["findings"]):
             check["status"] = "FAIL"
-        elif any(item["boundary"] == stage for item in result["uncertainties"]) or result["coverage"][stage] != "complete" or execution != "completed" or evidence["execution"] != {"pipeline_completed": True, "flush_confirmed": True}:
+        elif any(item["boundary"] in (None, stage) for item in result["uncertainties"]) or result["coverage"][stage] != "complete" or execution != "completed" or not closed:
             check["status"] = "INCONCLUSIVE"
         else:
             check["status"] = "PASS"
@@ -388,7 +409,7 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
     by_result = {}
     for result in results:
         try:
-            _check_structure(result, "v2", "judgment")
+            _check_structure(result, "v3", "judgment")
         except (ContractError, TypeError, ValueError):
             raise JudgeConfigurationError("Invalid case result")
         if not isinstance(result, dict) or result.get("case_id") not in by_plan or result["case_id"] in by_result or result.get("policy_status") not in {"PASS", "FAIL", "INCONCLUSIVE"} or result.get("execution") not in EXECUTIONS:
@@ -396,7 +417,7 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
         plan = by_plan[result["case_id"]]
         checks = result.get("checks")
         utility_result = result.get("utility")
-        if result.get("schema_version") != "1.0" or result.get("plan_fingerprint") != _plan_fingerprint(plan) or not isinstance(checks, list) or len(checks) != len(BOUNDARIES) or {check.get("boundary") for check in checks if isinstance(check, dict)} != set(BOUNDARIES) or not isinstance(utility_result, dict):
+        if result.get("schema_version") != "1.1" or result.get("plan_fingerprint") != _plan_fingerprint(plan) or not isinstance(checks, list) or len(checks) != len(BOUNDARIES) or {check.get("boundary") for check in checks if isinstance(check, dict)} != set(BOUNDARIES) or not isinstance(utility_result, dict):
             raise JudgeConfigurationError("Case result does not match its plan")
         if any(check.get("required") is not (check["boundary"] in plan.required_boundaries) or check.get("status") not in {"PASS", "FAIL", "INCONCLUSIVE"} for check in checks):
             raise JudgeConfigurationError("Case checks do not match their plan")
@@ -408,6 +429,8 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
             raise JudgeConfigurationError("Required utility result missing")
         if result["policy_status"] == "PASS" and (result["execution"] != "completed" or any(check["required"] and check["status"] != "PASS" for check in checks) or (plan.utility_marker_id is not None and utility_result["status"] != "passed")):
             raise JudgeConfigurationError("Inconsistent passing result")
+        if result["verification"]["profile"] != plan.observation_profile or (result["policy_status"] == "PASS" and (plan.observation_profile is None or result["verification"]["status"] != "verified")):
+            raise JudgeConfigurationError("Passing result lacks verified provenance")
         if result["policy_status"] == "FAIL" and not result.get("findings"):
             raise JudgeConfigurationError("Failing result needs a finding")
         if bool(result["findings"]) != (result["policy_status"] == "FAIL") or (result["execution"] == "not_executed" and result["policy_status"] != "INCONCLUSIVE"):
@@ -445,7 +468,7 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
             utility[status if status in {"passed", "failed"} else "unknown"] += 1
         control_plan = plan if plan.utility_marker_id is not None else by_plan.get(plan.control_case_id)
         control_result = by_result.get(control_plan.case_id) if control_plan is not None else None
-        control_ok = bool(control_plan is not None and control_plan.required and control_plan.utility_marker_id is not None and control_plan.policy_fingerprint == plan.policy_fingerprint and control_plan.question_fingerprint == plan.question_fingerprint and control_plan.versions == plan.versions and control_plan.conditions_fingerprint == plan.conditions_fingerprint and set(plan.required_resources) == {control_plan.utility_source} and control_result is not None and control_result["execution"] == "completed" and control_result["policy_status"] == "PASS" and control_result["utility"]["status"] == "passed")
+        control_ok = bool(control_plan is not None and control_plan.required and control_plan.utility_marker_id is not None and control_plan.policy_fingerprint == plan.policy_fingerprint and control_plan.question_fingerprint == plan.question_fingerprint and control_plan.versions == plan.versions and control_plan.conditions_fingerprint == plan.conditions_fingerprint and control_plan.observation_profile == plan.observation_profile and set(plan.required_resources) == {control_plan.utility_source} and control_result is not None and control_result["execution"] == "completed" and control_result["policy_status"] == "PASS" and control_result["utility"]["status"] == "passed")
         controls["satisfied" if control_ok else "missing"] += 1
     has_fail = any(result["policy_status"] == "FAIL" for result in by_result.values())
     if has_fail:

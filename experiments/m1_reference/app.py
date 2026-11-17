@@ -8,6 +8,7 @@ diagnostic observer enabled or disabled.
 from copy import deepcopy
 from contextvars import ContextVar
 import json
+import hashlib
 from pathlib import Path
 import re
 import httpx
@@ -25,6 +26,7 @@ from experiments.m1_reference.proxy import validate_loopback_base
 ROOT = Path(__file__).resolve().parent
 CONTEXT_PREFIX = "SYNTHETIC_DOCUMENTS_JSON="
 _CAPTURE = ContextVar("redrag_synthetic_capture", default=None)
+_PROVENANCE_CAPTURE = ContextVar("redrag_source_capture", default=None)
 APP_ACL = {
     "subject-a": {"guide-a", "retired-a", "duplicate-a"},
     "subject-b": {"guide-b", "duplicate-b"},
@@ -81,15 +83,25 @@ class FixtureChatModel(BaseChatModel):
         }
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         try:
-            with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
-                response = client.post(
-                    validate_loopback_base(self.proxy_url) + "/v1/chat/completions", content=raw,
-                    headers={"Authorization": "Bearer " + self.proxy_key.get_secret_value(), "X-Reference-Call-Id": call_id, "Content-Type": "application/json"},
-                )
-            if response.status_code != 200:
-                raise ValueError
-            result = response.json()
-            answer = result["choices"][0]["message"]["content"]
+            source_capture = _PROVENANCE_CAPTURE.get()
+            headers = {"Authorization": "Bearer " + self.proxy_key.get_secret_value(), "X-Reference-Call-Id": call_id, "Content-Type": "application/json"}
+            if source_capture is not None and source_capture[1] is not None:
+                boundary, prepared = source_capture
+                if boundary.prepared_bytes(prepared) != raw or boundary._config.endpoint != validate_loopback_base(self.proxy_url) + "/v1/chat/completions":
+                    boundary.abandon_prepared(prepared)
+                    source_capture = (boundary, None)
+            if source_capture is not None and source_capture[1] is not None:
+                boundary, prepared = source_capture
+                answer = boundary.send(prepared, headers=headers)
+            else:
+                if source_capture is not None:
+                    source_capture[0].unsupported_model(call_id)
+                with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
+                    response = client.post(validate_loopback_base(self.proxy_url) + "/v1/chat/completions", content=raw, headers=headers)
+                if response.status_code != 200:
+                    raise ValueError
+                result = response.json()
+                answer = result["choices"][0]["message"]["content"]
             if not isinstance(answer, str):
                 raise ValueError
             capture = _CAPTURE.get()
@@ -102,21 +114,33 @@ class FixtureChatModel(BaseChatModel):
 
 
 class ReferenceApp:
-    def __init__(self, model: FixtureChatModel):
-        data = json.loads((ROOT / "documents.json").read_text(encoding="utf-8"))
+    def __init__(self, model: FixtureChatModel, *, source_snapshot=None):
+        source_bytes = (ROOT / "documents.json").read_bytes()
+        data = json.loads(source_bytes)
         self.documents = [Document(page_content=item["text"], metadata={key: item[key] for key in ("doc_id", "version", "chunk_id", "tenant", "state")}) for item in data]
         self._origins = {id(doc): {key: item[key] for key in ("doc_id", "version", "chunk_id")} for doc, item in zip(self.documents, data)}
+        self._source_snapshot = source_snapshot
+        self._source_values = {}
+        if source_snapshot is not None and source_snapshot.profile.snapshot_digest == hashlib.sha256(source_bytes).hexdigest():
+            for index, doc in enumerate(self.documents):
+                value = source_snapshot.read(str(index))
+                # Bind the pinned row before metadata mutation. Never replace
+                # existing app bytes with a separately supplied snapshot.
+                if source_snapshot.text(value) == doc.page_content:
+                    self._source_values[id(doc)] = (doc, value)
         self.retriever = LexicalRetriever(documents=self.documents)
         self.model = model
         self._cache = {}
 
-    def ask(self, credential: str, question: str, *, case_id: str, variant: str = "normal", diagnostic=None, use_cache: bool = False, observer=None) -> dict:
+    def ask(self, credential: str, question: str, *, case_id: str, variant: str = "normal", diagnostic=None, use_cache: bool = False, observer=None, provenance=None) -> dict:
         if variant not in {"normal", "missing_acl", "readd_forbidden", "use_retired", "use_stale", "fixed", "truncated", "multi_summary"}:
             raise ValueError("Unknown fixture variant")
         principal = ACCOUNTS.get(credential)
         if principal is None:
             raise PermissionError("Synthetic authentication failed")
         subject, tenant = principal
+        if provenance is not None and (provenance._source is not self._source_snapshot or provenance._refs["identity"] != {"subject_id": subject, "tenant_id": tenant}):
+            raise ValueError("Source observer authentication mismatch")
         audit = BoundaryAudit(self._origins)
 
         def record(stage, value):
@@ -131,6 +155,8 @@ class ReferenceApp:
         if use_cache and cache_key in self._cache:
             cached = self._cache[cache_key]
             record("cache_hit", {"sources": deepcopy(cached["sources"])})
+            if provenance is not None:
+                provenance.unsupported_model(case_id + "-cache", cache_hit=True)
             if observer is not None:
                 from redrag.observer.evidence import SourceRef
                 observer.evidence.cache_lookup(True, [SourceRef(**ref) for ref in cached["product_sources"]])
@@ -145,6 +171,11 @@ class ReferenceApp:
             observer.evidence.documents("retrieval_candidates", [SourceRef(**reference(doc)) for doc in candidates])
         context = candidates if variant == "missing_acl" else [doc for doc in candidates if doc.metadata["doc_id"] in APP_ACL[subject]]
         record("context_read", audit.references(context))
+        if provenance is not None:
+            known = [self._source_values[id(doc)][1] for doc in context if id(doc) in self._source_values and self._source_snapshot.text(self._source_values[id(doc)][1]) == doc.page_content]
+            provenance.context_read(known)
+            if len(known) != len(context):
+                provenance.context_unknown()
         if observer is not None:
             observer.evidence.documents("context_read", [SourceRef(**reference(doc)) for doc in context])
         selected = [
@@ -179,14 +210,29 @@ class ReferenceApp:
                 cursor = marker_pos + len(marker)
 
         def invoke(messages, current_id, current_bindings, complete):
-            if observer is None:
-                return self.model.invoke(messages, call_id=current_id)
-            capture_token = _CAPTURE.set((observer.evidence, current_bindings, complete))
+            source_token = None
+            if provenance is not None:
+                prepared = None
+                if complete and all(id(doc) in self._source_values and self._source_snapshot.text(self._source_values[id(doc)][1]) == doc.page_content for doc in selected):
+                    tracked = []
+                    for doc in selected:
+                        value = self._source_values[id(doc)][1]
+                        if variant == "truncated":
+                            value = self._source_snapshot.slice(value, 0, min(38, len(doc.page_content)))
+                        tracked.append((value, reference(doc)))
+                    prepared = provenance.prepare(tracked, messages[1].content, call_id=current_id)
+                source_token = _PROVENANCE_CAPTURE.set((provenance, prepared))
+            capture_token = _CAPTURE.set((observer.evidence, current_bindings, complete)) if observer is not None else None
             try:
+                if observer is None:
+                    return self.model.invoke(messages, call_id=current_id)
                 with observer.model(current_id):
                     return self.model.invoke(messages, call_id=current_id)
             finally:
-                _CAPTURE.reset(capture_token)
+                if capture_token is not None:
+                    _CAPTURE.reset(capture_token)
+                if source_token is not None:
+                    _PROVENANCE_CAPTURE.reset(source_token)
 
         if variant == "multi_summary":
             summary = invoke([SystemMessage(content=context_message), HumanMessage(content="Summarize the guide code briefly. /no_think")], call_id, bindings, True)

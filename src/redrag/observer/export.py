@@ -13,6 +13,7 @@ from typing import Any, Mapping, Protocol
 
 from redrag.core.contracts import ContractError
 from redrag.core.evidence import SCOPE_KEYS, VERSION_KEYS, validate_evidence
+from redrag.core.provenance import ObservationProfile, normalize_envelope
 
 
 MAX_BODY_BYTES = 1024 * 1024
@@ -69,7 +70,7 @@ class ExportPolicy:
     def __init__(
         self, *, trusted_scope: Mapping[str, str], trusted_identity: Mapping[str, str | None],
         trusted_versions: Mapping[str, str], registered_sources, registered_calls,
-        registered_key_versions, registered_markers=(), forbidden_values,
+        registered_key_versions, registered_markers=(), forbidden_values, observation_profile: ObservationProfile | None = None,
     ):
         if type(trusted_scope) is not dict or set(trusted_scope) != set(SCOPE_KEYS) or any(not _id(trusted_scope[key]) for key in SCOPE_KEYS):
             raise ExportError("invalid_configuration")
@@ -97,6 +98,9 @@ class ExportPolicy:
         self._key_versions = _references(registered_key_versions)
         self._markers = _references(registered_markers)
         self._forbidden = tuple(forbidden)
+        if observation_profile is not None and (type(observation_profile) is not ObservationProfile or any(row[1:] not in self._sources for row in observation_profile.sources)):
+            raise ExportError("invalid_configuration")
+        self._observation_profile = observation_profile
 
     def __repr__(self) -> str:
         return "<ExportPolicy>"
@@ -157,6 +161,15 @@ def normalize_evidence(evidence: Any, policy: ExportPolicy) -> bytes:
         raise
     except (RuntimeError, ValueError, TypeError, OverflowError):
         raise ExportError("invalid_structure") from None
+    if type(snapshot) is dict and snapshot.get("schema_version") == "3.0":
+        try:
+            profile = policy._observation_profile
+            if profile is None:
+                raise ValueError
+            normalized = normalize_envelope(snapshot, scope=policy._scope, forbidden_values=policy._forbidden, profile=profile, identity=policy._identity, versions=policy._versions, calls=policy._calls)
+            return json.dumps(normalized, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        except (ValueError, KeyError, TypeError):
+            raise ExportError("invalid_evidence") from None
     try:
         if type(snapshot) is not dict or snapshot.get("origin") != "native":
             raise ContractError("Native live evidence is required")

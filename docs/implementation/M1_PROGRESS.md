@@ -6,7 +6,18 @@
 
 사용자는 1개월차를 로컬 구현·검증에 집중하도록 승인했다. [#9](https://github.com/yangyu0330/RedRAG/issues/9)와 [#11](https://github.com/yangyu0330/RedRAG/issues/11)은 로컬 완료 조건을 유지한다. 인증 HTTPS 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)과 외부 개발자의 자기 앱·수정 재검사 [#10](https://github.com/yangyu0330/RedRAG/issues/10)은 공개 전 필수 후속 작업이며 둘 다 미완료다. 호스팅·도메인·참여자 확보는 현재 로컬 작업의 선행 조건이 아니다. 제품의 최종 공개 목표와 검증 기준은 유지한다.
 
+## 출처 오연결 수정 · [#25](https://github.com/yangyu0330/RedRAG/issues/25)
+
+- 브랜치 `yangyu/m1-25-source-provenance`, [PR #26](https://github.com/yangyu0330/RedRAG/pull/26). 최소 실험 이후 제품 수집기·v3 계약·서버 verifier·API/DB·판정·정상 대조를 연결했다. [지원 계약과 한계](SOURCE_PROVENANCE.md), [독립 조사·수정본 검토](../reviews/2026-11-17-source-provenance-patch-review.md)를 따른다. v2 claimed-only 내부 범위는 새 실행에서 미확인, 과거 결과는 당시 수준 표시와 함께 보존한다.
+- Windows/Python 3.12.10과 잠금 의존성, 실제 격리 PostgreSQL에서 **189개 자동시험 통과, 205.633초**, skip/예상 실패 없음. 이 모음은 PR #24의 구 v2 종단 실험을 포함하지 않으며 그 브랜치의 새 계약 전환은 #11에서 이어간다. wheel 빌드·v3 schema 포함·runtime extra 선언·개발 의존성이 없는 격리 설치 import, lock 검사와 합성 정책 검사도 통과했다.
+- [실제 Qwen3 기록](../../experiments/m1_provenance/results/supported-qwen3-20261117.json): **22회 호출**, prompt 2650/completion 128 tokens, 152.735초. 11개 사례의 관측 on/off 요청 bytes·인증/검색·cache를 비교했다. 정상/결함/수정 pair는 `scope_satisfied`/`violations_found`/`scope_satisfied`, 정상 대조 누락 0. 금지 입력 뒤 앱 출력 REFUSE에도 정확한 model_use FAIL을 유지했고 source 변조는 PASS가 아니었다.
+- 위 실제 모델 실행 뒤 API 저장 allowlist를 보완했다. 실제 모델 snapshot hash는 원본 보고서에 보존했고 후속 변경은 189개 회귀로 검증했다. 같은 실행을 최신 변경 전체의 재실행으로 표현하지 않는다. 실제 모델·HTTP 합성 provider·실제 DB·외부 앱·HTTPS 배포를 구분한다.
+- 전체 회귀 이후 추가 입력 파라미터의 원문 우회 방지와 API의 독립 출력 FAIL 보존 사례를 보강했다. 관련 source 12개(12.921초), 기존 앱 on/off 2개(45.284초), 실제 DB 7개(14.581초)가 통과했다. 현재 전체 모음은 191개이며 원격 CI에서 전체를 확인한다.
+- 현재 #26의 새 head 원격 CI와 병합을 확인해야 한다. #11의 별도 직접 앱·전체 통합 검증과 #1은 미완료다. 공개 전 #10/#21 조건은 유지하며 호스팅·외부 참여자를 지금 요구하지 않는다.
+
 ## M1-10 · [#11](https://github.com/yangyu0330/RedRAG/issues/11)
+
+현재 `821aec9`의 제품 출처 검증을 통합했다. 아래 v2 실행·설계 실험은 역사적 기록이며, 별도 직접 앱과 종단 수용 조건을 v3 계약으로 전환·재검증하는 중이다.
 
 - [검증 기록](M1_10_VALIDATION.md)의 실제 로컬 모델 총 30회에서 SDK와 별도 직접 계약 앱의 정상 대조 및 결함 수정 전후, 현재 수집기의 누락·잘림·요약·캐시 반례와 출처 ID 반례를 실행했다. 직접 계약 경로는 인증 API·worker·PostgreSQL과 API 재시작까지 연결했다.
 - 모델 입력 출처 ID를 허용된 다른 문서로 잘못 기록한 통제 반례에서 제품이 PASS할 수 있었고 독립 원장은 불일치를 확인했다. 추가 실제 모델 2회에서는 같은 질문의 정상 대조가 통과해도 전체 요약이 `scope_satisfied`가 됐다. 이 추가 실험의 사용자 대상 거절은 앱 출력 필터가 만들었다. 단일 사례와 전체 요약의 두 예상 실패 조건을 보존하며, [#25](https://github.com/yangyu0330/RedRAG/issues/25)와 [설계 검토 요청](../reviews/2026-11-17-source-binding-review-request.md)을 해결하기 전 #11·Draft PR #24·상위 #1은 미완료다.
