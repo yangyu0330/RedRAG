@@ -10,6 +10,8 @@
 
 - [검증 기록](M1_10_VALIDATION.md)의 실제 로컬 모델 총 30회에서 SDK와 별도 직접 계약 앱의 정상 대조 및 결함 수정 전후, 현재 수집기의 누락·잘림·요약·캐시 반례와 출처 ID 반례를 실행했다. 직접 계약 경로는 인증 API·worker·PostgreSQL과 API 재시작까지 연결했다.
 - 모델 입력 출처 ID를 허용된 다른 문서로 잘못 기록한 통제 반례에서 제품이 PASS할 수 있었고 독립 원장은 불일치를 확인했다. 추가 실제 모델 2회에서는 같은 질문의 정상 대조가 통과해도 전체 요약이 `scope_satisfied`가 됐다. 이 추가 실험의 사용자 대상 거절은 앱 출력 필터가 만들었다. 단일 사례와 전체 요약의 두 예상 실패 조건을 보존하며, [#25](https://github.com/yangyu0330/RedRAG/issues/25)와 [설계 검토 요청](../reviews/2026-11-17-source-binding-review-request.md)을 해결하기 전 #11·Draft PR #24·상위 #1은 미완료다.
+- 사용자가 승인한 [Astra 독립 검토](../reviews/2026-11-17-astra-source-binding-review.md)를 `495469b`로 기록했다. 별도 에이전트가 기존 모델 기록에서 ID 교체의 단일 사례 PASS를 독립 재현했다. 추가 사용자 제품 결정 없이 원천→출처 보존 값/변환→실제 transport→서버 verifier→판정기 경로를 구현할 수 있다는 제안이며 구현 검증은 아니다.
+- 별도 `yangyu/m1-25-source-provenance`의 [Draft PR #26](https://github.com/yangyu0330/RedRAG/pull/26), `ecf7473`은 최초 출처/HTTP receipt 실험이다. 동일 본문·서명 전 metadata 사본 변경·서명 후 변조·scope/대상 결합·slice/escaping·빈 조각·유효 MAC의 잘못된 구조 등 로컬 시험 12개가 통과했다. 실제 모델 0회이며 가짜 HTTP 왕복이다. 제품 코드·API/DB·실제 기존 앱 관측·전체 호출 inventory와 판정기 연결은 미구현이다. 검토에 대한 응답 대기는 해소됐지만 #25와 M1은 아직 미완료다. 다음 작업은 지원 profile과 계약/서버/판정 연결이다.
 
 ## M1-08 · [#9](https://github.com/yangyu0330/RedRAG/issues/9)
 
