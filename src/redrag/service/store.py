@@ -121,7 +121,7 @@ class Store:
         return psycopg.connect(self._conninfo, connect_timeout=5, row_factory=dict_row, **kwargs)
 
     def migrate(self) -> None:
-        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql")
+        migrations = ("001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql", "005_queue_fairness.sql")
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)
             db.execute("CREATE SCHEMA IF NOT EXISTS redrag")
@@ -330,10 +330,14 @@ class WorkerLease:
     def claim(self) -> dict | None:
         self._check()
         with self._store._connect() as db:
-            row = db.execute("SELECT project_id,target_id,run_id FROM redrag.runs WHERE status='queued' ORDER BY created_at,run_id FOR UPDATE SKIP LOCKED LIMIT 1").fetchone()
+            scheduler = db.execute("SELECT last_project_id FROM redrag.scheduler_state WHERE singleton=true FOR UPDATE").fetchone()
+            if db.execute("SELECT 1 FROM redrag.runs WHERE status IN ('running','cancelling') LIMIT 1").fetchone() is not None:
+                return None
+            row = db.execute("SELECT project_id,target_id,run_id FROM redrag.runs WHERE status='queued' ORDER BY CASE WHEN project_id=%s THEN 1 ELSE 0 END,created_at,run_id FOR UPDATE SKIP LOCKED LIMIT 1", (scheduler["last_project_id"],)).fetchone()
             if row is None:
                 return None
             db.execute("UPDATE redrag.runs SET status='running',started_at=clock_timestamp(),deadline_at=clock_timestamp()+(run_seconds * interval '1 second') WHERE project_id=%s AND target_id=%s AND run_id=%s", (row["project_id"], row["target_id"], row["run_id"]))
+            db.execute("UPDATE redrag.scheduler_state SET last_project_id=%s WHERE singleton=true", (row["project_id"],))
             return row
 
     def open_attempt(self, project_id: str, target_id: str, run_id: str, case_id: str, identity_id: str, *, expected_identity: dict, expected_versions: dict, registrations: dict) -> dict:

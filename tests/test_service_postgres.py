@@ -79,9 +79,10 @@ class ServicePostgresTests(unittest.TestCase):
     def conditions(self):
         return {"model_id": "m", "model_revision": "1", "model_parameters": {"temperature": 0}, "retriever_id": "r", "retriever_revision": "1", "retrieval_parameters": {"top_k": 2}, "index_revision": "1", "cache_mode": "off", "observer_config": "1", "app_config": "1", "comparison_key_version": "1"}
 
-    def plans(self, count=2):
+    def plans(self, count=2, policy=None):
+        policy = self.policy if policy is None else policy
         versions = tuple(self.evidence_fixture[key] for key in VERSION_KEYS)
-        plans = [CasePlan("case-" + str(i), "member-a", self.policy["policy_id"], self.policy["revision"], ("context_read", "model_use"), (("private:salary", "v1"),), fingerprint_policy(self.policy), fingerprint_question("synthetic question", b"q" * 32), versions, fingerprint_conditions(self.conditions(), b"c" * 32)) for i in range(1, count + 1)]
+        plans = [CasePlan("case-" + str(i), "member-a", policy["policy_id"], policy["revision"], ("context_read", "model_use"), (("private:salary", "v1"),), fingerprint_policy(policy), fingerprint_question("synthetic question", b"q" * 32), versions, fingerprint_conditions(self.conditions(), b"c" * 32)) for i in range(1, count + 1)]
         return json.loads(json.dumps([asdict(plan) for plan in plans]))
 
     def enqueue(self, *, case_limit=2, call_limit=3, run_seconds=300):
@@ -349,6 +350,31 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertEqual(state["status"], "interrupted")
             self.assertEqual(state["attempts"][0]["status"], "interrupted")
             self.assertIsNone(state["attempts"][0]["result"])
+
+    def test_project_queue_is_bounded_and_worker_rotates_between_projects(self):
+        first = self.enqueue(case_limit=1)
+        second = self.enqueue(case_limit=1)
+        third = self.enqueue(case_limit=1)
+        with self.assertRaises(StoreError) as caught:
+            self.enqueue(case_limit=1)
+        self.assertEqual(caught.exception.code, "queue_full")
+        self.store.cancel(self.project, third)
+        other_policy = deepcopy(self.policy)
+        other_policy["project_id"] = self.other_project
+        self.store.put_policy(self.other_project, self.target, other_policy)
+        other = self.store.enqueue(self.other_project, self.target, other_policy["policy_id"], other_policy["revision"], cases=self.plans(1, other_policy), call_limit=3, run_seconds=300)
+        self.worker = self.store.worker().__enter__()
+        try:
+            self.assertEqual(self.worker.claim()["run_id"], first)
+            self.assertIsNone(self.worker.claim())
+            self.worker.finish_without_success(self.project, self.target, first, reason="worker_error")
+            self.assertEqual(self.worker.claim()["run_id"], other)
+            self.worker.finish_without_success(self.other_project, self.target, other, reason="worker_error")
+            self.assertEqual(self.worker.claim()["run_id"], second)
+            self.worker.finish_without_success(self.project, self.target, second, reason="worker_error")
+        finally:
+            if self.store.get_run(self.other_project, other)["status"] == "queued":
+                self.store.cancel(self.other_project, other)
 
     def test_nonce_with_non_alphanumeric_random_prefix_remains_exportable(self):
         run_id = self.enqueue()
