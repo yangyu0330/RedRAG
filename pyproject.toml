@@ -7,7 +7,7 @@ name = "redrag"
 version = "0.1.0.dev0"
 description = "Foundation for evidence-based RAG policy verification"
 requires-python = ">=3.12,<3.13"
-dependencies = ["jsonschema==4.26.0"]
+dependencies = ["certifi==2026.10.23", "dnspython==2.9.2", "jsonschema==4.26.0"]
 
 [dependency-groups]
 dev = [
