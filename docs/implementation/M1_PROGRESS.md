@@ -2,14 +2,18 @@
 
 이 기록은 코드·계약 확인과 실제 모델, 외부 개발자 앱, 배포 검증을 구분한다. 이슈와 PR의 최신 상태는 GitHub에서 확인한다. 1개월차 완료 기준은 [작업 지도](MONTH_1.md)와 [추적 이슈 #1](https://github.com/yangyu0330/RedRAG/issues/1)을 따른다.
 
+## 2026-11-17 범위 결정
+
+사용자는 1개월차를 로컬 구현·검증에 집중하도록 승인했다. [#9](https://github.com/yangyu0330/RedRAG/issues/9)와 [#11](https://github.com/yangyu0330/RedRAG/issues/11)은 로컬 완료 조건을 유지한다. 인증 HTTPS 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)과 외부 개발자의 자기 앱·수정 재검사 [#10](https://github.com/yangyu0330/RedRAG/issues/10)은 공개 전 필수 후속 작업이며 둘 다 미완료다. 호스팅·도메인·참여자 확보는 현재 로컬 작업의 선행 조건이 아니다. 제품의 최종 공개 목표와 검증 기준은 유지한다.
+
 ## M1-06 · [#7](https://github.com/yangyu0330/RedRAG/issues/7)
 
-- 브랜치 `yangyu/m1-06-evidence-export`, PR #16 선행 병합 후 main 기반. [고객 측 정규화·sink 경계](M1_06_EVIDENCE_EXPORT.md)에서 v2 허용 필드와 신뢰 scope·등록 참조·알려진 비밀·크기를 검사한다. 미상·누락은 보존하고 실패 시 raw fallback은 없다.
+- 브랜치 `yangyu/m1-06-evidence-export`, [PR #17](https://github.com/yangyu0330/RedRAG/pull/17). 선행 PR #16을 병합한 뒤 2026-11-17 `2eb5ff1`로 main에 병합하고 #7을 닫았다. [고객 측 정규화·sink 경계](M1_06_EVIDENCE_EXPORT.md)에서 v2 허용 필드와 신뢰 scope·등록 참조·알려진 비밀·크기를 검사한다. 미상·누락은 보존하고 실패 시 raw fallback은 없다.
 - 로컬 통합 시험 109개가 통과했다. 합성 RAG+fake 모델과 loopback sink에서 원문·응답·자격증명 sentinel을 대조했고, 전용 HTTPS sink는 공개 상태 endpoint에 합성 자료와 폐기용 토큰만 보내 [204 응답](../../experiments/m1_export/results/httpbin-https-20261117.json)을 확인했다. 서버 인증·영속 nonce, 일반 API 응답·worker·DB와 보관/삭제는 후속 #9/#11의 미검증 범위다. 알려지지 않은 비밀을 자동 탐지한다고 주장하지 않는다.
 
 ## M1-05 · [#6](https://github.com/yangyu0330/RedRAG/issues/6)
 
-- 브랜치 `yangyu/m1-05-langchain-observer`, [PR #16](https://github.com/yangyu0330/RedRAG/pull/16). 선행 PR #15 병합 후 `main`과 통합해 재검증 중이다. [수집기 연결과 제한](M1_05_OBSERVER.md): 고객 측 명시적 신분·문서·transport 훅과 전용 OTel/OpenInference 경로를 구현했다. 실제 외부 앱·배포와 exporter는 아직 검증되지 않았다.
+- 브랜치 `yangyu/m1-05-langchain-observer`, [PR #16](https://github.com/yangyu0330/RedRAG/pull/16). 선행 PR #15 병합 후 `main`과 통합·재검증해 2026-11-17 `be64137`로 병합하고 #6을 닫았다. [수집기 연결과 제한](M1_05_OBSERVER.md): 고객 측 명시적 신분·문서·transport 훅과 전용 OTel/OpenInference 경로를 구현했다. 실제 외부 앱·배포는 아직 검증되지 않았다.
 - 2026-11-17 로컬 실제 Qwen3-8B에서 코드 `63895d3`의 16회 호출과 15/15 조건을 확인했다. source 버전 오류는 독립 원장과 불일치했고 생략 이벤트는 `missing`이었다. 이후 캐시 hit 뒤 미연결 모델 호출을 놓칠 수 있는 반례를 수정하고 `7a101ca`에서 실제 모델 2회·5/5로 [재검사](../../experiments/m1_observer/results/qwen3-8b-cache-untracked-20261117.json)했다. 앞선 실행은 [합성 기록](../../experiments/m1_observer/results/qwen3-8b-observer-20261117.json)에 남겼다. 로컬 전체 자동시험은 fake backend를 포함해 67개 통과했다.
 - 병합된 기준 앱·HTTP 연결기를 포함한 `main`과 의존성을 통합한 뒤 로컬 전체 시험 **92개 통과**, `uv lock --check` 통과. 이 통합 후 실제 모델을 다시 호출한 결과는 아니다.
 
@@ -38,7 +42,7 @@
 
 ## M1-07 · [#8](https://github.com/yangyu0330/RedRAG/issues/8)
 
-- 브랜치 `yangyu/m1-07-policy-judge`, 수집기 PR #16 선행 병합 후 main 기반. [결정적 정책 판정 안내](M1_07_POLICY_JUDGE.md)와 [최종 합성 실제 모델 기록](../../experiments/m1_judge/results/qwen3-8b-policy-final-20261117.json): 정책·질문·실행 조건을 고정한 11회 호출과 16/16 대조를 확인했다. 최신 main 통합 후 로컬 자동시험 122개가 통과했다. 의도적 위반·누락 정상 대조가 있는 전체 범위는 완료로 표시하지 않는다.
+- 브랜치 `yangyu/m1-07-policy-judge`, [PR #18](https://github.com/yangyu0330/RedRAG/pull/18). 선행 작업을 main에 통합한 뒤 2026-11-17 `51960bd`로 병합하고 #8을 닫았다. [결정적 정책 판정 안내](M1_07_POLICY_JUDGE.md)와 [최종 합성 실제 모델 기록](../../experiments/m1_judge/results/qwen3-8b-policy-final-20261117.json): 정책·질문·실행 조건을 고정한 11회 호출과 16/16 대조를 확인했다. 최신 main 통합 후 로컬 자동시험 122개가 통과했다. 의도적 위반·누락 정상 대조가 있는 전체 범위는 완료로 표시하지 않는다.
 - 본 작업은 실제 외부 개발자의 앱, HTTPS 배포·DB, 장기 비교 키 관리 및 실제 수정 후 재검사를 검증하지 않는다. 앞선 시행과 변경 이력은 별도 파일로 보존했다.
 
 ## M1-03 · [#4](https://github.com/yangyu0330/RedRAG/issues/4)
