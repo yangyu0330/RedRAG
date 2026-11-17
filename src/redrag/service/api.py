@@ -20,6 +20,7 @@ _STATUS = {
     "attempt_closed": 409, "invalid_state": 409, "policy_revision_conflict": 409,
     "queue_full": 429, "invalid_evidence": 400, "invalid_policy": 400,
     "invalid_configuration": 400, "invalid_budget": 400, "invalid_manifest": 400,
+    "state_check_required": 409, "budget_exceeded": 409,
 }
 
 
@@ -118,6 +119,17 @@ def create_api(store: Store) -> FastAPI:
             return failure
         status, failure = await _call(store.cancel, project_id, run_id)
         return failure or _reply({"status": status})
+
+    @app.post("/v1/projects/{project_id}/runs/{run_id}/retry")
+    async def retry_run(project_id: str, run_id: str, request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        payload = await _json_body(request, 1024)
+        if payload is None or set(payload) != {"case_id"}:
+            return _reply({"error": "invalid_configuration"}, 400)
+        retry_id, failure = await _call(store.request_retry, project_id, run_id, payload["case_id"])
+        return failure or _reply({"retry_id": retry_id, "status": "queued"}, 202)
 
     @app.post("/v1/evidence")
     async def collect(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):

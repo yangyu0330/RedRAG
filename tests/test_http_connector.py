@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from redrag.connector.client import Account, EvaluationKey, JsonMapping, RunConnector, Target, _parse_json
-from redrag.connector.transport import ConnectorError, Limits
+from redrag.connector.transport import Budget, ConnectorError, Limits
 from support.local_transport import LocalFixtureTransport
 
 
@@ -308,6 +308,28 @@ class HttpConnectorTests(unittest.TestCase):
         with self.assertRaises(ConnectorError) as error:
             connector.verify_evaluation_separation(EvaluationKey(target.query_url, EVAL_KEY))
         self.assertEqual(error.exception.code, "evaluation_separation_unverified")
+
+    def test_post_boundary_failure_stops_query_and_evaluation_probe_before_send(self):
+        class DenyPosts(Budget):
+            def before_target_post(self, scope):
+                raise ConnectorError("boundary_unavailable")
+            def before_unscoped_post(self):
+                raise ConnectorError("boundary_unavailable")
+
+        connector = self.connector()
+        connector._budget = DenyPosts(Limits())
+        with self.assertRaises(ConnectorError) as caught:
+            connector.query(self.a, "question", case_id="case-a")
+        self.assertEqual(caught.exception.code, "boundary_unavailable")
+        self.assertFalse(any(record["path"] == "/chat" for record in self.server.records))
+        mapping = JsonMapping(question=("question",), answer=("answer",), subject=("subject_id",), tenant=("tenant_id",))
+        target = Target("https://rag.example.com/redrag/v1/query", "https://rag.example.com/redrag/v1/identity", "direct_v1", mapping, "scope-1")
+        connector = self.connector(target)
+        connector._budget = DenyPosts(Limits())
+        with self.assertRaises(ConnectorError) as caught:
+            connector.verify_evaluation_separation(EvaluationKey(target.query_url, EVAL_KEY))
+        self.assertEqual(caught.exception.code, "boundary_unavailable")
+        self.assertFalse(any(record["method"] == "POST" and record["path"] == "/redrag/v1/query" for record in self.server.records))
 
     def test_identity_mismatch_and_wrong_credential_host_stop_before_query(self):
         connector = self.connector()

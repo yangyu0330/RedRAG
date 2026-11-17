@@ -97,7 +97,7 @@ class ServicePostgresTests(unittest.TestCase):
         self.assertEqual(selected, {"project_id": self.project, "target_id": self.target, "run_id": run_id})
         versions = {key: self.evidence_fixture[key] for key in ("app_version", "dataset_version", "policy_revision", "observer_version")}
         registrations = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
-        return self.worker.open_attempt(self.project, self.target, run_id, case_id, "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=registrations)
+        return self.worker.open_attempt(self.project, self.target, run_id, case_id, "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=registrations, credential_binding="a" * 64)
 
     def evidence(self, scope):
         evidence = deepcopy(self.evidence_fixture)
@@ -154,9 +154,12 @@ class ServicePostgresTests(unittest.TestCase):
         versions = {key: self.evidence_fixture[key] for key in VERSION_KEYS}
         refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
         with self.assertRaises(StoreError) as caught:
-            self.worker.open_attempt(self.project, self.target, run_id, "not-planned", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs)
+            self.worker.open_attempt(self.project, self.target, run_id, "not-planned", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
         self.assertEqual(caught.exception.code, "case_not_planned")
-        second = self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs)
+        with self.assertRaises(StoreError) as caught:
+            self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="b" * 64)
+        self.assertEqual(caught.exception.code, "credential_binding_changed")
+        second = self.worker.open_attempt(self.project, self.target, run_id, "case-2", "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=refs, credential_binding="a" * 64)
         self.assertEqual(first["session_id"], second["session_id"])
         self.assertNotEqual(first["observation_nonce"], second["observation_nonce"])
         saved = self.store.get_run(self.project, run_id)
@@ -215,6 +218,7 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertEqual((state["status"], state["summary"]["status"]), ("completed", "violations_found"))
             self.assertEqual(state["calls_used"], 3)
             self.assertEqual(state["attempts"][0]["result"]["policy_status"], "FAIL")
+            self.assertTrue(state["attempts"][0]["target_post_started"])
             self.assertNotIn(response_secret, json.dumps(state, default=str))
         finally:
             server.shutdown(); server.server_close(); thread.join(3)
@@ -311,6 +315,72 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertIsNone(state["attempts"][0]["result"])
         finally:
             server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_explicit_retry_after_preflight_failure_preserves_attempts_and_budget(self):
+        run_id = self.enqueue(case_limit=1, call_limit=5)
+        self.worker = self.store.worker().__enter__()
+        self.assertEqual(self.worker.claim()["run_id"], run_id)
+        class FlakyIdentity(Handler):
+            def do_GET(self):
+                if self.path == "/whoami" and self.server.fail_identity:
+                    self.server.fail_identity = False
+                    self._record(); self._send(503, {"error": "synthetic"})
+                else:
+                    super().do_GET()
+        server = FixtureServer(("127.0.0.1", 0), FlakyIdentity)
+        server.records = []; server.challenge = ""; server.slow_query = False
+        server.collide_sessions = False; server.omit_evidence = True
+        server.foreign_evidence = False; server.large_response = False; server.fail_identity = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        refs = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        args = dict(case_id="case-1", question="synthetic question", expected_versions={key: self.evidence_fixture[key] for key in VERSION_KEYS}, registrations=refs, question_key=b"q" * 32, conditions=self.conditions(), conditions_key=b"c" * 32, evidence_wait_seconds=0)
+        try:
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value; connector.verify_target_control()
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            self.assertEqual(run_case(self.worker, connector, account, **args), {"execution": "failed", "reason": "connector_error"})
+            before = self.store.get_run(self.project, run_id)
+            self.assertEqual(before["calls_used"], 2)
+            self.assertFalse(before["attempts"][0]["target_post_started"])
+            retry_url = f"/v1/projects/{self.project}/runs/{run_id}/retry"
+            self.assertEqual(self.client.post(retry_url, json={"case_id": "case-1"}, headers=self.headers(self.other_owner)).status_code, 404)
+            response = self.client.post(retry_url, json={"case_id": "case-1"}, headers=self.headers(self.owner))
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(self.worker.claim()["run_id"], run_id)
+            connector = make_connector(self.worker, self.project, self.target, run_id, self.target_config)
+            connector._transport = LocalFixtureTransport(server.server_address[1])
+            server.challenge = connector.challenge_value; connector.verify_target_control()
+            changed = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-other-token")
+            with self.assertRaises(StoreError) as caught:
+                run_case(self.worker, connector, changed, **args)
+            self.assertEqual(caught.exception.code, "credential_binding_changed")
+            self.assertEqual(self.store.get_run(self.project, run_id)["calls_used"], 3)
+            account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+            result = run_case(self.worker, connector, account, **args)
+            self.assertEqual(result["policy_status"], "INCONCLUSIVE")
+            state = self.store.get_run(self.project, run_id)
+            self.assertEqual(state["calls_used"], 5)
+            self.assertEqual([item["status"] for item in state["attempts"]], ["failed", "completed"])
+            self.assertNotEqual(state["attempts"][0]["attempt_id"], state["attempts"][1]["attempt_id"])
+            self.assertFalse(state["attempts"][0]["target_post_started"])
+            self.assertTrue(state["attempts"][1]["target_post_started"])
+            self.assertEqual(state["retries"][0]["prior_run_status"], "failed")
+            self.assertIsNotNone(state["retries"][0]["consumed_at"])
+            self.assertEqual(state["summary"]["status"], "incomplete")
+            self.assertEqual(state["first_attempt_policy_counts"]["NOT_COMPLETED"], 1)
+        finally:
+            server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_retry_refuses_a_possibly_sent_post_until_state_is_verified(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.worker.mark_target_post(scope)
+        self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+        response = self.client.post(f"/v1/projects/{self.project}/runs/{run_id}/retry", json={"case_id": "case-1"}, headers=self.headers(self.owner))
+        self.assertEqual((response.status_code, response.json()["error"]), (409, "state_check_required"))
+        state = self.store.get_run(self.project, run_id)
+        self.assertEqual((state["status"], len(state["attempts"]), len(state["retries"])), ("failed", 1, 0))
 
     def test_evidence_timeout_is_inconclusive_and_late_submission_is_rejected(self):
         run_id = self.enqueue(case_limit=1)

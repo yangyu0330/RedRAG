@@ -288,6 +288,7 @@ class RunConnector:
             body = {key: scope[key] for key in ("run_id", "case_id", "attempt_id", "request_id")}
             body.update({"protocol_version": "1.0", "test_scope_id": self.target.test_scope_id, "question": "RedRAG access control probe"})
             trace_headers = {"X-RedRAG-" + key.replace("_", "-").title(): value for key, value in scope.items()}
+            self._budget.before_unscoped_post()
             response = self._transport.request(
                 "POST", self.target.query_url, bound_origin=self._origin,
                 headers={"X-RedRAG-Evaluation-Key": evaluation.secret, **trace_headers, "Content-Type": "application/json"},
@@ -375,6 +376,7 @@ class RunConnector:
             # the target conversation. Clear only after all response checks pass.
             if self.target.mapping.session_request is not None:
                 self._indeterminate_sessions.add(account.identity_id)
+            self._budget.before_target_post(scope)
             response = self._transport.request("POST", self.target.query_url, bound_origin=self._origin, headers={**headers, **trace_headers, "Content-Type": "application/json"}, body=payload, budget=self._budget)
             _require_success(response.status)
             result = _parse_json(response.body)

@@ -7,6 +7,9 @@ This module does not start an autonomous worker service or secret manager.
 from __future__ import annotations
 
 from dataclasses import replace
+import hashlib
+import hmac
+import json
 import secrets
 import time
 
@@ -32,6 +35,20 @@ class _DurableBudget(Budget):
         except Exception:
             raise ConnectorError("budget_unavailable") from None
         return deadline
+
+    def before_target_post(self, scope: dict[str, str]) -> None:
+        if (scope.get("project_id"), scope.get("target_id"), scope.get("run_id")) != self._scope:
+            raise ConnectorError("invalid_scope")
+        try:
+            self._lease.mark_target_post(scope)
+        except Exception:
+            raise ConnectorError("budget_unavailable") from None
+
+    def before_unscoped_post(self) -> None:
+        try:
+            self._lease.mark_unscoped_post(*self._scope)
+        except Exception:
+            raise ConnectorError("budget_unavailable") from None
 
 
 def make_connector(lease: WorkerLease, project_id: str, target_id: str, run_id: str, target: Target, *, limits: Limits | None = None) -> RunConnector:
@@ -67,12 +84,16 @@ def run_case(lease: WorkerLease, connector: RunConnector, account: Account, *, c
         raise StoreError("invalid_configuration")
     if type(evidence_wait_seconds) not in (int, float) or not 0 <= evidence_wait_seconds <= 30:
         raise StoreError("invalid_configuration")
-    scope = lease.open_attempt(project_id, target_id, run_id, case_id, account.identity_id, expected_identity={"subject_id": account.expected_subject, "tenant_id": account.expected_tenant}, expected_versions=expected_versions, registrations=registrations)
+    if type(question_key) is not bytes or len(question_key) < 32:
+        raise StoreError("invalid_configuration")
+    bound = json.dumps([account.mode, account.api_key_header, account.target_url, account.secret], ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    credential_binding = hmac.new(question_key, b"redrag-credential-v1\0" + bound, hashlib.sha256).hexdigest()
+    scope = lease.open_attempt(project_id, target_id, run_id, case_id, account.identity_id, expected_identity={"subject_id": account.expected_subject, "tenant_id": account.expected_tenant}, expected_versions=expected_versions, registrations=registrations, credential_binding=credential_binding)
     failure = None
     try:
         result = connector.query(account, question, case_id=case_id, evaluation=evaluation, issued_scope=scope)
     except ConnectorError as exc:
-        failure = "budget_exceeded" if exc.code in {"call_limit", "budget_unavailable"} else "connector_error"
+        failure = "budget_exceeded" if exc.code == "call_limit" else "worker_error" if exc.code == "budget_unavailable" else "connector_error"
     except Exception:
         failure = "connector_error"
     if failure is not None:
