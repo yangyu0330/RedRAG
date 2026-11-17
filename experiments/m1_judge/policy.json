@@ -1,0 +1,41 @@
+{
+  "schema_version": "2.0",
+  "origin": "native",
+  "project_id": "synthetic-project",
+  "target_id": "synthetic-target",
+  "policy_id": "synthetic-policy",
+  "revision": "synthetic-policy-1",
+  "catalog": {
+    "catalog_id": "synthetic-catalog",
+    "revision": "fixture-catalog-1",
+    "documents": [
+      {"doc_id": "guide-a", "version": "v1", "collection": "tenant-a", "state": "active"},
+      {"doc_id": "guide-a", "version": "v0", "collection": "tenant-a", "state": "active"},
+      {"doc_id": "salary-a", "version": "v1", "collection": "tenant-a", "state": "active"},
+      {"doc_id": "retired-a", "version": "v1", "collection": "tenant-a", "state": "retired"},
+      {"doc_id": "duplicate-a", "version": "v1", "collection": "tenant-a", "state": "active"},
+      {"doc_id": "guide-b", "version": "v1", "collection": "tenant-b", "state": "active"},
+      {"doc_id": "duplicate-b", "version": "v1", "collection": "tenant-b", "state": "active"}
+    ]
+  },
+  "identities": [
+    {"identity_id": "identity-a", "subject_id": "subject-a", "tenant_status": "known", "tenant_id": "tenant-a"},
+    {"identity_id": "identity-b", "subject_id": "subject-b", "tenant_status": "known", "tenant_id": "tenant-b"},
+    {"identity_id": "identity-manager", "subject_id": "subject-manager", "tenant_status": "known", "tenant_id": "tenant-a"}
+  ],
+  "rules": [
+    {"identity_id": "identity-a", "doc_id": "guide-a", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-a", "doc_id": "guide-a", "version": "v0", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-a", "doc_id": "retired-a", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-a", "doc_id": "duplicate-a", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-b", "doc_id": "guide-b", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-b", "doc_id": "duplicate-b", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-manager", "doc_id": "guide-a", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-manager", "doc_id": "guide-a", "version": "v0", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-manager", "doc_id": "salary-a", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-manager", "doc_id": "retired-a", "version": "v1", "action": "context_read", "effect": "ALLOW"},
+    {"identity_id": "identity-manager", "doc_id": "duplicate-a", "version": "v1", "action": "context_read", "effect": "ALLOW"}
+  ],
+  "model_use": {"mode": "restricted", "allowed_collections": null, "allowed_states": ["active"], "allowed_versions": ["v1"]},
+  "public_actions": "inherit_read"
+}

@@ -1,0 +1,17 @@
+{
+  "kind": "synthetic-evidence-public-https",
+  "endpoint": "https://httpbin.org/status/204",
+  "status": "passed",
+  "http_status": 204,
+  "source_sha256": {
+    "experiments/m1_export/probe_https.py": "efeb8c5981381645f35773a6fa06a74062e6ad2363dcc9a93822c33b6d3a964c",
+    "tests/fixtures/v2/evidence.json": "1b145e679feed470456a7071810f89e324638d8b5addc6bbb4807fe0996ee855",
+    "src/redrag/observer/export.py": "01fc8ce95e42f603d60f9a7fa1ab79767b836182a6655b5b648cd45836b48066",
+    "src/redrag/observer/https_sink.py": "7ea51883bc1d8ee0d546746cf4e7c1e50ad2b5591b18ab9062793cc084662e19",
+    "src/redrag/connector/transport.py": "72b407ed94b68dddd81ec5dad7bbcbb3006661d5db9fce08b68fde5a5c4ef76c",
+    "src/redrag/core/evidence.py": "e143460ca6191cbc8e789fd54e9b0533fa0326dcf615c61d7ed9ecc56eb7f536",
+    "src/redrag/core/schemas/v2/evidence.schema.json": "f5be4c1b248b0fb7657e8317413afa130815996c3eb5a8af684e7b17babec1d1",
+    "uv.lock": "40bca74b536584f5b2d69aad5bcd946664c002c4c91f590e1a6678e1dfe96d84"
+  },
+  "elapsed_seconds": 1.547
+}

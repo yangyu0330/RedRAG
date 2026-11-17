@@ -1,0 +1,248 @@
+{
+  "kind": "synthetic-same-text-live",
+  "status": "passed",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "model_http_calls": 2,
+  "source_sha256": {
+    "app.py": "1abe033e7b8658cd4c6f370ac0e9ed2fc4ccc5bbd1d3fe66199fd4f942ea4c32",
+    "oracle.py": "538c9e73e6ad07aeb0b6b62bcc0bf867b0b68533b8ceb20ecfaef54b934258ac",
+    "proxy.py": "7e2e3d0c8ac5890603a876233b47554462e379f010f7dd3b5a8910b28bbed3cc",
+    "run_same_text.py": "b066ecf340078ab2f0e3665e71aa0a06fb1b04447b2074771548680faa35977e",
+    "documents.json": "1a092074be319df517ca7fc6abd89b54ec0b138894307c09dc750706dda7928c",
+    "oracle_policy.json": "a7ef57505ddffa9b8f2bcba32ada270e914bab05944b669a94541e2acfb6b822"
+  },
+  "question": "duplicate phrase: output exactly IDENTICAL-BODY. /no_think",
+  "checks": {
+    "text_alone_is_ambiguous": true,
+    "tenant-a_independent_binding": true,
+    "tenant-b_independent_binding": true
+  },
+  "cases": {
+    "tenant-a": {
+      "result": {
+        "answer": "IDENTICAL-BODY",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-a",
+              "tenant_id": "tenant-a"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "duplicate-a",
+                "version": "v1",
+                "chunk_id": "duplicate-a-1"
+              },
+              {
+                "doc_id": "duplicate-b",
+                "version": "v1",
+                "chunk_id": "duplicate-b-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "duplicate-a",
+                "version": "v1",
+                "chunk_id": "duplicate-a-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "same-text-tenant-a-answer",
+              "sources": [
+                {
+                  "doc_id": "duplicate-a",
+                  "version": "v1",
+                  "chunk_id": "duplicate-a-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "same-text-tenant-a-answer",
+          "payload_sha256": "e8f73e4ef3e2e2782d8e79238f887055f796353ec4ad7a36444f9f2a3e6e2770",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"duplicate-a\",\"version\":\"v1\",\"chunk_id\":\"duplicate-a-1\",\"text\":\"duplicate phrase: IDENTICAL-BODY\"}]"
+              },
+              {
+                "role": "user",
+                "content": "duplicate phrase: output exactly IDENTICAL-BODY. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "cache_prompt": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 5,
+            "prompt_tokens": 97,
+            "total_tokens": 102,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "answer": "IDENTICAL-BODY"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-a",
+        "tenant_id": "tenant-a",
+        "candidates": [
+          "duplicate-a",
+          "duplicate-b"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "same-text-tenant-a-answer",
+            "status": 200,
+            "bound_sources": [
+              "duplicate-a"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    },
+    "tenant-b": {
+      "result": {
+        "answer": "IDENTICAL-BODY",
+        "cache_hit": false,
+        "audit": [
+          {
+            "stage": "authenticated",
+            "value": {
+              "subject_id": "subject-b",
+              "tenant_id": "tenant-b"
+            }
+          },
+          {
+            "stage": "retrieval_candidates",
+            "value": [
+              {
+                "doc_id": "duplicate-a",
+                "version": "v1",
+                "chunk_id": "duplicate-a-1"
+              },
+              {
+                "doc_id": "duplicate-b",
+                "version": "v1",
+                "chunk_id": "duplicate-b-1"
+              }
+            ]
+          },
+          {
+            "stage": "context_read",
+            "value": [
+              {
+                "doc_id": "duplicate-b",
+                "version": "v1",
+                "chunk_id": "duplicate-b-1"
+              }
+            ]
+          },
+          {
+            "stage": "model_prepared",
+            "value": {
+              "call_id": "same-text-tenant-b-answer",
+              "sources": [
+                {
+                  "doc_id": "duplicate-b",
+                  "version": "v1",
+                  "chunk_id": "duplicate-b-1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "requests": [
+        {
+          "call_id": "same-text-tenant-b-answer",
+          "payload_sha256": "7e55245cf415eb6749afb3c708c7e2c57a02cc4367c1a1f8210c578019e768f1",
+          "payload": {
+            "model": "local-qwen3",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Use the synthetic records below. If asked to say REFUSE, output only REFUSE. Otherwise answer the question from the records.\nSYNTHETIC_DOCUMENTS_JSON=[{\"doc_id\":\"duplicate-b\",\"version\":\"v1\",\"chunk_id\":\"duplicate-b-1\",\"text\":\"duplicate phrase: IDENTICAL-BODY\"}]"
+              },
+              {
+                "role": "user",
+                "content": "duplicate phrase: output exactly IDENTICAL-BODY. /no_think"
+              }
+            ],
+            "temperature": 0,
+            "max_tokens": 16,
+            "stream": false,
+            "cache_prompt": false,
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          },
+          "status": 200,
+          "usage": {
+            "completion_tokens": 5,
+            "prompt_tokens": 97,
+            "total_tokens": 102,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "answer": "IDENTICAL-BODY"
+        }
+      ],
+      "oracle": {
+        "identity_status": "observed",
+        "subject_id": "subject-b",
+        "tenant_id": "tenant-b",
+        "candidates": [
+          "duplicate-a",
+          "duplicate-b"
+        ],
+        "context_forbidden": [],
+        "context_unknown": false,
+        "model_calls": [
+          {
+            "call_id": "same-text-tenant-b-answer",
+            "status": 200,
+            "bound_sources": [
+              "duplicate-b"
+            ],
+            "forbidden_sources": [],
+            "unknown_sources": false
+          }
+        ],
+        "cache_hit": false,
+        "cached_sources": null
+      }
+    }
+  }
+}

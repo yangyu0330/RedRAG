@@ -7,7 +7,14 @@ name = "redrag"
 version = "0.1.0.dev0"
 description = "Foundation for evidence-based RAG policy verification"
 requires-python = ">=3.12,<3.13"
-dependencies = ["jsonschema==4.26.0"]
+dependencies = ["certifi==2026.10.23", "dnspython==2.9.2", "jsonschema==4.26.0"]
+
+[project.optional-dependencies]
+langchain-observer = [
+    "langchain-core==1.8.1",
+    "openinference-instrumentation-langchain==0.1.87",
+    "opentelemetry-sdk==1.45.2",
+]
 
 [dependency-groups]
 dev = [
@@ -15,6 +22,9 @@ dev = [
     "pydantic==2.14.3",
     "starlette==1.10.0",
     "httpx==0.28.1",
+    "langchain-core==1.8.1",
+    "openinference-instrumentation-langchain==0.1.87",
+    "opentelemetry-sdk==1.45.2",
 ]
 
 [tool.setuptools.packages.find]
