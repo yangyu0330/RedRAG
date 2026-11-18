@@ -92,7 +92,7 @@ def _as_policy(registrations: dict, scope: dict, identity: dict, versions: dict,
 def decode_case_plan(value: dict) -> CasePlan:
     """Parse a fixed, non-secret case manifest into the judge's validated type."""
     expected = {field.name for field in fields(CasePlan)}
-    if type(value) is not dict or set(value) not in (expected, expected - {"observation_profile"}):
+    if type(value) is not dict or not (expected - {"observation_profile", "control_mode"} <= set(value) <= expected):
         raise StoreError("invalid_manifest")
     try:
         payload = dict(value)
@@ -113,6 +113,43 @@ def decode_case_plan(value: dict) -> CasePlan:
         return CasePlan(**payload)
     except (TypeError, ValueError, JudgeConfigurationError):
         raise StoreError("invalid_manifest") from None
+
+
+def _persist_run_summary(db, project_id: str, target_id: str, run_id: str, *, only_completed: bool = False) -> bool:
+    """Refresh current results under the run lock. The first attempt stays immutable."""
+    rows = db.execute(
+        """
+        SELECT c.case_id, c.plan, a.status, a.result
+        FROM redrag.run_cases c
+        LEFT JOIN LATERAL (
+            SELECT status, result FROM redrag.attempts
+            WHERE (project_id, target_id, run_id, case_id)
+                = (c.project_id, c.target_id, c.run_id, c.case_id)
+            ORDER BY created_at DESC, attempt_id DESC LIMIT 1
+        ) a ON true
+        WHERE (c.project_id, c.target_id, c.run_id) = (%s, %s, %s)
+        ORDER BY c.case_id
+        """,
+        (project_id, target_id, run_id),
+    ).fetchall()
+    results = [row["result"] for row in rows if row["result"] is not None]
+    completed = bool(rows) and len(results) == len(rows) and all(row["status"] == "completed" for row in rows)
+    if not rows or (only_completed and not completed):
+        return False
+    if any(result.get("schema_version") != "1.1" for result in results):
+        # Historical claimed results and summaries are preserved as written.
+        return False
+    unfinished = {
+        row["case_id"]: "error" if row["status"] == "failed" else "interrupted"
+        for row in rows
+        if row["result"] is None and row["status"] in {"failed", "interrupted", "cancelled"}
+    }
+    summary = summarize_run([decode_case_plan(row["plan"]) for row in rows], results, unfinished=unfinished)
+    db.execute(
+        "UPDATE redrag.runs SET summary=%s WHERE (project_id,target_id,run_id)=(%s,%s,%s)",
+        (Jsonb(summary), project_id, target_id, run_id),
+    )
+    return completed
 
 
 class Store:
@@ -253,6 +290,7 @@ class Store:
     def get_run(self, project_id: str, run_id: str) -> dict:
         project_id, run_id = _id(project_id), _id(run_id)
         with self._connect() as db:
+            db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
             row = db.execute("SELECT project_id,target_id,run_id,status,policy_id,policy_revision,policy_fingerprint,case_limit,call_limit,run_seconds,calls_used,reason_code,summary,purged_at,created_at,started_at,finished_at FROM redrag.runs WHERE project_id=%s AND run_id=%s", (project_id, run_id)).fetchone()
             if row is None:
                 raise StoreError("not_found")
@@ -299,12 +337,13 @@ class Store:
     def cancel(self, project_id: str, run_id: str) -> str:
         project_id, run_id = _id(project_id), _id(run_id)
         with self._connect() as db:
-            row = db.execute("SELECT status FROM redrag.runs WHERE project_id=%s AND run_id=%s FOR UPDATE", (project_id, run_id)).fetchone()
+            row = db.execute("SELECT target_id,status FROM redrag.runs WHERE project_id=%s AND run_id=%s FOR UPDATE", (project_id, run_id)).fetchone()
             if row is None:
                 raise StoreError("not_found")
             if row["status"] == "queued":
                 db.execute("UPDATE redrag.runs SET status='cancelled',finished_at=clock_timestamp() WHERE project_id=%s AND run_id=%s", (project_id, run_id))
                 db.execute("UPDATE redrag.retry_requests SET closed_at=clock_timestamp(),closed_reason='cancelled_before_attempt' WHERE project_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", (project_id, run_id))
+                _persist_run_summary(db, project_id, row["target_id"], run_id)
                 return "cancelled"
             if row["status"] == "running":
                 db.execute("UPDATE redrag.runs SET status='cancelling' WHERE project_id=%s AND run_id=%s", (project_id, run_id))
@@ -424,10 +463,12 @@ class WorkerLease:
                 raise StoreError("worker_busy")
             self._lock_connection = connection
             with self._store._connect() as db:
+                stopped = db.execute("UPDATE redrag.runs SET status='interrupted',reason_code='worker_restarted',finished_at=clock_timestamp() WHERE status IN ('running','cancelling') RETURNING project_id,target_id,run_id").fetchall()
                 db.execute("UPDATE redrag.attempts SET status='interrupted',reason_code='worker_restarted',finished_at=clock_timestamp() WHERE status='running'")
-                db.execute("UPDATE redrag.runs SET status='interrupted',reason_code='worker_restarted',finished_at=clock_timestamp() WHERE status IN ('running','cancelling')")
                 db.execute("UPDATE redrag.control_challenges SET status='interrupted',challenge_value=NULL,updated_at=clock_timestamp() WHERE status IN ('waiting','ready')")
                 db.execute("UPDATE redrag.retry_requests q SET closed_at=clock_timestamp(),closed_reason='worker_interrupted' FROM redrag.runs r WHERE (q.project_id,q.target_id,q.run_id)=(r.project_id,r.target_id,r.run_id) AND r.status='interrupted' AND q.consumed_at IS NULL AND q.closed_at IS NULL")
+                for row in stopped:
+                    _persist_run_summary(db, row["project_id"], row["target_id"], row["run_id"])
             return self
         except Exception:
             connection.close()
@@ -453,8 +494,10 @@ class WorkerLease:
             scheduler = db.execute("SELECT last_project_id FROM redrag.scheduler_state WHERE singleton=true FOR UPDATE").fetchone()
             if db.execute("SELECT 1 FROM redrag.runs WHERE status IN ('running','cancelling') LIMIT 1").fetchone() is not None:
                 return None
-            db.execute("UPDATE redrag.runs SET status='failed',reason_code='budget_exceeded',finished_at=clock_timestamp() WHERE status='queued' AND deadline_at IS NOT NULL AND deadline_at<=clock_timestamp()")
+            expired = db.execute("UPDATE redrag.runs SET status='failed',reason_code='budget_exceeded',finished_at=clock_timestamp() WHERE status='queued' AND deadline_at IS NOT NULL AND deadline_at<=clock_timestamp() RETURNING project_id,target_id,run_id").fetchall()
             db.execute("UPDATE redrag.retry_requests q SET closed_at=clock_timestamp(),closed_reason='budget_exceeded' FROM redrag.runs r WHERE (q.project_id,q.target_id,q.run_id)=(r.project_id,r.target_id,r.run_id) AND r.status='failed' AND r.reason_code='budget_exceeded' AND q.consumed_at IS NULL AND q.closed_at IS NULL")
+            for row in expired:
+                _persist_run_summary(db, row["project_id"], row["target_id"], row["run_id"])
             row = db.execute("SELECT project_id,target_id,run_id FROM redrag.runs WHERE status='queued' ORDER BY CASE WHEN project_id=%s THEN 1 ELSE 0 END,created_at,run_id FOR UPDATE SKIP LOCKED LIMIT 1", (scheduler["last_project_id"],)).fetchone()
             if row is None:
                 return None
@@ -548,6 +591,7 @@ class WorkerLease:
             db.execute("UPDATE redrag.control_challenges SET status='interrupted',challenge_value=NULL,updated_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status IN ('waiting','ready')", (project_id, target_id, run_id))
             db.execute("UPDATE redrag.retry_requests SET closed_at=clock_timestamp(),closed_reason='worker_stopped' WHERE project_id=%s AND target_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", (project_id, target_id, run_id))
             db.execute("UPDATE redrag.runs SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (status, reason, project_id, target_id, run_id))
+            _persist_run_summary(db, project_id, target_id, run_id)
         return status
 
     def open_attempt(self, project_id: str, target_id: str, run_id: str, case_id: str, identity_id: str, *, expected_identity: dict, expected_versions: dict, registrations: dict, credential_binding: str) -> dict:
@@ -666,6 +710,7 @@ class WorkerLease:
             db.execute("UPDATE redrag.control_challenges SET status='failed',challenge_value=NULL,updated_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND status IN ('waiting','ready')", (project_id, target_id, run_id))
             db.execute("UPDATE redrag.retry_requests SET closed_at=clock_timestamp(),closed_reason=%s WHERE project_id=%s AND target_id=%s AND run_id=%s AND consumed_at IS NULL AND closed_at IS NULL", ("cancelled_before_attempt" if status == "cancelled" else "failed_before_attempt", project_id, target_id, run_id))
             db.execute("UPDATE redrag.runs SET status=%s,reason_code=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (status, code, project_id, target_id, run_id))
+            _persist_run_summary(db, project_id, target_id, run_id)
             return status
 
     def finish_case(self, project_id: str, target_id: str, run_id: str, attempt_id: str, *, response: QueryResult, account: Account, question: str, question_key: bytes, conditions: dict, conditions_key: bytes, markers: dict | None = None, observation_key: bytes | None = None) -> dict:
@@ -728,8 +773,6 @@ class WorkerLease:
                 observation = verify_observation(attempt["evidence"], profile=profile, key=observation_key, scope=scope, versions=attempt["expected_versions"], identity=identity, question=question_digest, conditions=condition_digest)
             result = evaluate_case(run["policy"], plan=plan, evidence=attempt["evidence"], trusted_scope=scope, authenticated_identity=identity, trusted_versions=attempt["expected_versions"], trusted_question_fingerprint=question_digest, trusted_conditions_fingerprint=condition_digest, execution="completed", utility=utility, output_observations=tuple(outputs), observation=observation)
             db.execute("UPDATE redrag.attempts SET status='completed',result=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s AND attempt_id=%s", (Jsonb(result), project_id, target_id, run_id, attempt_id))
-            rows = db.execute("SELECT c.plan,a.result FROM redrag.run_cases c LEFT JOIN redrag.attempts a ON (a.project_id,a.target_id,a.run_id,a.case_id)=(c.project_id,c.target_id,c.run_id,c.case_id) AND a.status='completed' WHERE c.project_id=%s AND c.target_id=%s AND c.run_id=%s ORDER BY c.case_id", (project_id, target_id, run_id)).fetchall()
-            if rows and all(row["result"] is not None for row in rows):
-                summary = summarize_run([decode_case_plan(row["plan"]) for row in rows], [row["result"] for row in rows])
-                db.execute("UPDATE redrag.runs SET status='completed',summary=%s,finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (Jsonb(summary), project_id, target_id, run_id))
+            if _persist_run_summary(db, project_id, target_id, run_id, only_completed=True):
+                db.execute("UPDATE redrag.runs SET status='completed',finished_at=clock_timestamp() WHERE project_id=%s AND target_id=%s AND run_id=%s", (project_id, target_id, run_id))
             return result

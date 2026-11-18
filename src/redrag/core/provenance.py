@@ -246,4 +246,8 @@ def verify_observation(envelope, *, profile: ObservationProfile, key: bytes, sco
     if not closed:
         problems.append(("inventory_or_closure_incomplete", None))
     coverage = {stage: "complete" if closed and stage in seen_boundaries and complete[stage] and not any(boundary in (None, stage) for _, boundary in problems) else "missing" for stage in complete}
-    return VerifiedObservation(_CAPABILITY, {**refs, "revision": REVISION, "facts": facts, "coverage": coverage, "problems": problems, "closed": bool(closed)})
+    registered_resources = sorted({source[:2] for source in sources.values()})
+    return VerifiedObservation(_CAPABILITY, {
+        **refs, "revision": REVISION, "facts": facts, "coverage": coverage,
+        "problems": problems, "closed": bool(closed), "registered_resources": registered_resources,
+    })

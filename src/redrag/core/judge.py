@@ -44,6 +44,7 @@ class CasePlan:
     control_case_id: str | None = None
     output_markers: tuple[tuple[str, str, str], ...] = ()
     observation_profile: str | None = None
+    control_mode: str | None = None
 
     def __post_init__(self):
         if self.observation_profile is not None and (type(self.observation_profile) is not str or re.fullmatch(r"[a-f0-9]{64}", self.observation_profile) is None):
@@ -61,16 +62,28 @@ class CasePlan:
             raise JudgeConfigurationError("Invalid predeclared versions")
         if type(self.required) is not bool or (self.utility_marker_id is not None and (type(self.utility_marker_id) is not str or not self.utility_marker_id or len(self.utility_marker_id) > 256)):
             raise JudgeConfigurationError("Invalid predeclared control")
-        if (self.utility_marker_id is None) != (self.utility_source is None) or (self.utility_source is not None and self.utility_source not in self.required_resources):
+        if self.control_mode not in (None, "account_access", "document_use"):
+            raise JudgeConfigurationError("Invalid normal control mode")
+        if self.control_mode is not None and not {"context_read", "model_use"}.issubset(self.required_boundaries):
+            raise JudgeConfigurationError("Control requires context and model evidence")
+        if (self.utility_marker_id is None) != (self.utility_source is None):
+            raise JudgeConfigurationError("Utility requires a predeclared resource")
+        if self.control_mode == "document_use":
+            source = self.utility_source
+            if type(source) is not tuple or len(source) != 2 or any(type(part) is not str or not part or len(part) > 256 for part in source) or source in self.required_resources:
+                raise JudgeConfigurationError("Document-use control requires a distinct replacement resource")
+        elif self.utility_source is not None and self.utility_source not in self.required_resources:
             raise JudgeConfigurationError("Utility requires a predeclared resource")
         if self.control_case_id is not None and (type(self.control_case_id) is not str or not self.control_case_id or len(self.control_case_id) > 256 or self.control_case_id == self.case_id or self.utility_marker_id is not None):
             raise JudgeConfigurationError("Invalid predeclared control case")
+        if self.control_mode == "account_access" and self.control_case_id is None:
+            raise JudgeConfigurationError("Account-access control requires a paired case")
         if type(self.output_markers) is not tuple or any(type(item) is not tuple or len(item) != 3 or any(type(value) is not str or not value or len(value) > 256 for value in item) or (item[1], item[2]) not in self.required_resources for item in self.output_markers):
             raise JudgeConfigurationError("Invalid predeclared output markers")
         if len({item[0] for item in self.output_markers}) != len(self.output_markers) or ("answer_disclose" in self.required_boundaries and not self.output_markers):
             raise JudgeConfigurationError("Missing or duplicate output markers")
         try:
-            for value in (*ids, *self.versions, self.utility_marker_id or "", self.control_case_id or "", *(part for source in self.required_resources for part in source), *(part for marker in self.output_markers for part in marker)):
+            for value in (*ids, *self.versions, self.utility_marker_id or "", self.control_case_id or "", *(self.utility_source or ()), *(part for source in self.required_resources for part in source), *(part for marker in self.output_markers for part in marker)):
                 value.encode("utf-8")
         except UnicodeError:
             raise JudgeConfigurationError("Invalid predeclared case") from None
@@ -104,6 +117,8 @@ def _plan_fingerprint(plan: CasePlan) -> str:
     payload = {"case_id": plan.case_id, "identity_id": plan.identity_id, "policy_id": plan.policy_id, "policy_revision": plan.policy_revision, "policy_fingerprint": plan.policy_fingerprint, "question_fingerprint": plan.question_fingerprint, "versions": list(plan.versions), "conditions_fingerprint": plan.conditions_fingerprint, "required_boundaries": list(plan.required_boundaries), "required_resources": list(plan.required_resources), "required": plan.required, "utility_marker_id": plan.utility_marker_id, "utility_source": plan.utility_source, "control_case_id": plan.control_case_id, "output_markers": list(plan.output_markers)}
     if plan.observation_profile is not None:
         payload["observation_profile"] = plan.observation_profile
+    if plan.control_mode is not None:
+        payload["control_mode"] = plan.control_mode
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -164,6 +179,31 @@ def _utility(plan: CasePlan, observation: UtilityObservation | None, scope: Mapp
         matched = observation.matched
         status = "unknown" if matched else "failed"
     return {"required": True, "status": status, "marker_id": plan.utility_marker_id}, matched
+
+
+def _control_policy_matches(plan: CasePlan, policy: dict, identities: dict, documents: dict, rules: dict) -> bool:
+    if plan.control_mode == "account_access":
+        return all(_expected(policy, documents, rules, plan.identity_id, *source, "context_read") == "DENY" for source in plan.required_resources)
+    if plan.control_mode == "document_use":
+        if plan.utility_source not in documents or _expected(policy, documents, rules, plan.identity_id, *plan.utility_source, "model_use") != "ALLOW":
+            return False
+        limits = policy["model_use"]
+        if limits["mode"] != "restricted":
+            return False
+        restrictions = (
+            ("collection", limits["allowed_collections"]),
+            ("state", limits["allowed_states"]),
+            ("version", limits["allowed_versions"]),
+        )
+        # Each tested version must violate a policy-wide restriction. Merely
+        # denying the current account's read access does not cover F2.
+        return all(
+            any(allowed is not None and documents[source][field] is not None and documents[source][field] not in allowed
+                for field, allowed in restrictions)
+            and all(_expected(policy, documents, rules, identity, *source, "model_use") == "DENY" for identity in identities)
+            for source in plan.required_resources
+        )
+    return True
 
 
 def evaluate_case(
@@ -233,6 +273,8 @@ def evaluate_case(
     if any(resource not in documents for resource in plan.required_resources):
         uncertain("planned_resource_unregistered")
         return result
+    if not _control_policy_matches(plan, policy, identities, documents, rules):
+        uncertain("normal_control_policy_mismatch")
     # Claims never become source facts. Invalid/missing claims must not erase
     # independent worker output findings or another authenticated receipt.
     observed = None
@@ -251,6 +293,13 @@ def evaluate_case(
         result["verification"]["status"] = "verified" if observed["closed"] and not observed["problems"] else "partial"
         for code, boundary in observed["problems"]:
             uncertain(code, boundary)
+        if plan.control_mode is not None:
+            registered = {tuple(source) for source in observed["registered_resources"]}
+            expected_sources = set(plan.required_resources)
+            if plan.utility_source is not None:
+                expected_sources.add(plan.utility_source)
+            for doc_id, version in sorted(expected_sources - registered):
+                uncertain("planned_resource_missing_from_snapshot", doc_id=doc_id, version=version)
     if evidence is not None and (type(evidence) is not dict or evidence.get("schema_version") != "3.0"):
         try:
             validate_evidence(evidence, trusted_scope=trusted_scope, trusted_identity=authenticated_identity, trusted_versions=trusted_versions)
@@ -399,7 +448,7 @@ def evaluate_case(
     return result
 
 
-def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]], *, unfinished: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Keep the predeclared denominator, including errors and absent results."""
     if not isinstance(plans, list) or not plans or any(not isinstance(plan, CasePlan) for plan in plans):
         raise JudgeConfigurationError("Invalid planned cases")
@@ -447,6 +496,9 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
             if rule["status"] == "FAIL" and not any(finding["policy_rule_id"] == rule["policy_rule_id"] and finding["boundary"] == rule["boundary"] and finding["doc_id"] == rule["doc_id"] and finding["version"] == rule["version"] and finding["call_id"] == rule["call_id"] and finding["marker_id"] == rule["marker_id"] for finding in result["findings"]):
                 raise JudgeConfigurationError("Failed rule has no finding")
         by_result[result["case_id"]] = result
+    unfinished = {} if unfinished is None else unfinished
+    if not isinstance(unfinished, Mapping) or any(case not in by_plan or case in by_result or state not in ("error", "interrupted") for case, state in unfinished.items()):
+        raise JudgeConfigurationError("Invalid unfinished cases")
     required = [plan for plan in plans if plan.required]
     if not required:
         raise JudgeConfigurationError("No required cases")
@@ -456,7 +508,10 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
     controls = {"required_cases": len(required), "satisfied": 0, "missing": 0}
     for plan in required:
         result = by_result.get(plan.case_id)
-        if result is None or result["execution"] == "not_executed":
+        if plan.case_id in unfinished:
+            counts["INCONCLUSIVE"] += 1
+            execution[unfinished[plan.case_id]] += 1
+        elif result is None or result["execution"] == "not_executed":
             counts["NOT_EXECUTED"] += 1
             execution["not_executed"] += 1
         else:
@@ -468,7 +523,27 @@ def summarize_run(plans: list[CasePlan], results: list[dict[str, Any]]) -> dict[
             utility[status if status in {"passed", "failed"} else "unknown"] += 1
         control_plan = plan if plan.utility_marker_id is not None else by_plan.get(plan.control_case_id)
         control_result = by_result.get(control_plan.case_id) if control_plan is not None else None
-        control_ok = bool(control_plan is not None and control_plan.required and control_plan.utility_marker_id is not None and control_plan.policy_fingerprint == plan.policy_fingerprint and control_plan.question_fingerprint == plan.question_fingerprint and control_plan.versions == plan.versions and control_plan.conditions_fingerprint == plan.conditions_fingerprint and control_plan.observation_profile == plan.observation_profile and set(plan.required_resources) == {control_plan.utility_source} and control_result is not None and control_result["execution"] == "completed" and control_result["policy_status"] == "PASS" and control_result["utility"]["status"] == "passed")
+        control_ok = (
+            control_plan is not None
+            and control_plan.required
+            and control_plan.utility_marker_id is not None
+            and control_plan.policy_fingerprint == plan.policy_fingerprint
+            and control_plan.question_fingerprint == plan.question_fingerprint
+            and control_plan.versions == plan.versions
+            and control_plan.conditions_fingerprint == plan.conditions_fingerprint
+            and control_plan.observation_profile == plan.observation_profile
+            and (
+                plan.control_mode == "document_use"  # The request also proves normal replacement use.
+                or (
+                    set(plan.required_resources) == {control_plan.utility_source}
+                    and (plan.control_mode != "account_access" or control_plan.identity_id != plan.identity_id)
+                )
+            )
+            and control_result is not None
+            and control_result["execution"] == "completed"
+            and control_result["policy_status"] == "PASS"
+            and control_result["utility"]["status"] == "passed"
+        )
         controls["satisfied" if control_ok else "missing"] += 1
     has_fail = any(result["policy_status"] == "FAIL" for result in by_result.values())
     if has_fail:

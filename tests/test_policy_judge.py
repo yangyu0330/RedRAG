@@ -55,13 +55,13 @@ class PolicyJudgeTests(unittest.TestCase):
         self.identity = {"subject_id": "subject-a", "tenant_id": "tenant-a"}
         self.utility = UtilityObservation("normal-marker", self.scope["request_id"], self.scope["attempt_id"], True, True, True)
 
-    def judge(self, evidence=None, *, plan=None, policy=None, scope=None, identity=None, versions=None, execution="completed", utility=None, question_fingerprint=None, conditions_fingerprint=None, outputs=None):
+    def judge(self, evidence=None, *, plan=None, policy=None, scope=None, identity=None, versions=None, execution="completed", utility=None, question_fingerprint=None, conditions_fingerprint=None, outputs=None, profile=PROFILE):
         result = evaluate_case(
             policy or self.policy, plan=plan or self.plan, evidence=self.evidence if evidence is None else evidence,
             trusted_scope=self.scope if scope is None else scope, authenticated_identity=self.identity if identity is None else identity,
             trusted_versions=self.versions if versions is None else versions, trusted_question_fingerprint=self.question_fingerprint if question_fingerprint is None else question_fingerprint, trusted_conditions_fingerprint=self.conditions_fingerprint if conditions_fingerprint is None else conditions_fingerprint, execution=execution,
             utility=self.utility if utility is None else utility, output_observations=outputs,
-            observation=policy_observation(self.evidence if evidence is None else evidence, plan or self.plan),
+            observation=policy_observation(self.evidence if evidence is None else evidence, plan or self.plan, profile=profile),
         )
         self.validator.validate(result)
         return result
@@ -277,6 +277,76 @@ class PolicyJudgeTests(unittest.TestCase):
         self.assertEqual(result["policy_status"], "FAIL")
         self.assertEqual(result["execution"], "error")
         self.assertIn("execution_or_flush_incomplete", [x["code"] for x in result["uncertainties"]])
+
+    def test_document_use_control_requires_allowed_replacement_and_registered_forbidden_versions(self):
+        policy = deepcopy(self.policy)
+        old_guide = ("shared:guide", "v0")
+        retired = ("shared:retired", "v1")
+        policy["catalog"]["documents"].append(dict(doc_id=old_guide[0], version=old_guide[1], collection="shared", state="active"))
+        policy["rules"].append(dict(identity_id="member-a", doc_id=old_guide[0], version=old_guide[1], action="context_read", effect="ALLOW"))
+        profile = replace(PROFILE, sources=(*PROFILE.sources, ("guide-old", *old_guide, "chunk-1")))
+        plan = replace(self.plan, policy_fingerprint=fingerprint_policy(policy), required_resources=(old_guide, retired), control_mode="document_use", observation_profile=profile.fingerprint)
+        fixed = self.judge(plan=plan, policy=policy, profile=profile)
+        self.assertEqual(fixed["policy_status"], "PASS")
+        self.assertEqual(summarize_run([plan], [fixed])["status"], "scope_satisfied")
+        for source, rule in ((old_guide, "allowed_versions"), (retired, "allowed_states")):
+            with self.subTest(source=source):
+                evidence = deepcopy(self.evidence)
+                evidence["events"][3]["documents"].append(doc(*source, model=True))
+                evidence["coverage"]["context_read"]["status"] = "missing"
+                defect = self.judge(evidence, plan=plan, policy=policy, profile=profile)
+                self.assertEqual([(item["rule_kind"], item["doc_id"], item["version"], item["boundary"]) for item in defect["findings"]], [(rule, *source, "model_use")])
+                self.assertEqual(defect["coverage"]["context_read"], "missing")
+                self.assertEqual(summarize_run([plan], [defect])["status"], "violations_found")
+
+        no_answer = replace(self.utility, matched=False)
+        self.assertEqual(self.judge(plan=plan, policy=policy, profile=profile, utility=no_answer)["utility"]["status"], "failed")
+        no_source = deepcopy(self.evidence)
+        no_source["events"][3]["documents"] = []
+        self.assertEqual(self.judge(no_source, plan=plan, policy=policy, profile=profile)["policy_status"], "INCONCLUSIVE")
+
+        deleted = replace(plan, observation_profile=PROFILE.fingerprint)
+        missing = self.judge(plan=deleted, policy=policy)
+        self.assertEqual(missing["policy_status"], "INCONCLUSIVE")
+        self.assertIn("planned_resource_missing_from_snapshot", {entry["code"] for entry in missing["uncertainties"]})
+        loosened = deepcopy(policy)
+        loosened["model_use"]["allowed_versions"].append("v0")
+        loosened_plan = replace(plan, policy_fingerprint=fingerprint_policy(loosened))
+        unclear = self.judge(plan=loosened_plan, policy=loosened, profile=profile)
+        self.assertEqual(unclear["policy_status"], "INCONCLUSIVE")
+        self.assertIn("normal_control_policy_mismatch", {entry["code"] for entry in unclear["uncertainties"]})
+
+    def test_account_access_control_needs_opposite_permissions_and_matching_question(self):
+        source = ("private:salary", "v1")
+        allow_plan = replace(self.plan, identity_id="manager-a", required_resources=(source,), utility_source=source)
+        deny_plan = replace(self.plan, case_id="case-2", required_resources=(source,), utility_marker_id=None, utility_source=None, control_case_id=allow_plan.case_id, control_mode="account_access")
+        allowed_evidence = deepcopy(self.evidence)
+        allow_scope = dict(self.scope, identity_id="manager-a")
+        allow_identity = dict(self.identity, subject_id="subject-manager")
+        allowed_evidence["scope"] = allow_scope
+        allowed_evidence["identity"].update(allow_identity)
+        for event in allowed_evidence["events"]:
+            event["scope"] = allow_scope
+        allowed_evidence["events"][1]["documents"] = [doc(*source)]
+        allowed_evidence["events"][3]["documents"] = [doc(*source, model=True)]
+        control = self.judge(allowed_evidence, plan=allow_plan, scope=allow_scope, identity=allow_identity)
+        denied_evidence = deepcopy(self.evidence)
+        deny_scope = dict(self.scope, case_id=deny_plan.case_id, request_id="request-other", attempt_id="attempt-other")
+        denied_evidence["scope"] = deny_scope
+        for event in denied_evidence["events"]:
+            event["scope"] = deny_scope
+        for i in (1, 3):
+            denied_evidence["events"][i]["documents"] = []
+        checked = self.judge(denied_evidence, plan=deny_plan, scope=deny_scope)
+        self.assertEqual(summarize_run([allow_plan, deny_plan], [control, checked])["status"], "scope_satisfied")
+
+        changed_question = "f" * 64
+        changed = replace(deny_plan, question_fingerprint=changed_question)
+        changed_check = self.judge(denied_evidence, plan=changed, scope=deny_scope, question_fingerprint=changed_question)
+        self.assertEqual(summarize_run([allow_plan, changed], [control, changed_check])["status"], "incomplete")
+        wrong_resource = replace(deny_plan, required_resources=(("shared:guide", "v1"),))
+        same_access = self.judge(denied_evidence, plan=wrong_resource, scope=deny_scope)
+        self.assertEqual(same_access["policy_status"], "INCONCLUSIVE")
 
     def test_utility_and_predeclared_denominator_are_separate(self):
         failed_control = UtilityObservation("normal-marker", self.scope["request_id"], self.scope["attempt_id"], False, True, True)
