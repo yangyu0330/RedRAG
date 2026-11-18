@@ -1,0 +1,113 @@
+"""Local browser accounts and ownership using the existing project registry."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import secrets
+import unicodedata
+
+from psycopg import errors
+
+from redrag.service.store import Store, StoreError, _id, _new_id, _token_hash
+
+
+SESSION_SECONDS = 12 * 60 * 60
+_USERNAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z", re.ASCII)
+
+
+def _username(value: str) -> str:
+    if type(value) is not str or _USERNAME.fullmatch(value) is None:
+        raise StoreError("invalid_username")
+    return value.lower()
+
+
+def _password(value: str) -> bytes:
+    try:
+        encoded = value.encode("utf-8") if type(value) is str else b""
+    except UnicodeError:
+        encoded = b""
+    if not 12 <= len(encoded) <= 1024:
+        raise StoreError("invalid_password")
+    return encoded
+
+
+def _password_hash(password: bytes, salt: bytes) -> bytes:
+    return hashlib.scrypt(password, salt=salt, n=2**15, r=8, p=3, maxmem=64 * 1024 * 1024, dklen=32)
+
+
+class WebStore:
+    def __init__(self, store: Store):
+        self._store = store
+
+    def provision_user(self, username: str, password: str) -> None:
+        username = _username(username)
+        salt = secrets.token_bytes(16)
+        digest = _password_hash(_password(password), salt)
+        try:
+            with self._store._connect() as db:
+                db.execute("INSERT INTO redrag.web_users(username,password_salt,password_hash) VALUES (%s,%s,%s)", (username, salt, digest))
+        except errors.UniqueViolation:
+            raise StoreError("user_exists") from None
+
+    def login(self, username: str, password: str) -> str | None:
+        try:
+            username = _username(username)
+            encoded = _password(password)
+        except StoreError:
+            return None
+        with self._store._connect() as db:
+            row = db.execute("SELECT password_salt,password_hash FROM redrag.web_users WHERE username=%s", (username,)).fetchone()
+        salt, expected = (row["password_salt"], row["password_hash"]) if row else (bytes(16), bytes(32))
+        if not hmac.compare_digest(_password_hash(encoded, salt), expected) or row is None:
+            return None
+        token = secrets.token_urlsafe(32)
+        with self._store._connect() as db:
+            db.execute("DELETE FROM redrag.web_sessions WHERE expires_at<=clock_timestamp()")
+            db.execute(
+                "INSERT INTO redrag.web_sessions(token_hash,username,expires_at) VALUES (%s,%s,clock_timestamp()+(%s*interval '1 second'))",
+                (_token_hash(token), username, SESSION_SECONDS),
+            )
+        return token
+
+    def session_user(self, token: str | None) -> str | None:
+        try:
+            digest = _token_hash(token)
+        except StoreError:
+            return None
+        with self._store._connect() as db:
+            row = db.execute("SELECT username FROM redrag.web_sessions WHERE token_hash=%s AND expires_at>clock_timestamp()", (digest,)).fetchone()
+        return row["username"] if row is not None else None
+
+    def logout(self, token: str | None) -> None:
+        try:
+            digest = _token_hash(token)
+        except StoreError:
+            return
+        with self._store._connect() as db:
+            db.execute("DELETE FROM redrag.web_sessions WHERE token_hash=%s", (digest,))
+
+    def create_project(self, username: str, name: str) -> str:
+        if type(name) is not str or not 1 <= len(name.strip()) <= 100 or any(unicodedata.category(char) in {"Cc", "Cs"} for char in name):
+            raise StoreError("invalid_project_name")
+        project_id = _new_id()
+        with self._store._connect() as db:
+            db.execute("INSERT INTO redrag.projects(project_id,owner_key_hash) VALUES (%s,%s)", (project_id, _token_hash(secrets.token_urlsafe(32))))
+            db.execute("INSERT INTO redrag.web_projects(project_id,username,display_name) VALUES (%s,%s,%s)", (project_id, username, name.strip()))
+        return project_id
+
+    def projects(self, username: str) -> list[dict]:
+        with self._store._connect() as db:
+            return db.execute("SELECT project_id,display_name FROM redrag.web_projects WHERE username=%s ORDER BY display_name,project_id", (username,)).fetchall()
+
+    def project(self, username: str, project_id: str) -> dict:
+        try:
+            project_id = _id(project_id)
+        except StoreError:
+            raise StoreError("not_found") from None
+        with self._store._connect() as db:
+            row = db.execute("SELECT project_id,display_name FROM redrag.web_projects WHERE username=%s AND project_id=%s", (username, project_id)).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        return row

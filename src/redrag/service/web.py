@@ -1,0 +1,213 @@
+"""Loopback-only web workspace backed by the RedRAG PostgreSQL store."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+from html import escape
+import os
+from urllib.parse import parse_qsl
+import warnings
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
+import uvicorn
+
+from redrag.service.store import Store, StoreError
+from redrag.service.web_store import SESSION_SECONDS, WebStore
+
+
+_COOKIE = "redrag_session"
+_STYLE = """
+:root { color-scheme: light dark; font: 1rem/1.55 system-ui, sans-serif; }
+body { margin: 0; }
+header, main { max-width: 68rem; margin: 0 auto; padding: 1rem 1.25rem; }
+header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid GrayText; }
+h1, h2 { line-height: 1.2; }
+form, .fields { display: grid; gap: .7rem; justify-items: start; }
+label { display: grid; gap: .25rem; width: min(100%, 32rem); }
+input, textarea, select, button { box-sizing: border-box; font: inherit; padding: .45rem .65rem; }
+input, textarea, select { width: 100%; }
+button { cursor: pointer; }
+.error { border-inline-start: .25rem solid #d64a37; padding-inline-start: .7rem; }
+.muted { color: GrayText; }
+ul, ol { padding-inline-start: 1.5rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+"""
+
+
+def _page(title: str, body: str, *, user: str | None = None, status: int = 200) -> HTMLResponse:
+    actions = '<form action="/logout" method="post"><button>로그아웃</button></form>' if user else ""
+    return HTMLResponse(
+        '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>{escape(title)} · RedRAG</title><link rel="stylesheet" href="/workspace.css"></head>'
+        f'<body><header><a href="/">RedRAG</a>{actions}</header>'
+        f'<main><h1>{escape(title)}</h1>{body}</main></body></html>',
+        status_code=status,
+    )
+
+
+def _login_page(error: bool = False) -> HTMLResponse:
+    message = '<p class="error" role="alert">로그인 정보를 확인하세요.</p>' if error else ""
+    return _page("로그인", message + """
+        <form action="/login" method="post">
+          <label>사용자 이름<input name="username" autocomplete="username" maxlength="64" required></label>
+          <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+          <button>로그인</button>
+        </form>
+        """, status=401 if error else 200)
+
+
+async def _form(request: Request, expected: set[str], *, limit: int = 8192) -> dict[str, str]:
+    try:
+        if request.headers.get("content-type", "").split(";", 1)[0] != "application/x-www-form-urlencoded":
+            raise ValueError
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > limit:
+                raise ValueError
+            data.extend(chunk)
+        pairs = parse_qsl(data.decode("ascii"), keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=len(expected))
+        values = dict(pairs)
+        if len(pairs) == len(values) and values.keys() == expected:
+            return values
+    except (ValueError, UnicodeError, ClientDisconnect):
+        pass
+    raise StoreError("invalid_form")
+
+
+def create_web(store: Store, *, port: int) -> FastAPI:
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise ValueError("Invalid local web port")
+    host = f"127.0.0.1:{port}"
+    origin = f"http://{host}"
+    workspace = WebStore(store)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def local_request(request: Request, call_next):
+        if request.client is None or request.client.host != "127.0.0.1" or request.headers.getlist("host") != [host]:
+            response = PlainTextResponse("Local workspace only", status_code=400)
+        elif request.method not in {"GET", "HEAD"} and request.headers.getlist("origin") != [origin]:
+            response = PlainTextResponse("Invalid origin", status_code=403)
+        else:
+            response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        return response
+
+    @app.exception_handler(StoreError)
+    async def store_error(_request: Request, error: StoreError):
+        if error.code == "not_found":
+            return _page("찾을 수 없음", '<a href="/">프로젝트 목록</a>', status=404)
+        if error.code in {"invalid_form", "invalid_project_name"}:
+            return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        return PlainTextResponse("Workspace unavailable", status_code=503)
+
+    @app.exception_handler(psycopg.Error)
+    async def database_error(_request: Request, _error: Exception):
+        return PlainTextResponse("Workspace unavailable", status_code=503)
+
+    def require_user(request: Request) -> str:
+        user = workspace.session_user(request.cookies.get(_COOKIE))
+        if user is None:
+            raise HTTPException(status_code=303, headers={"Location": "/login"})
+        return user
+
+    @app.get("/workspace.css")
+    def css():
+        return PlainTextResponse(_STYLE, media_type="text/css")
+
+    @app.get("/login")
+    def login_page():
+        return _login_page()
+
+    @app.post("/login")
+    async def login(request: Request):
+        fields = await _form(request, {"username", "password"})
+        token = await run_in_threadpool(workspace.login, fields["username"], fields["password"])
+        if token is None:
+            return _login_page(error=True)
+        await run_in_threadpool(workspace.logout, request.cookies.get(_COOKIE))
+        response = RedirectResponse("/", status_code=303)
+        response.set_cookie(_COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict")
+        return response
+
+    @app.post("/logout")
+    def logout(request: Request):
+        workspace.logout(request.cookies.get(_COOKIE))
+        response = RedirectResponse("/login", status_code=303)
+        response.delete_cookie(_COOKIE, httponly=True, samesite="strict")
+        return response
+
+    @app.get("/")
+    def home(user: str = Depends(require_user)):
+        rows = "".join(
+            f'<li><a href="/projects/{row["project_id"]}">{escape(row["display_name"])}</a></li>'
+            for row in workspace.projects(user)
+        )
+        project_list = f"<ul>{rows}</ul>" if rows else "<p>등록된 프로젝트가 없습니다.</p>"
+        return _page("프로젝트", project_list + """
+            <h2>새 프로젝트</h2>
+            <form action="/projects" method="post">
+              <label>프로젝트 이름<input name="name" maxlength="100" required></label>
+              <button>프로젝트 만들기</button>
+            </form>
+            """, user=user)
+
+    @app.post("/projects")
+    async def create_project(request: Request, user: str = Depends(require_user)):
+        fields = await _form(request, {"name"})
+        project_id = await run_in_threadpool(workspace.create_project, user, fields["name"])
+        return RedirectResponse(f"/projects/{project_id}", status_code=303)
+
+    @app.get("/projects/{project_id}")
+    def project(project_id: str, user: str = Depends(require_user)):
+        row = workspace.project(user, project_id)
+        return _page(row["display_name"], f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>', user=user)
+
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description="RedRAG local web workspace")
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    user_parser = subcommands.add_parser("add-user")
+    user_parser.add_argument("username")
+    server_parser = subcommands.add_parser("serve")
+    server_parser.add_argument("--port", type=int, default=8787)
+    args = parser.parse_args()
+    try:
+        conninfo = os.environ.get("REDRAG_WEB_DATABASE_URL", "")
+        db = conninfo_to_dict(conninfo)
+        if db.get("host") != "127.0.0.1" or db.get("hostaddr", "127.0.0.1") != "127.0.0.1" or "service" in db:
+            raise StoreError("local_database_required")
+        store = Store(conninfo)
+        store.migrate()
+        if args.command == "add-user":
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                password = getpass.getpass("Password: ")
+                confirm = getpass.getpass("Confirm password: ")
+            if password != confirm:
+                raise StoreError("password_confirmation_mismatch")
+            WebStore(store).provision_user(args.username, password)
+            print("Local user created")
+        else:
+            app = create_web(store, port=args.port)
+            uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)
+    except StoreError as error:
+        raise SystemExit(error.code) from None
+    except (psycopg.Error, ValueError, getpass.GetPassWarning, EOFError):
+        raise SystemExit("Local workspace could not start") from None
+
+
+if __name__ == "__main__":
+    main()
