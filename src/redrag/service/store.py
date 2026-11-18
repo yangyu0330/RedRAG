@@ -321,6 +321,14 @@ class Store:
             ]
             if include_manifest:
                 row["manifest"] = {planned["case_id"]: planned["plan"] for planned in plans}
+                policy = db.execute(
+                    """
+                    SELECT snapshot FROM redrag.policies
+                    WHERE (project_id,target_id,policy_id,revision,fingerprint)=(%s,%s,%s,%s,%s)
+                    """,
+                    (project_id, row["target_id"], row["policy_id"], row["policy_revision"], row["policy_fingerprint"]),
+                ).fetchone()
+                row["policy_snapshot"] = policy["snapshot"] if policy is not None else None
             row["attempts"] = db.execute("SELECT attempt_id,case_id,status,reason_code,target_post_started,evidence_received_at,purged_at,result FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY created_at,attempt_id", (project_id, row["target_id"], run_id)).fetchall()
             # Preserve old artifacts verbatim; expose their historical assurance
             # separately instead of retroactively signing or deleting results.

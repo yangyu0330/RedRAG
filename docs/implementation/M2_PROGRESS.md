@@ -57,6 +57,12 @@ uv run --locked python -m redrag.service.web serve --port 8787
 - 격리 PostgreSQL의 기존 코드에서 중복 표시 두 건이 수락되고 불명 상태의 대상이 다시 큐에서 선택되는 것을 각각 재현했다. 변경 후 영향 범위 시험 5개에서 새 실행·재시도 차단, 동시 표시 1회, 워커 재시작, 이력, 소유권을 확인했다. 재현에 `uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -v`를 사용한다. [회귀 시험](../../tests/test_service_postgres.py)
 - 합성 전송 표시를 저장한 뒤 격리 PostgreSQL을 실제 재시작했다. 시작 시각 변화, 잠금 근거 유지, 대기 실행 호출 0회와 Edge 결과 화면의 상태 확인 필요 표시를 검증했다. 다른 소유자의 결과 조회는 404였다. 검증 전 과정은 8.422초였고 대상 앱 및 실제 모델 호출은 0회였다.
 
+## #42 저장된 기대 정책과 검사 범위 비교
+
+- 비교 화면에서는 실행에 고정된 두 정책 스냅샷을 조회한다. 같은 대상에서 이전 계획에 있던 계정의 등록 신분과 문서 버전이 일치할 때 DENY → ALLOW가 된 사용 단계를 표시한다. 규칙 순서 변경과 등록 신분 변경을 정책 완화와 구분한다.
+- 정책 카탈로그에서 제외된 문서·버전, 사례에서 제외된 문서·버전과 줄어든 필수 관측 범위를 각각 표시한다. 저장된 계획으로 확인한 차이이며 실제 앱 자료 상태, 소스 변경, 초기 상태와 실행 증거는 별도 확인 항목이다.
+- 격리 PostgreSQL을 사용한 `uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v` 7개가 통과했다. Edge 157.0.4341.60의 `uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_checks`에서 8개 점검을 통과했다. 합성 정책·자료·관측 범위를 바꾼 실행 기록의 비교를 포함한다. 실제 브라우저 검증은 9.390초였고 모델 호출은 0회였다. [브라우저 검사](../../experiments/m2_workspace/browser_checks.py)
+
 ## 남은 M2 수용 조건
 
 - 일반 웹 설정에서 대상 앱 URL·매핑·실제 계정·세션·관측기를 등록하고 워커가 실행하는 연결은 미완료다. 검사→실제 앱 수정→같은 조건의 새 실행과 F1/F2 대표 실제 모델 검증이 남아 있다. 자동으로 권한 우회나 문서 노출을 재현하는 경로는 진행할 수 없다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
