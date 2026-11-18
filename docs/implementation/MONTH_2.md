@@ -1,0 +1,18 @@
+# M2 로컬 수용 조건
+
+상위 추적 [#27](https://github.com/yangyu0330/RedRAG/issues/27) · [제품 목표](../PRODUCT_CHARTER.md) · [구현 계획](../DELIVERY_PLAN.md) · [검증 기록](M2_PROGRESS.md)
+
+시작 기준은 M1의 main `adfa392`와 [M1 로컬 검증](M1_10_VALIDATION.md)이다. 새 증거는 [v3 출처 검증 계약](SOURCE_PROVENANCE.md)과 독립 정책을 사용한다.
+
+| 이슈 | 코드를 반영하기 전에 확인할 조건 | 선행 |
+| :-- | :-- | :-- |
+| [#28](https://github.com/yangyu0330/RedRAG/issues/28) | F1의 허용 계정 대조, F2의 대체 버전 확인, 중단·취소·예산 소진과 미실행 집계 | #8, #9, #11, #25 |
+| [#29](https://github.com/yangyu0330/RedRAG/issues/29) | 로그인·로그아웃과 프로젝트 생성. 실제 브라우저와 PostgreSQL에서 두 소유자 격리 확인 | #9 |
+| [#30](https://github.com/yangyu0330/RedRAG/issues/30) | 소유자 결과·증거 조회, 최초/후속 시도 표기, 저장된 조건 비교 | #28, #29 |
+| [#31](https://github.com/yangyu0330/RedRAG/issues/31) | 지원 형식 가져오기와 별도 저장, 다른 프로젝트 범위·중복·형식·출처 검증 | #29, #30 |
+| [#32](https://github.com/yangyu0330/RedRAG/issues/32) | F4 원문·인용의 관측 증거 및 독립 정책 검토 | #28, #31 |
+| [#23](https://github.com/yangyu0330/RedRAG/issues/23) | 상태 readback·복구 확인과 명시적 재시도, 이전 시도·예산·잠금의 영속성 | #9 |
+
+M2 완료에는 등록한 앱의 웹 검사 → 증거 → 수정 → 같은 조건의 새 실행, F4 실제 앱 관측과 #23 복구 실증이 추가로 필요하다. 권한 우회와 문서 노출을 자동 재현하는 실행 경로는 이 작업에서 진행할 수 없어 해당 조건을 #27에 남긴다.
+
+병합은 현재 PR 커밋의 원격 CI와 선행 PR 반영을 확인한 뒤 진행한다. 공개 전 후속은 외부 개발자의 자가 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 인증 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)이다.

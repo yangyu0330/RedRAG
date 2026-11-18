@@ -616,6 +616,8 @@ class ServicePostgresTests(unittest.TestCase):
             before = self.store.get_run(self.project, run_id)
             self.assertEqual(before["calls_used"], 2)
             self.assertFalse(before["attempts"][0]["target_post_started"])
+            self.assertEqual(before["summary"]["execution_counts"]["error"], 1)
+            self.assertEqual(before["summary"]["policy_counts"]["INCONCLUSIVE"], 1)
             retry_url = f"/v1/projects/{self.project}/runs/{run_id}/retry"
             self.assertEqual(self.client.post(retry_url, json={"case_id": "case-1"}, headers=self.headers(self.other_owner)).status_code, 404)
             response = self.client.post(retry_url, json={"case_id": "case-1"}, headers=self.headers(self.owner))
@@ -641,9 +643,59 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertEqual(state["retries"][0]["prior_run_status"], "failed")
             self.assertIsNotNone(state["retries"][0]["consumed_at"])
             self.assertEqual(state["summary"]["status"], "incomplete")
+            self.assertEqual(state["summary"]["execution_counts"]["completed"], 1)
             self.assertEqual(state["first_attempt_policy_counts"]["NOT_COMPLETED"], 1)
         finally:
             server.shutdown(); server.server_close(); thread.join(3)
+
+    def test_partial_summary_is_persisted_and_returned_for_each_terminal_path(self):
+        for terminal in ("stop", "restart", "cancel", "budget"):
+            with self.subTest(terminal=terminal):
+                plans = self.plans(3)
+                plans[0]["required_boundaries"].append("answer_disclose")
+                plans[0]["output_markers"] = [["test-marker", "private:salary", "v1"]]
+                run_id = self.store.enqueue(self.project, self.target, self.policy["policy_id"], self.policy["revision"], cases=plans, call_limit=1, run_seconds=300)
+                self.runs.append(run_id)
+                scope = self.start(run_id)
+                account = Account("member-a", "subject-a", "tenant-a", self.target_config.query_url, "bearer", "synthetic-token-a")
+                response = QueryResult(scope=scope, answer="synthetic-report-marker", evidence_status="missing", evidence=None)
+                result = self.worker.finish_case(
+                    self.project, self.target, run_id, scope["attempt_id"], response=response, account=account,
+                    question="synthetic question", question_key=b"q" * 32, conditions=self.conditions(),
+                    conditions_key=b"c" * 32, markers={"test-marker": ("synthetic-report-marker", True)},
+                )
+                self.assertEqual(result["policy_status"], "FAIL")
+                if terminal == "restart":
+                    self.worker.__exit__(None, None, None)
+                    self.worker = self.store.worker().__enter__()
+                elif terminal == "stop":
+                    self.worker.interrupt(self.project, self.target, run_id)
+                elif terminal == "cancel":
+                    self.store.cancel(self.project, run_id)
+                    self.worker.interrupt(self.project, self.target, run_id)
+                else:
+                    self.worker.reserve_call(self.project, self.target, run_id)
+                    self.worker.finish_without_success(self.project, self.target, run_id, reason="budget_exceeded")
+                self.worker.__exit__(None, None, None)
+                self.worker = None
+                with self.store._connect() as db:
+                    stored = db.execute("SELECT status,reason_code,summary FROM redrag.runs WHERE project_id=%s AND run_id=%s", (self.project, run_id)).fetchone()
+                expected = {
+                    "stop": ("interrupted", "worker_stopped"),
+                    "restart": ("interrupted", "worker_restarted"),
+                    "cancel": ("cancelled", "cancelled"),
+                    "budget": ("failed", "budget_exceeded"),
+                }
+                self.assertEqual((stored["status"], stored["reason_code"]), expected[terminal])
+                self.assertEqual(stored["summary"]["status"], "violations_found")
+                self.assertEqual(stored["summary"]["policy_counts"], {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 0, "NOT_EXECUTED": 2})
+                with TestClient(create_api(Store(DB))) as fresh:
+                    saved = fresh.get(f"/v1/projects/{self.project}/runs/{run_id}", headers=self.headers(self.owner)).json()
+                self.assertEqual(saved["summary"], stored["summary"])
+                self.assertEqual(saved["first_attempt_policy_counts"]["FAIL"], 1)
+                self.assertEqual(saved["first_attempt_policy_counts"]["NOT_EXECUTED"], 2)
+                self.assertEqual(saved["attempts"][0]["result"], result)
+                self.assertNotIn("synthetic-report-marker", json.dumps(saved))
 
     def test_retry_refuses_a_possibly_sent_post_until_state_is_verified(self):
         run_id = self.enqueue(case_limit=1)
