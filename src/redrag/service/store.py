@@ -152,6 +152,17 @@ def _persist_run_summary(db, project_id: str, target_id: str, run_id: str, *, on
     return completed
 
 
+def _target_cleanup_required(db, project_id: str, target_id: str) -> dict | None:
+    return db.execute(
+        """
+        SELECT run_id, attempt_id, reason FROM redrag.target_cleanup_required
+        WHERE project_id=%s AND target_id=%s
+        ORDER BY finished_at, run_id, attempt_id LIMIT 1
+        """,
+        (project_id, target_id),
+    ).fetchone()
+
+
 class Store:
     def __init__(self, conninfo: str):
         if type(conninfo) is not str or not conninfo:
@@ -169,7 +180,7 @@ class Store:
             "001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql",
             "005_queue_fairness.sql", "006_secret_references.sql", "007_explicit_retry.sql",
             "008_retry_credential_binding.sql", "009_control_challenges.sql", "010_retry_before_attempt.sql",
-            "011_web_projects.sql", "012_web_archives.sql",
+            "011_web_projects.sql", "012_web_archives.sql", "013_target_cleanup_required.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)
@@ -283,6 +294,8 @@ class Store:
             policy = db.execute("SELECT fingerprint,snapshot FROM redrag.policies WHERE project_id=%s AND target_id=%s AND policy_id=%s AND revision=%s", (project_id, target_id, policy_id, revision)).fetchone()
             if policy is None:
                 raise StoreError("not_found")
+            if _target_cleanup_required(db, project_id, target_id) is not None:
+                raise StoreError("state_check_required")
             identities = {entry["identity_id"] for entry in policy["snapshot"]["identities"]}
             catalog = {(entry["doc_id"], entry["version"]) for entry in policy["snapshot"]["catalog"]["documents"]}
             if any(plan.policy_id != policy_id or plan.policy_revision != revision or plan.policy_fingerprint != policy["fingerprint"] or plan.identity_id not in identities or not set(plan.required_resources).issubset(catalog) for plan in plans):
@@ -299,6 +312,7 @@ class Store:
             row = db.execute("SELECT project_id,target_id,run_id,status,policy_id,policy_revision,policy_fingerprint,case_limit,call_limit,run_seconds,calls_used,reason_code,summary,purged_at,created_at,started_at,finished_at FROM redrag.runs WHERE project_id=%s AND run_id=%s", (project_id, run_id)).fetchone()
             if row is None:
                 raise StoreError("not_found")
+            row["cleanup_required"] = _target_cleanup_required(db, project_id, row["target_id"])
             plans = db.execute("SELECT case_id,plan,plan_fingerprint FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, row["target_id"], run_id)).fetchall()
             row["planned_cases"] = [
                 {"case_id": planned["case_id"], "identity_id": planned["plan"]["identity_id"],
@@ -376,6 +390,8 @@ class Store:
                 raise StoreError("invalid_state")
             if run["purged_at"] is not None:
                 raise StoreError("invalid_state")
+            if _target_cleanup_required(db, project_id, run["target_id"]) is not None:
+                raise StoreError("state_check_required")
             if not run["in_time"] or run["calls_used"] >= run["call_limit"]:
                 raise StoreError("budget_exceeded")
             if run["unscoped_post_started"] or db.execute("SELECT 1 FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s AND target_post_started LIMIT 1", (project_id, run["target_id"], run_id)).fetchone() is not None:
@@ -503,12 +519,39 @@ class WorkerLease:
     def claim(self) -> dict | None:
         self._check()
         with self._store._connect() as db:
+            db.execute("SELECT pg_advisory_xact_lock(%s,%s)", _QUEUE_LOCK)
             scheduler = db.execute("SELECT last_project_id FROM redrag.scheduler_state WHERE singleton=true FOR UPDATE").fetchone()
             if db.execute("SELECT 1 FROM redrag.runs WHERE status IN ('running','cancelling') LIMIT 1").fetchone() is not None:
                 return None
-            expired = db.execute("UPDATE redrag.runs SET status='failed',reason_code='budget_exceeded',finished_at=clock_timestamp() WHERE status='queued' AND deadline_at IS NOT NULL AND deadline_at<=clock_timestamp() RETURNING project_id,target_id,run_id").fetchall()
-            db.execute("UPDATE redrag.retry_requests q SET closed_at=clock_timestamp(),closed_reason='budget_exceeded' FROM redrag.runs r WHERE (q.project_id,q.target_id,q.run_id)=(r.project_id,r.target_id,r.run_id) AND r.status='failed' AND r.reason_code='budget_exceeded' AND q.consumed_at IS NULL AND q.closed_at IS NULL")
-            for row in expired:
+            stopped = db.execute(
+                """
+                WITH queued AS (
+                    SELECT r.project_id, r.target_id, r.run_id,
+                           CASE
+                               WHEN EXISTS (
+                                   SELECT 1 FROM redrag.target_cleanup_required b
+                                   WHERE (b.project_id,b.target_id)=(r.project_id,r.target_id)
+                               ) THEN 'state_check_required'
+                               WHEN r.deadline_at<=clock_timestamp() THEN 'budget_exceeded'
+                           END AS reason
+                    FROM redrag.runs r WHERE r.status='queued'
+                )
+                UPDATE redrag.runs r SET status='failed',reason_code=q.reason,finished_at=clock_timestamp()
+                FROM queued q
+                WHERE (r.project_id,r.target_id,r.run_id)=(q.project_id,q.target_id,q.run_id)
+                    AND r.status='queued' AND q.reason IS NOT NULL
+                RETURNING r.project_id,r.target_id,r.run_id
+                """
+            ).fetchall()
+            db.execute(
+                """
+                UPDATE redrag.retry_requests q SET closed_at=clock_timestamp(),closed_reason=r.reason_code
+                FROM redrag.runs r WHERE (q.project_id,q.target_id,q.run_id)=(r.project_id,r.target_id,r.run_id)
+                    AND r.status='failed' AND r.reason_code IN ('budget_exceeded','state_check_required')
+                    AND q.consumed_at IS NULL AND q.closed_at IS NULL
+                """
+            )
+            for row in stopped:
                 _persist_run_summary(db, row["project_id"], row["target_id"], row["run_id"])
             row = db.execute("SELECT project_id,target_id,run_id FROM redrag.runs WHERE status='queued' ORDER BY CASE WHEN project_id=%s THEN 1 ELSE 0 END,created_at,run_id FOR UPDATE SKIP LOCKED LIMIT 1", (scheduler["last_project_id"],)).fetchone()
             if row is None:
@@ -681,7 +724,17 @@ class WorkerLease:
         except (KeyError, StoreError):
             raise StoreError("invalid_configuration") from None
         with self._store._connect() as db:
-            row = db.execute("UPDATE redrag.attempts a SET target_post_started=true FROM redrag.runs r WHERE (a.project_id,a.target_id,a.run_id)=(r.project_id,r.target_id,r.run_id) AND a.project_id=%s AND a.target_id=%s AND a.run_id=%s AND a.attempt_id=%s AND a.scope=%s AND a.status='running' AND a.nonce_expires_at>clock_timestamp() AND r.status='running' AND r.deadline_at>clock_timestamp() RETURNING a.attempt_id", (project_id, target_id, run_id, attempt_id, Jsonb(scope))).fetchone()
+            row = db.execute(
+                """
+                UPDATE redrag.attempts a SET target_post_started=true FROM redrag.runs r
+                WHERE (a.project_id,a.target_id,a.run_id)=(r.project_id,r.target_id,r.run_id)
+                    AND (a.project_id,a.target_id,a.run_id,a.attempt_id)=(%s,%s,%s,%s) AND a.scope=%s
+                    AND NOT a.target_post_started AND a.status='running' AND a.nonce_expires_at>clock_timestamp()
+                    AND r.status='running' AND r.deadline_at>clock_timestamp()
+                RETURNING a.attempt_id
+                """,
+                (project_id, target_id, run_id, attempt_id, Jsonb(scope)),
+            ).fetchone()
             if row is None:
                 raise StoreError("invalid_state")
 
@@ -689,7 +742,7 @@ class WorkerLease:
         self._check()
         project_id, target_id, run_id = map(_id, (project_id, target_id, run_id))
         with self._store._connect() as db:
-            row = db.execute("UPDATE redrag.runs SET unscoped_post_started=true WHERE project_id=%s AND target_id=%s AND run_id=%s AND status='running' AND deadline_at>clock_timestamp() RETURNING run_id", (project_id, target_id, run_id)).fetchone()
+            row = db.execute("UPDATE redrag.runs SET unscoped_post_started=true WHERE project_id=%s AND target_id=%s AND run_id=%s AND NOT unscoped_post_started AND status='running' AND deadline_at>clock_timestamp() RETURNING run_id", (project_id, target_id, run_id)).fetchone()
             if row is None:
                 raise StoreError("invalid_state")
 

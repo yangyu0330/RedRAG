@@ -707,6 +707,102 @@ class ServicePostgresTests(unittest.TestCase):
         state = self.store.get_run(self.project, run_id)
         self.assertEqual((state["status"], len(state["attempts"]), len(state["retries"])), ("failed", 1, 0))
 
+    def test_unconfirmed_post_blocks_queued_and_new_runs_for_same_target(self):
+        alias = "target-alias"
+        alias_policy = dict(self.policy, target_id=alias)
+        self.store.provision_target(self.project, alias, secrets.token_urlsafe(32), target=self.target_config)
+        self.store.put_policy(self.project, alias, alias_policy)
+        other_policy = dict(self.policy, project_id=self.other_project)
+        self.store.put_policy(self.other_project, self.target, other_policy)
+
+        source_run = self.enqueue(case_limit=1)
+        same_target = self.enqueue(case_limit=1)
+        same_config = self.store.enqueue(
+            self.project, alias, self.policy["policy_id"], self.policy["revision"],
+            cases=self.plans(1, alias_policy), call_limit=3, run_seconds=300,
+        )
+        self.runs.append(same_config)
+        other_space = self.store.enqueue(
+            self.other_project, self.target, self.policy["policy_id"], self.policy["revision"],
+            cases=self.plans(1, other_policy), call_limit=3, run_seconds=300,
+        )
+        scope = self.start(source_run)
+        self.worker.reserve_call(self.project, self.target, source_run)
+        self.worker.mark_target_post(scope)
+        self.worker.__exit__(None, None, None)
+        self.worker = None
+
+        restarted_store = Store(DB)
+        with restarted_store.worker() as lease:
+            self.assertEqual(lease.claim(), {"project_id": self.other_project, "target_id": self.target, "run_id": other_space})
+            lease.interrupt(self.other_project, self.target, other_space)
+            self.assertIsNone(lease.claim())
+
+        expected_lock = {
+            "run_id": source_run,
+            "attempt_id": scope["attempt_id"],
+            "reason": "target_post_unconfirmed",
+        }
+        original = restarted_store.get_run(self.project, source_run)
+        self.assertEqual(original["status"], "interrupted")
+        self.assertEqual(original["calls_used"], 1)
+        self.assertEqual(original["cleanup_required"], expected_lock)
+        for run in (same_target, same_config):
+            with self.subTest(run=run):
+                saved = restarted_store.get_run(self.project, run)
+                self.assertEqual((saved["status"], saved["reason_code"], saved["calls_used"]), ("failed", "state_check_required", 0))
+                self.assertEqual(saved["cleanup_required"], expected_lock)
+                self.assertEqual(saved["attempts"], [])
+        self.assertIsNone(restarted_store.get_run(self.other_project, other_space)["cleanup_required"])
+        owner = self.headers(self.owner)
+        runs_url = f"/v1/projects/{self.project}/runs"
+        self.assertEqual(self.client.get(f"{runs_url}/{source_run}", headers=owner).json()["cleanup_required"], expected_lock)
+        self.assertEqual(self.client.get(f"{runs_url}/{source_run}", headers=self.headers(self.other_owner)).status_code, 404)
+        locked = self.client.post(f"{runs_url}/{same_target}/retry", json={"case_id": "case-1"}, headers=owner)
+        self.assertEqual((locked.status_code, locked.json()), (409, {"error": "state_check_required"}))
+
+        restarted_store.purge_run_artifacts(self.project, source_run)
+        self.assertEqual(restarted_store.get_run(self.project, source_run)["cleanup_required"], expected_lock)
+        for target, policy in ((self.target, self.policy), (alias, alias_policy)):
+            with self.subTest(target=target):
+                rejected = self.client.post(runs_url, headers=owner, json={
+                    "target_id": target, "policy_id": policy["policy_id"], "policy_revision": policy["revision"],
+                    "cases": self.plans(1, policy), "call_limit": 3, "run_seconds": 300,
+                })
+                self.assertEqual((rejected.status_code, rejected.json()), (409, {"error": "state_check_required"}))
+
+    def test_duplicate_dispatch_marker_and_unscoped_post_hold(self):
+        run = self.enqueue(case_limit=1)
+        scope = self.start(run)
+
+        def mark_attempt():
+            try:
+                self.worker.mark_target_post(scope)
+            except StoreError as rejected:
+                return rejected.code
+            return "marked"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            entries = [pool.submit(mark_attempt) for _ in range(2)]
+            self.assertCountEqual([entry.result() for entry in entries], ["marked", "invalid_state"])
+
+        self.worker.interrupt(self.project, self.target, run)
+        other_policy = dict(self.policy, project_id=self.other_project)
+        self.store.put_policy(self.other_project, self.target, other_policy)
+        probe = self.store.enqueue(
+            self.other_project, self.target, self.policy["policy_id"], self.policy["revision"],
+            cases=self.plans(1, other_policy), call_limit=2, run_seconds=300,
+        )
+        self.assertEqual(self.worker.claim()["run_id"], probe)
+        self.worker.mark_unscoped_post(self.other_project, self.target, probe)
+        with self.assertRaises(StoreError) as duplicate:
+            self.worker.mark_unscoped_post(self.other_project, self.target, probe)
+        self.assertEqual(duplicate.exception.code, "invalid_state")
+        self.worker.finish_without_success(self.other_project, self.target, probe, reason="connector_error")
+        self.assertEqual(self.store.get_run(self.other_project, probe)["cleanup_required"], {
+            "run_id": probe, "attempt_id": None, "reason": "unscoped_post_unconfirmed",
+        })
+
     def test_evidence_timeout_is_inconclusive_and_late_submission_is_rejected(self):
         run_id = self.enqueue(case_limit=1)
         self.worker = self.store.worker().__enter__()
