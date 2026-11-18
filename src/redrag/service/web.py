@@ -9,7 +9,7 @@ import os
 from urllib.parse import parse_qsl
 import warnings
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
@@ -18,6 +18,7 @@ from starlette.requests import ClientDisconnect
 import uvicorn
 
 from redrag.service.store import Store, StoreError
+from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
 from redrag.service.web_store import SESSION_SECONDS, WebStore
 
 
@@ -37,6 +38,13 @@ button { cursor: pointer; }
 .muted { color: GrayText; }
 ul, ol { padding-inline-start: 1.5rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+section { border-top: 1px solid GrayText; margin-top: 1.5rem; }
+.table-wrap { overflow-x: auto; margin-block: 1rem; }
+table { border-collapse: collapse; width: 100%; text-align: start; overflow-wrap: anywhere; }
+th, td { text-align: start; vertical-align: top; border-bottom: 1px solid GrayText; padding: .5rem .65rem; }
+th { white-space: nowrap; }
+td code { display: inline-block; max-width: 38ch; font-size: .9em; }
+summary { cursor: pointer; }
 """
 
 
@@ -107,7 +115,7 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     async def store_error(_request: Request, error: StoreError):
         if error.code == "not_found":
             return _page("찾을 수 없음", '<a href="/">프로젝트 목록</a>', status=404)
-        if error.code in {"invalid_form", "invalid_project_name"}:
+        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
 
@@ -160,6 +168,12 @@ def create_web(store: Store, *, port: int) -> FastAPI:
               <label>프로젝트 이름<input name="name" maxlength="100" required></label>
               <button>프로젝트 만들기</button>
             </form>
+            <h2>기존 프로젝트 연결</h2>
+            <form action="/projects/attach" method="post">
+              <label>표시 이름<input name="name" maxlength="100" required></label>
+              <label>프로젝트 소유자 토큰<input type="password" name="owner_token" autocomplete="off" maxlength="256" required></label>
+              <button>기존 프로젝트 연결</button>
+            </form>
             """, user=user)
 
     @app.post("/projects")
@@ -168,10 +182,37 @@ def create_web(store: Store, *, port: int) -> FastAPI:
         project_id = await run_in_threadpool(workspace.create_project, user, fields["name"])
         return RedirectResponse(f"/projects/{project_id}", status_code=303)
 
+    @app.post("/projects/attach")
+    async def attach_project(request: Request, user: str = Depends(require_user)):
+        fields = await _form(request, {"name", "owner_token"})
+        project_id = await run_in_threadpool(workspace.attach_project, user, fields["name"], fields["owner_token"])
+        return RedirectResponse(f"/projects/{project_id}", status_code=303)
+
     @app.get("/projects/{project_id}")
-    def project(project_id: str, user: str = Depends(require_user)):
+    def project(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
         row = workspace.project(user, project_id)
-        return _page(row["display_name"], f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>', user=user)
+        details = f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>'
+        return _page(row["display_name"], details + activity(project_id, workspace.runs(user, project_id, page), page), user=user)
+
+    @app.get("/projects/{project_id}/runs/compare")
+    def compare(project_id: str, before: str, after: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        previous = store.get_run(project_id, before, include_manifest=True)
+        current = store.get_run(project_id, after, include_manifest=True)
+        return _page("저장 조건 비교", f'<p><a href="/projects/{show(project_id)}">프로젝트</a></p>' + comparison(previous, current), user=user)
+
+    @app.get("/projects/{project_id}/runs/{run_id}")
+    def run(project_id: str, run_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        result = store.get_run(project_id, run_id)
+        return _page("저장된 실행 결과", run_detail(result), user=user)
+
+    @app.get("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}")
+    def evidence(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        data = store.get_attempt_evidence(project_id, run_id, attempt_id)
+        link = f'<p><a href="/projects/{show(project_id)}/runs/{show(run_id)}">실행 결과</a></p>'
+        return _page("저장 증거", link + evidence_detail(data), user=user)
 
     return app
 

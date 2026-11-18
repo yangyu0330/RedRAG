@@ -6,6 +6,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
+from experiments.m2_workspace.saved_runs import seed_saved_runs
 from redrag.service.store import Store, _token_hash
 from redrag.service.web import create_web
 from redrag.service.web_store import WebStore
@@ -85,3 +86,32 @@ class WebPostgresTests(unittest.TestCase):
                 self.assertIsNotNone(db.execute("SELECT 1 FROM redrag.web_sessions WHERE token_hash=%s", (_token_hash(session),)).fetchone())
                 db.execute("UPDATE redrag.web_sessions SET expires_at=clock_timestamp() WHERE token_hash=%s", (_token_hash(session),))
             self.assertEqual(client.get("/").status_code, 303)
+
+    def test_saved_run_evidence_and_compare_all_require_the_same_owner(self):
+        fixture = seed_saved_runs(self.store)
+        prefix = f'/projects/{fixture["project"]}'
+        run = f'{prefix}/runs/{fixture["before"]}'
+        evidence = f'{run}/attempts/{fixture["attempt"]}'
+        compare = f'{prefix}/runs/compare?before={fixture["before"]}&after={fixture["after"]}'
+        with self.web_client() as alice, self.web_client() as bob:
+            self.log_in(alice, self.alice)
+            self.log_in(bob, self.bob)
+            form = {"name": "저장된 실행 검토", "owner_token": fixture["collector"]}
+            self.assertEqual(self.submit(alice, "/projects/attach", form).status_code, 404)
+            form["owner_token"] = fixture["owner"]
+            self.assertEqual(self.submit(alice, "/projects/attach", form).headers["location"], prefix)
+            self.assertEqual(self.submit(bob, "/projects/attach", form).status_code, 404)
+            for url in (prefix, run, evidence, compare):
+                self.assertEqual(bob.get(url).status_code, 404)
+                response = alice.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(fixture["owner"], response.text)
+                self.assertNotIn("synthetic-example-value", response.text)
+            self.assertIn("실행 중단", alice.get(run).text)
+            self.assertIn("위반 1건 · 판정 불가 0건 · 미실행 2건", alice.get(run).text)
+            self.assertIn("증거 계약 2.0", alice.get(evidence).text)
+            text = alice.get(compare).text
+            self.assertIn("app-2", text)
+            self.assertIn("dataset-2", text)
+            self.assertIn("동등성은 미확인", text)
+            self.assertNotIn("재현되지 않음", text)

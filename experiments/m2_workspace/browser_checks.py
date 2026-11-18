@@ -13,6 +13,7 @@ from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
 from psycopg.conninfo import conninfo_to_dict
+from experiments.m2_workspace.saved_runs import seed_saved_runs
 from redrag.service.store import Store
 from redrag.service.web_store import WebStore
 
@@ -65,6 +66,33 @@ def create_project(page, url, name, password, project_name):
     return page.url
 
 
+def check_saved_results(a, b, url, fixture, checked):
+    a.goto(url)
+    a.get_by_label("표시 이름").fill("합성 결과 기록")
+    a.get_by_label("프로젝트 소유자 토큰").fill(fixture["owner"])
+    a.get_by_role("button", name="기존 프로젝트 연결", exact=True).click()
+    root = f'{url}/projects/{fixture["project"]}'
+    expect(a.get_by_role("heading", name="합성 결과 기록", exact=True)).to_be_visible()
+    a.get_by_label("이전 실행").select_option(fixture["before"])
+    a.get_by_label("이후 실행").select_option(fixture["after"])
+    a.get_by_role("button", name="조건 비교", exact=True).click()
+    expect(a.get_by_text("자료 버전", exact=True).first).to_be_visible()
+    expect(a.get_by_text("앱 버전", exact=True).first).to_be_visible()
+    a.get_by_role("link", name="이전 실행", exact=True).click()
+    expect(a.get_by_text("실행 중단", exact=True)).to_be_visible()
+    expect(a.get_by_text("통과 0건 · 위반 1건 · 판정 불가 0건 · 미실행 2건", exact=True)).to_be_visible()
+    expect(a.get_by_text("미확인 범위", exact=True)).to_be_visible()
+    expect(a.get_by_role("cell", name="private:salary", exact=True)).to_be_visible()
+    artifact = os.environ.get("REDRAG_TEST_RESULTS_SCREENSHOT")
+    if artifact:
+        a.screenshot(path=artifact, full_page=True, animations="disabled")
+    a.get_by_role("link", name="저장 증거 보기", exact=True).click()
+    expect(a.get_by_text("증거 계약 2.0", exact=True)).to_be_visible()
+    assert b.goto(a.url).status == 404
+    assert b.goto(f'{root}/runs/{fixture["before"]}').status == 404
+    checked.extend(("stored_run_partial_summary_in_browser", "conditions_diff_and_evidence_owner_scope"))
+
+
 def main(*, between_servers=None):
     conninfo = os.environ.get("REDRAG_TEST_DATABASE_URL", "")
     db = conninfo_to_dict(conninfo)
@@ -79,6 +107,7 @@ def main(*, between_servers=None):
     password = secrets.token_urlsafe(24)
     workspace.provision_user(alice, password)
     workspace.provision_user(bob, password)
+    fixture = seed_saved_runs(store)
     checked = []
 
     with sync_playwright() as playwright:
@@ -99,6 +128,7 @@ def main(*, between_servers=None):
             assert a.goto(a_project).status == 200
             assert b.goto(b_project).status == 200
             checked.append("api_restart_preserves_sessions_and_ownership")
+            check_saved_results(a, b, url, fixture, checked)
             a.get_by_role("button", name="로그아웃", exact=True).click()
             expect(a.get_by_role("heading", name="로그인", exact=True)).to_be_visible()
             a.goto(a_project)

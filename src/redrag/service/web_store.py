@@ -37,6 +37,12 @@ def _password_hash(password: bytes, salt: bytes) -> bytes:
     return hashlib.scrypt(password, salt=salt, n=2**15, r=8, p=3, maxmem=64 * 1024 * 1024, dklen=32)
 
 
+def _project_name(name: str) -> str:
+    if type(name) is not str or not 1 <= len(name.strip()) <= 100 or any(unicodedata.category(char) in {"Cc", "Cs"} for char in name):
+        raise StoreError("invalid_project_name")
+    return name.strip()
+
+
 class WebStore:
     def __init__(self, store: Store):
         self._store = store
@@ -89,13 +95,31 @@ class WebStore:
             db.execute("DELETE FROM redrag.web_sessions WHERE token_hash=%s", (digest,))
 
     def create_project(self, username: str, name: str) -> str:
-        if type(name) is not str or not 1 <= len(name.strip()) <= 100 or any(unicodedata.category(char) in {"Cc", "Cs"} for char in name):
-            raise StoreError("invalid_project_name")
+        name = _project_name(name)
         project_id = _new_id()
         with self._store._connect() as db:
             db.execute("INSERT INTO redrag.projects(project_id,owner_key_hash) VALUES (%s,%s)", (project_id, _token_hash(secrets.token_urlsafe(32))))
-            db.execute("INSERT INTO redrag.web_projects(project_id,username,display_name) VALUES (%s,%s,%s)", (project_id, username, name.strip()))
+            db.execute("INSERT INTO redrag.web_projects(project_id,username,display_name) VALUES (%s,%s,%s)", (project_id, username, name))
         return project_id
+
+    def attach_project(self, username: str, name: str, owner_token: str) -> str:
+        name = _project_name(name)
+        try:
+            digest = _token_hash(owner_token)
+        except StoreError:
+            raise StoreError("not_found") from None
+        with self._store._connect() as db:
+            row = db.execute(
+                """
+                INSERT INTO redrag.web_projects(project_id,username,display_name)
+                SELECT project_id,%s,%s FROM redrag.projects WHERE owner_key_hash=%s
+                ON CONFLICT (project_id) DO NOTHING RETURNING project_id
+                """,
+                (username, name, digest),
+            ).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        return row["project_id"]
 
     def projects(self, username: str) -> list[dict]:
         with self._store._connect() as db:
@@ -111,3 +135,15 @@ class WebStore:
         if row is None:
             raise StoreError("not_found")
         return row
+
+    def runs(self, username: str, project_id: str, page: int) -> list[dict]:
+        self.project(username, project_id)
+        with self._store._connect() as db:
+            return db.execute(
+                """
+                SELECT run_id,target_id,status,summary->>'status' AS policy_status,created_at
+                FROM redrag.runs WHERE project_id=%s
+                ORDER BY created_at DESC,run_id DESC OFFSET %s LIMIT 26
+                """,
+                (project_id, page * 25),
+            ).fetchall()
