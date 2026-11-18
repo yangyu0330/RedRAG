@@ -12,11 +12,30 @@ from experiments.m2_workspace.saved_runs import FIXTURES, seed_saved_runs
 from redrag.service.store import Store, _token_hash
 from redrag.service.web import create_web
 from redrag.service.web_archive import ArchiveStore
+from redrag.service.web_runs import _policy_scope_changes
 from redrag.service.web_store import WebStore
 
 
 DB = os.environ.get("REDRAG_TEST_DATABASE_URL")
 HOST = "http://127.0.0.1:18787"
+
+
+class SavedRunPolicyComparisonTests(unittest.TestCase):
+    def test_rule_order_and_identity_reassignment_are_distinct_from_relaxation(self):
+        before = json.loads((FIXTURES / "policy.json").read_text(encoding="utf-8"))
+        reordered = deepcopy(before)
+        reordered["rules"].reverse()
+        plans = {"case": {"identity_id": "member-a", "required_resources": [["private:salary", "v1"]]}}
+        self.assertEqual(_policy_scope_changes(before, reordered, plans), [])
+
+        reordered["identities"][0]["subject_id"] = "replacement-account"
+        reordered["rules"].append({
+            "identity_id": "member-a", "doc_id": "private:salary", "version": "v1",
+            "action": "context_read", "effect": "ALLOW",
+        })
+        self.assertEqual(_policy_scope_changes(before, reordered, plans), [
+            ("기대 신분 대조 불가", "member-a", "등록 신분 변경 또는 정보 부족"),
+        ])
 
 
 @unittest.skipUnless(DB, "Set REDRAG_TEST_DATABASE_URL to an isolated disposable PostgreSQL database")
@@ -116,6 +135,12 @@ class WebPostgresTests(unittest.TestCase):
             text = alice.get(compare).text
             self.assertIn("app-2", text)
             self.assertIn("dataset-2", text)
+            self.assertIn("기대 정책 완화", text)
+            self.assertIn("DENY → ALLOW", text)
+            self.assertIn("정책 카탈로그 제외", text)
+            self.assertIn("계획 문서·버전 제외", text)
+            self.assertIn("필수 관측 범위 축소", text)
+            self.assertNotIn("subject-a", text)
             self.assertIn("동등성은 미확인", text)
             self.assertNotIn("재현되지 않음", text)
 

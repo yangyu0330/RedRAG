@@ -9,6 +9,7 @@
 | [#28](https://github.com/yangyu0330/RedRAG/issues/28) | F1의 허용 계정 대조, F2의 대체 버전 확인, 중단·취소·예산 소진과 미실행 집계 | #8, #9, #11, #25 |
 | [#29](https://github.com/yangyu0330/RedRAG/issues/29) | 로그인·로그아웃과 프로젝트 생성. 실제 브라우저와 PostgreSQL에서 두 소유자 격리 확인 | #9 |
 | [#30](https://github.com/yangyu0330/RedRAG/issues/30) | 소유자 결과·증거 조회, 최초/후속 시도 표기, 저장된 조건 비교 | #28, #29 |
+| [#42](https://github.com/yangyu0330/RedRAG/issues/42) | 저장된 기대 정책 완화와 등록 문서·필수 관측 범위 축소의 구분 | #30 |
 | [#31](https://github.com/yangyu0330/RedRAG/issues/31) | 지원 형식 가져오기와 별도 저장, 다른 프로젝트 범위·중복·형식·출처 검증 | #29, #30 |
 | [#38](https://github.com/yangyu0330/RedRAG/issues/38) | v2 과거 기록에 담긴 상태 제어 지원 플래그 보존 | #31 |
 | [#32](https://github.com/yangyu0330/RedRAG/issues/32) | F4 원문·인용의 관측 증거 및 독립 정책 검토 | #28, #31 |

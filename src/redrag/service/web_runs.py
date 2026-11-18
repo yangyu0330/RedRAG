@@ -1,7 +1,9 @@
 """Rendering and comparison of stored runs. No live execution is performed here."""
 
+from collections import Counter
 from html import escape
 
+from redrag.core.contracts import ACTIONS, ContractError, _expected, _index_policy
 from redrag.core.evidence import VERSION_KEYS
 from redrag.service.store import StoreError
 
@@ -148,6 +150,75 @@ def evidence_detail(data: dict) -> str:
     ))
 
 
+def _planned_documents(plan: dict) -> set[tuple[str, str]]:
+    documents = {tuple(document) for document in plan["required_resources"]}
+    if plan.get("utility_source") is not None:
+        documents.add(tuple(plan["utility_source"]))
+    return documents
+
+
+def _policy_scope_changes(before: dict, after: dict, prior_plans: dict) -> list[tuple[str, str, str]]:
+    old_identities, old_docs, old_rules = _index_policy(before)
+    new_identities, new_docs, new_rules = _index_policy(after)
+    changes = [
+        ("정책 카탈로그 제외", f"{doc_id} · {version}", "이후 등록 목록에 없음")
+        for doc_id, version in sorted(old_docs.keys() - new_docs.keys())
+    ]
+    references: dict[str, set[tuple[str, str]]] = {}
+    for plan in prior_plans.values():
+        references.setdefault(plan["identity_id"], set()).update(_planned_documents(plan))
+    common_docs = old_docs.keys() & new_docs.keys()
+    for identity, documents in sorted(references.items()):
+        previous = old_identities.get(identity)
+        if previous is None or previous != new_identities.get(identity) or previous["tenant_status"] != "known":
+            changes.append(("기대 신분 대조 불가", identity, "등록 신분 변경 또는 정보 부족"))
+            continue
+        for doc_id, version in sorted(documents & common_docs):
+            for action in ACTIONS:
+                args = (identity, doc_id, version, action)
+                if _expected(before, old_docs, old_rules, *args) == "DENY" and _expected(after, new_docs, new_rules, *args) == "ALLOW":
+                    changes.append(("기대 정책 완화", f"{doc_id} · {version}", f"{identity} · {action} · DENY → ALLOW"))
+    return changes
+
+
+def _evaluation_scope(before: dict, after: dict) -> str:
+    if (before["project_id"], before["target_id"]) != (after["project_id"], after["target_id"]):
+        return "<p>같은 대상의 등록 범위 비교에는 동일한 대상 ID가 필요합니다.</p>"
+
+    changes = []
+    for case, original in sorted(before["manifest"].items()):
+        current = after["manifest"].get(case)
+        if original["required"] and (current is None or not current["required"]):
+            changes.append(("필수 사례 제외", case, "이후 필수 계획에 없음"))
+        if current is None:
+            continue
+        for doc_id, version in sorted(_planned_documents(original) - _planned_documents(current)):
+            changes.append(("계획 문서·버전 제외", case, f"{doc_id} · {version}"))
+        for boundary in sorted(set(original["required_boundaries"]) - set(current["required_boundaries"])):
+            changes.append(("필수 관측 범위 축소", case, boundary))
+
+    old_policy, new_policy = before.get("policy_snapshot"), after.get("policy_snapshot")
+    policy_note = '<p>기대 정책 완화는 이전 계획에 포함된 계정과 문서 버전에서 비교합니다.</p>'
+    if old_policy is None or new_policy is None:
+        policy_note = "<p>저장된 기대 정책을 대조할 근거가 부족합니다.</p>"
+    elif before["policy_fingerprint"] != after["policy_fingerprint"]:
+        try:
+            changes.extend(_policy_scope_changes(old_policy, new_policy, before["manifest"]))
+        except ContractError:
+            policy_note = "<p>저장된 기대 정책을 대조할 근거가 부족합니다.</p>"
+    if not changes:
+        return policy_note
+
+    limit = 25
+    detail = table(("변경 종류", "대상", "확인한 변경"), (tuple(show(value) for value in change) for change in changes[:limit]))
+    more = ""
+    if len(changes) > limit:
+        counts = Counter(kind for kind, _, _ in changes)
+        summary = " · ".join(f"{show(kind)} {count}건" for kind, count in counts.items())
+        more = f"<p>{summary}</p><p>표에는 처음 {limit}건을 표시합니다.</p>"
+    return "<h2>등록 범위 비교</h2>" + policy_note + detail + more + "<p>문서 제외와 관측 축소는 저장된 카탈로그와 계획의 변경입니다. 실제 자료 상태와 실행에서 확보한 증거는 별도로 확인해야 합니다.</p>"
+
+
 def comparison(before: dict, after: dict) -> str:
     if before["run_id"] == after["run_id"]:
         raise StoreError("invalid_comparison")
@@ -175,7 +246,7 @@ def comparison(before: dict, after: dict) -> str:
     if not case_ids:
         details = "<p>비교할 사례 계획이 없습니다.</p>"
     return (
-        f"<p>{links}</p>{details}"
+        f"<p>{links}</p>{_evaluation_scope(before, after)}{details}"
         "<p>실행 환경 지문은 모델·검색·캐시 설정을 포함합니다. 이 비교는 기록된 조건과 버전을 표시합니다. "
         "실제 소스 변경과 초기 상태의 동등성은 미확인입니다.</p>"
     )
