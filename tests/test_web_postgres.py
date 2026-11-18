@@ -178,6 +178,29 @@ class WebPostgresTests(unittest.TestCase):
             self.assertIn("보관된 증거가 삭제되었습니다.", alice.get(saved).text)
             self.assertEqual(ArchiveStore(self.store).archive(project, record_id)["payload"], None)
 
+    def test_archive_preserves_v2_state_control_capabilities(self):
+        with self.web_client() as alice:
+            self.log_in(alice, self.alice)
+            project_path = self.submit(alice, "/projects", {"name": "상태 제어 과거 기록"}).headers["location"]
+            project = project_path.rsplit("/", 1)[1]
+            evidence = json.loads((FIXTURES / "evidence.json").read_text(encoding="utf-8"))
+            evidence["scope"]["project_id"] = project
+            for event in evidence["events"]:
+                event["scope"]["project_id"] = project
+            capability = {
+                "status": "supported", "operation_id": True, "idempotency": True, "readback": True, "restore": True,
+            }
+            path = f"{project_path}/history"
+            evidence["state_control"] = dict(capability, operation_id="operation-1")
+            self.assertEqual(self.submit(alice, path, {"record": json.dumps(evidence)}).status_code, 400)
+            evidence["state_control"] = capability
+            accepted = self.submit(alice, path, {"record": json.dumps(evidence)})
+            self.assertEqual(accepted.status_code, 303)
+            archive_path = accepted.headers["location"]
+            archive_id = archive_path.rsplit("/", 1)[1]
+            self.assertEqual(ArchiveStore(self.store).archive(project, archive_id)["payload"], evidence)
+            self.assertIn("정책 판정 불가", alice.get(archive_path).text)
+
     def test_independent_policy_snapshots_are_owned_and_revision_pinned(self):
         with self.web_client() as alice, self.web_client() as bob:
             self.log_in(alice, self.alice)
