@@ -120,7 +120,15 @@ def evidence_detail(data: dict) -> str:
         return "<p>보관된 증거가 삭제되었습니다.</p>" if data["status"] == "deleted" else "<p>수신된 증거가 없습니다.</p>"
     body = f'<p>증거 계약 {show(evidence["schema_version"])}</p>'
     if evidence["schema_version"] == "3.0":
-        rows = (item["body"] for item in evidence["receipts"])
+        rows = [item["body"] for item in evidence["receipts"]]
+        references = [*rows, *([evidence["closure"]["body"]] if evidence["closure"] else [])]
+        if references:
+            versions = sorted({tuple(record["versions"][key] for key in VERSION_KEYS) + (record["profile"],) for record in references})
+            body += table(("앱 버전", "자료 버전", "정책 개정", "관측기 버전", "관측 프로필"), (
+                tuple(show(value) for value in version) for version in versions
+            ))
+        else:
+            body += "<p>출처와 버전이 기록되지 않았습니다.</p>"
         body += f'<p>증거 {len(evidence["receipts"])}건 · 수신 시 제외 {evidence["rejected"]}건 · 종료 기록 {"있음" if evidence["closure"] else "없음"}</p>'
         return body + table(("경계", "수신 상태", "문서 참조 수", "앱 버전", "자료 버전"), (
             (show(row["kind"]), show(row["outcome"]), str(len(row["documents"])), show(row["versions"]["app_version"]), show(row["versions"]["dataset_version"]))
@@ -128,8 +136,8 @@ def evidence_detail(data: dict) -> str:
         ))
     body += "<p>문서 식별자는 기록에 포함된 앱의 주장입니다.</p>"
     body += table(("앱 버전", "자료 버전", "정책 개정", "관측기 버전"), (tuple(show(evidence.get(key)) for key in VERSION_KEYS),))
-    return body + table(("경계", "보고된 관측 상태"), (
-        (show(stage), show(entry["status"])) for stage, entry in evidence["coverage"].items()
+    return body + table(("경계", "보고된 관측 상태", "사유"), (
+        (show(stage), show(entry["status"]), show(entry["reason"])) for stage, entry in evidence["coverage"].items()
     ))
 
 
