@@ -24,3 +24,10 @@ uv run --locked python -m redrag.service.web serve --port 8787
 - PostgreSQL을 지정해 `uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v`를 실행했다. 새 서비스 인스턴스의 인증, 두 소유자 격리, 잘못된 Origin·Host·비밀번호, 만료와 로그아웃을 확인했다.
 - `uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_checks`로 실제 Edge 157.0.4341.60에서 두 프로젝트를 생성했다. 별도의 서비스 프로세스를 시작하기 전에 격리 Docker PostgreSQL도 재시작했다. 서버 시작 시각 변화, 두 소유자의 기존 브라우저 세션·프로젝트 조회 유지, 로그아웃 후 세션 폐기가 확인됐다. 브라우저·서버·DB 전 과정 9.969초. [브라우저 검사](../../experiments/m2_workspace/browser_checks.py)
 - 사용자 등록은 로컬 운영 명령으로 제공한다. 대상 앱 계정 연동이나 외부 배포 실증은 다루지 않았다.
+
+## #30 저장된 실행·증거·조건 비교
+
+- 로컬 브라우저에서 프로젝트 소유자 토큰으로 기존 프로젝트를 웹 계정에 한 번 연결할 수 있다. 이후 웹 세션에 귀속한다. 소유자의 프로젝트에서 실행 상태, 각 사례의 계정·문서 버전·위반 규칙·사용 단계와 미확인 범위를 확인할 수 있다. 최초/후속 시도를 표시하고, 증거를 받을 수 없는 사유도 보여준다.
+- 실행 두 개를 선택하면 기록된 앱·자료·관측 버전, 독립 정책과 사례별 실행 환경 지문 차이가 표시된다. 초기 상태의 동등성과 실제 코드 변경은 미확인으로 표시한다. 저장 결과 검토에서는 수정 완료 판정을 부여하지 않는다.
+- Edge 157.0.4341.60 실증에서 실행 중단, 위반 1건, 미실행 2건 및 증거 2.0을 브라우저 화면에서 확인했다. 앱과 자료 버전 차이를 비교했고, 다른 계정의 실행과 증거 조회는 모두 404였다. 합성 스냅샷을 넣고 검토한 과정이며 모델 호출은 0회다. [브라우저 검사](../../experiments/m2_workspace/browser_checks.py)
+- 격리 PostgreSQL의 `test_web_postgres.py` 3개와 위 브라우저 재현 명령이 통과했다. 별도 서비스 프로세스 재시작도 확인했다.

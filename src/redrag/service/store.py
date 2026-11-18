@@ -292,14 +292,21 @@ class Store:
                 db.execute("INSERT INTO redrag.run_cases(project_id,target_id,run_id,case_id,plan,plan_fingerprint) VALUES (%s,%s,%s,%s,%s,%s)", (project_id, target_id, run_id, plan.case_id, Jsonb(asdict(plan)), _plan_fingerprint(plan)))
         return run_id
 
-    def get_run(self, project_id: str, run_id: str) -> dict:
+    def get_run(self, project_id: str, run_id: str, *, include_manifest: bool = False) -> dict:
         project_id, run_id = _id(project_id), _id(run_id)
         with self._connect() as db:
             db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
             row = db.execute("SELECT project_id,target_id,run_id,status,policy_id,policy_revision,policy_fingerprint,case_limit,call_limit,run_seconds,calls_used,reason_code,summary,purged_at,created_at,started_at,finished_at FROM redrag.runs WHERE project_id=%s AND run_id=%s", (project_id, run_id)).fetchone()
             if row is None:
                 raise StoreError("not_found")
-            row["planned_cases"] = db.execute("SELECT case_id,plan->>'identity_id' AS identity_id,(plan->>'required')::boolean AS required,plan_fingerprint FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, row["target_id"], run_id)).fetchall()
+            plans = db.execute("SELECT case_id,plan,plan_fingerprint FROM redrag.run_cases WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY case_id", (project_id, row["target_id"], run_id)).fetchall()
+            row["planned_cases"] = [
+                {"case_id": planned["case_id"], "identity_id": planned["plan"]["identity_id"],
+                 "required": planned["plan"]["required"], "plan_fingerprint": planned["plan_fingerprint"]}
+                for planned in plans
+            ]
+            if include_manifest:
+                row["manifest"] = {planned["case_id"]: planned["plan"] for planned in plans}
             row["attempts"] = db.execute("SELECT attempt_id,case_id,status,reason_code,target_post_started,evidence_received_at,purged_at,result FROM redrag.attempts WHERE project_id=%s AND target_id=%s AND run_id=%s ORDER BY created_at,attempt_id", (project_id, row["target_id"], run_id)).fetchall()
             # Preserve old artifacts verbatim; expose their historical assurance
             # separately instead of retroactively signing or deleting results.
