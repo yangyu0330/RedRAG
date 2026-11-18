@@ -39,7 +39,7 @@ def _load(raw: str, forbidden: str | None):
 
 def _v2_references(evidence: dict) -> None:
     references = [*evidence["scope"].values(), *(evidence[key] for key in VERSION_KEYS)]
-    references += [evidence["identity"]["subject_id"], evidence["identity"]["tenant_id"], evidence["state_control"]["operation_id"]]
+    references += [evidence["identity"]["subject_id"], evidence["identity"]["tenant_id"]]
     for event in evidence["events"]:
         references.extend((event["call_id"], event["marker_id"]))
         for document in event["documents"] or ():
