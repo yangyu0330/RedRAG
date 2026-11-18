@@ -67,6 +67,13 @@ def run_detail(run: dict) -> str:
     project = f'/projects/{show(run["project_id"])}'
     root = f'{project}/runs/{show(run["run_id"])}'
     body = f'<p><a href="{project}">프로젝트</a></p><p><strong>{show(_RUN_STATES[run["status"]])}</strong> {show(run["reason_code"])}</p>'
+    cleanup = run.get("cleanup_required")
+    if cleanup is not None:
+        source = show(cleanup["run_id"])
+        body += (
+            '<p role="status"><strong>대상 상태 확인 필요</strong> · 새 실행의 전송을 차단했습니다. '
+            f'<a href="{project}/runs/{source}">전송 기록이 남은 실행</a></p>'
+        )
     summary = run["summary"]
     if summary is not None:
         counts = summary["policy_counts"]
