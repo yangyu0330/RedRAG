@@ -169,7 +169,7 @@ class Store:
             "001_initial.sql", "002_run_manifest.sql", "003_run_results.sql", "004_target_binding.sql",
             "005_queue_fairness.sql", "006_secret_references.sql", "007_explicit_retry.sql",
             "008_retry_credential_binding.sql", "009_control_challenges.sql", "010_retry_before_attempt.sql",
-            "011_web_projects.sql",
+            "011_web_projects.sql", "012_web_archives.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)

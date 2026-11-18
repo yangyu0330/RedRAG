@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+from contextlib import asynccontextmanager
 import getpass
 from html import escape
+import logging
 import os
 from urllib.parse import parse_qsl
 import warnings
@@ -18,6 +21,8 @@ from starlette.requests import ClientDisconnect
 import uvicorn
 
 from redrag.service.store import Store, StoreError
+from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
+from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
 from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
 from redrag.service.web_store import SESSION_SECONDS, WebStore
 
@@ -35,6 +40,7 @@ input, textarea, select, button { box-sizing: border-box; font: inherit; padding
 input, textarea, select { width: 100%; }
 button { cursor: pointer; }
 .error { border-inline-start: .25rem solid #d64a37; padding-inline-start: .7rem; }
+.error:empty { display: none; }
 .muted { color: GrayText; }
 ul, ol { padding-inline-start: 1.5rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -95,7 +101,29 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     host = f"127.0.0.1:{port}"
     origin = f"http://{host}"
     workspace = WebStore(store)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    archives = ArchiveStore(store)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        async def retention():
+            while True:
+                try:
+                    await run_in_threadpool(archives.purge_expired)
+                except psycopg.Error:
+                    logging.getLogger(__name__).warning("Archive retention sweep failed")
+                await asyncio.sleep(3600)
+
+        task = asyncio.create_task(retention())
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
     @app.middleware("http")
     async def local_request(request: Request, call_next):
@@ -106,7 +134,7 @@ def create_web(store: Store, *, port: int) -> FastAPI:
         else:
             response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
-        response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         return response
@@ -115,7 +143,9 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     async def store_error(_request: Request, error: StoreError):
         if error.code == "not_found":
             return _page("찾을 수 없음", '<a href="/">프로젝트 목록</a>', status=404)
-        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration"}:
+        if error.code in {"archive_conflict", "policy_revision_conflict"}:
+            return _page("기록 충돌", '<p class="error" role="alert">같은 식별자의 다른 내용이 이미 등록되었습니다.</p><a href="/">프로젝트 목록</a>', status=409)
+        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
 
@@ -132,6 +162,10 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     @app.get("/workspace.css")
     def css():
         return PlainTextResponse(_STYLE, media_type="text/css")
+
+    @app.get("/archive-upload.js")
+    def upload_script():
+        return PlainTextResponse(UPLOAD_JS, media_type="text/javascript")
 
     @app.get("/login")
     def login_page():
@@ -191,8 +225,41 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     @app.get("/projects/{project_id}")
     def project(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
         row = workspace.project(user, project_id)
-        details = f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>'
+        root = f"/projects/{show(project_id)}"
+        details = (
+            f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>'
+            f'<p><a href="{root}/history">과거 기록</a> · <a href="{root}/review-policies">독립 정책</a></p>'
+        )
         return _page(row["display_name"], details + activity(project_id, workspace.runs(user, project_id, page), page), user=user)
+
+    @app.get("/projects/{project_id}/history")
+    def history(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        return _page("과거 기록", history_page(project_id, archives.archives(project_id, page), page), user=user)
+
+    @app.post("/projects/{project_id}/history")
+    async def import_history(project_id: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"record"}, limit=FILE_LIMIT * 3 + 64)
+        archive_id = await run_in_threadpool(archives.import_evidence, project_id, fields["record"], forbidden=request.cookies.get(_COOKIE))
+        return RedirectResponse(f"/projects/{project_id}/history/{archive_id}", status_code=303)
+
+    @app.get("/projects/{project_id}/history/{archive_id}")
+    def historic_record(project_id: str, archive_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        return _page("가져온 기록", archive_detail(project_id, archives.archive(project_id, archive_id)), user=user)
+
+    @app.get("/projects/{project_id}/review-policies")
+    def review_policies(project_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        return _page("독립 정책", policy_page(project_id, archives.policies(project_id)), user=user)
+
+    @app.post("/projects/{project_id}/review-policies")
+    async def import_review_policy(project_id: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"record"}, limit=FILE_LIMIT * 3 + 64)
+        await run_in_threadpool(archives.import_policy, project_id, fields["record"], forbidden=request.cookies.get(_COOKIE))
+        return RedirectResponse(f"/projects/{project_id}/review-policies", status_code=303)
 
     @app.get("/projects/{project_id}/runs/compare")
     def compare(project_id: str, before: str, after: str, user: str = Depends(require_user)):

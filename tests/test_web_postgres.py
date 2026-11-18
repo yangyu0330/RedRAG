@@ -1,14 +1,17 @@
 """Local browser-workspace HTTP and ownership checks with disposable PostgreSQL."""
 
+from copy import deepcopy
+import json
 import os
 import secrets
 import unittest
 
 from fastapi.testclient import TestClient
 
-from experiments.m2_workspace.saved_runs import seed_saved_runs
+from experiments.m2_workspace.saved_runs import FIXTURES, seed_saved_runs
 from redrag.service.store import Store, _token_hash
 from redrag.service.web import create_web
+from redrag.service.web_archive import ArchiveStore
 from redrag.service.web_store import WebStore
 
 
@@ -115,3 +118,80 @@ class WebPostgresTests(unittest.TestCase):
             self.assertIn("dataset-2", text)
             self.assertIn("동등성은 미확인", text)
             self.assertNotIn("재현되지 않음", text)
+
+    def test_archive_import_is_idempotent_scoped_and_does_not_edit_live_results(self):
+        fixture = seed_saved_runs(self.store)
+        project = fixture["project"]
+        live_result = self.store.get_run(project, fixture["before"])
+        evidence = self.store.get_attempt_evidence(project, fixture["before"], fixture["attempt"])["evidence"]
+        history = f"/projects/{project}/history"
+        with self.web_client() as alice, self.web_client() as bob:
+            self.log_in(alice, self.alice)
+            self.log_in(bob, self.bob)
+            self.submit(alice, "/projects/attach", {"name": "과거 기록 검토", "owner_token": fixture["owner"]})
+            submit = lambda data: self.submit(alice, history, {"record": data})
+            self.assertEqual(submit('{"scope":{},"scope":{}}').status_code, 400)
+            self.assertEqual(submit(" " * 65537).status_code, 400)
+            foreign = deepcopy(evidence)
+            foreign["scope"]["project_id"] = "other-project"
+            self.assertEqual(submit(json.dumps(foreign)).status_code, 404)
+            raw = deepcopy(evidence)
+            raw["raw_answer"] = "synthetic-value-must-not-be-stored"
+            self.assertEqual(submit(json.dumps(raw)).status_code, 400)
+            secret = deepcopy(evidence)
+            secret["identity"]["subject_id"] = alice.cookies["redrag_session"]
+            self.assertEqual(submit(json.dumps(secret)).status_code, 400)
+
+            first = submit(json.dumps(evidence))
+            self.assertEqual(first.status_code, 303)
+            saved = first.headers["location"]
+            self.assertEqual(submit(json.dumps(evidence, sort_keys=True, indent=2)).headers["location"], saved)
+            modified = deepcopy(evidence)
+            modified["observer_version"] = "other-observer"
+            self.assertEqual(submit(json.dumps(modified)).status_code, 409)
+            self.assertEqual(bob.get(saved).status_code, 404)
+            self.assertEqual(self.submit(bob, history, {"record": json.dumps(evidence)}).status_code, 404)
+            self.assertIn("정책 판정 불가", alice.get(saved).text)
+            self.assertIn("setup_incomplete", alice.get(saved).text)
+            self.assertNotIn("PASS", alice.get(saved).text)
+            self.assertEqual(self.store.get_run(project, fixture["before"]), live_result)
+            self.assertEqual(self.store.get_attempt_evidence(project, fixture["before"], fixture["attempt"])["evidence"], evidence)
+
+            scope = dict(evidence["scope"], attempt_id="new-archive-attempt")
+            envelope = dict(schema_version="3.0", scope=scope, receipts=[], closure=None, rejected=0)
+            v3 = submit(json.dumps(envelope))
+            self.assertEqual(v3.status_code, 303)
+            v3_page = alice.get(v3.headers["location"]).text
+            self.assertIn("증거 계약 3.0", v3_page)
+            self.assertIn("출처와 버전이 기록되지 않았습니다.", v3_page)
+            self.assertIn("정책 판정 불가", v3_page)
+            forged = dict(envelope, verified=True)
+            self.assertEqual(submit(json.dumps(forged)).status_code, 400)
+            with self.web_client() as restarted:
+                restarted.cookies.set("redrag_session", alice.cookies["redrag_session"])
+                self.assertEqual(restarted.get(saved).status_code, 200)
+
+            record_id = saved.rsplit("/", 1)[1]
+            with self.store._connect() as db:
+                db.execute("UPDATE redrag.web_archives SET created_at=clock_timestamp()-interval '31 days' WHERE project_id=%s AND archive_id=%s", (project, record_id))
+            ArchiveStore(self.store).purge_expired()
+            self.assertIn("보관된 증거가 삭제되었습니다.", alice.get(saved).text)
+            self.assertEqual(ArchiveStore(self.store).archive(project, record_id)["payload"], None)
+
+    def test_independent_policy_snapshots_are_owned_and_revision_pinned(self):
+        with self.web_client() as alice, self.web_client() as bob:
+            self.log_in(alice, self.alice)
+            self.log_in(bob, self.bob)
+            path = self.submit(alice, "/projects", {"name": "정책 검토"}).headers["location"]
+            project = path.rsplit("/", 1)[1]
+            url = f"{path}/review-policies"
+            policy = json.loads((FIXTURES / "policy.json").read_text(encoding="utf-8"))
+            self.assertEqual(self.submit(alice, url, {"record": json.dumps(policy)}).status_code, 404)
+            policy["project_id"] = project
+            self.assertEqual(self.submit(alice, url, {"record": json.dumps(policy)}).status_code, 303)
+            self.assertEqual(self.submit(alice, url, {"record": json.dumps(policy)}).status_code, 303)
+            self.assertIn(policy["policy_id"], alice.get(url).text)
+            self.assertEqual(bob.get(url).status_code, 404)
+            self.assertEqual(self.submit(bob, url, {"record": json.dumps(policy)}).status_code, 404)
+            policy["public_actions"] = "unknown"
+            self.assertEqual(self.submit(alice, url, {"record": json.dumps(policy)}).status_code, 409)
