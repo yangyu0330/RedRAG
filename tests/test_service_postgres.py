@@ -7,13 +7,16 @@ import json
 import os
 from pathlib import Path
 import secrets
+from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
+import httpx
 
 from redrag.core.evidence import VERSION_KEYS
 from redrag.connector.client import Account, JsonMapping, QueryResult, Target
@@ -23,9 +26,11 @@ from redrag.observer.export import EvidenceExporter, ExportPolicy
 from redrag.service.api import create_api
 from redrag.service.runner import make_connector, run_case
 from redrag.service.secrets import SecretVault
+from redrag.service.state_readbacks import provision_readback_verifier
 from redrag.service.store import Store, StoreError
 from redrag.service.worker import CaseInput, LocalWorker, RunInput
 from support.local_transport import LocalFixtureTransport
+from support.preference_journal import READBACK_SCOPE, initialize, settings_app, signed_report
 from test_http_connector import FixtureServer, Handler
 
 
@@ -706,6 +711,129 @@ class ServicePostgresTests(unittest.TestCase):
         self.assertEqual((response.status_code, response.json()["error"]), (409, "state_check_required"))
         state = self.store.get_run(self.project, run_id)
         self.assertEqual((state["status"], len(state["attempts"]), len(state["retries"])), ("failed", 1, 0))
+
+    def test_authenticated_state_readback_binds_a_real_operation_after_lost_response(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        run_path = f"/v1/projects/{self.project}/runs/{run_id}"
+        history_path = run_path + f"/attempts/{scope['attempt_id']}/state-readbacks"
+        owner_headers = self.headers(self.owner)
+        collector_headers = self.headers(self.collector)
+        self.assertEqual(self.client.post(history_path, headers=owner_headers).status_code, 409)
+        self.worker.reserve_call(self.project, self.target, run_id)
+        self.worker.mark_target_post(scope)
+        settings_owner, observer = (secrets.token_urlsafe(32) for _ in range(2))
+        app_scope = {"X-RedRAG-Request-Id": scope["request_id"], "X-RedRAG-Session-Id": scope["session_id"]}
+        signer = Ed25519PrivateKey.generate()
+        verifier = signer.public_key().public_bytes_raw()
+        provision_readback_verifier(self.store, self.project, self.target, verifier)
+        provision_readback_verifier(self.store, self.project, self.target, verifier)
+        with self.assertRaisesRegex(StoreError, "invalid_state"):
+            provision_readback_verifier(self.store, self.project, self.target,
+                                       Ed25519PrivateKey.generate().public_key().public_bytes_raw())
+        app_config = {"owner": settings_owner, "observer": observer, "signer": signer,
+                      "scope": (self.project, self.target)}
+
+        with TemporaryDirectory() as root, httpx.Client(timeout=3, trust_env=False) as local:
+            journal = Path(root) / "journal.sqlite"
+            initialize(journal, scope["session_id"])
+            with settings_app(journal, **app_config) as base:
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    local.post(base + "/settings/page-size", json={"page_size": 25},
+                               headers={**app_scope, **self.headers(settings_owner)})
+            self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                starts = list(pool.map(lambda _index: self.client.post(history_path, headers=owner_headers), range(2)))
+            self.assertEqual([response.status_code for response in starts], [202, 202])
+            readback = starts[0].json()
+            self.assertEqual(starts[1].json()["readback_id"], readback["readback_id"])
+            self.assertEqual(readback["operation_id"], scope["request_id"])
+            self.assertEqual(readback["session_id"], scope["session_id"])
+            self.assertEqual(self.client.post(history_path, headers=self.headers(self.other_owner)).status_code, 404)
+            with settings_app(journal, **app_config) as restarted:
+                endpoint = restarted + "/settings/operation"
+                self.assertEqual(local.get(endpoint, headers={**app_scope, **self.headers(settings_owner)}).status_code, 403)
+                read_headers = {header: readback[field] for field, header in READBACK_SCOPE.items()}
+                self.assertEqual(local.get(endpoint, headers={**app_scope, **self.headers(observer)}).status_code, 400)
+                response = local.get(endpoint, headers={**read_headers, **self.headers(observer)})
+                self.assertEqual(response.status_code, 200)
+                receipt = response.json()
+                bound = {field: readback[field] for field in READBACK_SCOPE}
+                self.assertEqual(receipt["body"], {**bound, "journal_status": "applied",
+                                                   "operation_revision": 2, "current_revision": 2})
+                missing = local.get(endpoint, headers={**read_headers, **self.headers(observer), "X-RedRAG-Request-Id": "absent"})
+                self.assertEqual(missing.json()["body"]["journal_status"], "unknown")
+
+        submit = "/v1/state-readbacks"
+        alias_token = secrets.token_urlsafe(32)
+        self.store.provision_target(self.project, "alias", alias_token, target=self.target_config)
+        for token in (self.other_collector, alias_token):
+            self.assertEqual(self.client.post(submit, headers=self.headers(token), json=receipt).status_code, 404)
+        for field in READBACK_SCOPE:
+            wrong_scope = {**receipt, "body": {**receipt["body"], field: "wrong"}}
+            self.assertEqual(self.client.post(submit, headers=collector_headers,
+                                             json=wrong_scope).status_code, 404)
+        for bad in ({"raw": "unexpected"}, {"current_revision": True}, {"current_revision": 1}):
+            bad_receipt = {**receipt, "body": {**receipt["body"], **bad}}
+            self.assertEqual(self.client.post(submit, headers=collector_headers, json=bad_receipt).status_code, 400)
+        tampered = {**receipt, "body": {**receipt["body"], "current_revision": 3}}
+        self.assertEqual(self.client.post(submit, headers=collector_headers, json=tampered).status_code, 400)
+        wrong_signer = signed_report(Ed25519PrivateKey.generate(), receipt["body"])
+        self.assertEqual(self.client.post(submit, headers=collector_headers, json=wrong_signer).status_code, 400)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(lambda _index: self.client.post(submit, headers=collector_headers, json=receipt), range(2)))
+        self.assertEqual([result.status_code for result in reports], [202, 202])
+        conflict_receipt = signed_report(signer, {**receipt["body"], "current_revision": 3})
+        conflict = self.client.post(submit, headers=collector_headers, json=conflict_receipt)
+        self.assertEqual((conflict.status_code, conflict.json()["error"]), (409, "nonce_used"))
+
+        with TestClient(create_api(Store(DB))) as restarted:
+            self.assertEqual(restarted.get(history_path, headers=self.headers(self.other_owner)).status_code, 404)
+            entries = restarted.get(history_path, headers=owner_headers).json()["readbacks"]
+            self.assertEqual(len(entries), 1)
+            self.assertEqual((entries[0]["status"], entries[0]["journal_status"], entries[0]["current_revision"]),
+                             ("reported", "applied", 2))
+            retry = restarted.post(run_path + "/retry", json={"case_id": "case-1"}, headers=owner_headers)
+            self.assertEqual((retry.status_code, retry.json()["error"]), (409, "state_check_required"))
+            state = restarted.get(run_path, headers=owner_headers).json()
+            self.assertEqual((state["calls_used"], state["call_limit"], len(state["attempts"]), len(state["retries"])),
+                             (1, 3, 1, 0))
+            self.assertEqual(state["cleanup_required"]["attempt_id"], scope["attempt_id"])
+
+    def test_expired_or_unrecorded_operation_keeps_original_interlock(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.worker.mark_target_post(scope)
+        self.worker.interrupt(self.project, self.target, run_id)
+        run_path = f"/v1/projects/{self.project}/runs/{run_id}"
+        path = run_path + f"/attempts/{scope['attempt_id']}/state-readbacks"
+        owner_headers = self.headers(self.owner)
+        collector_headers = self.headers(self.collector)
+        self.assertEqual(self.client.post(path, headers=owner_headers).status_code, 409)
+        signer = Ed25519PrivateKey.generate()
+        provision_readback_verifier(self.store, self.project, self.target, signer.public_key().public_bytes_raw())
+        first = self.client.post(path, headers=owner_headers).json()
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.attempt_state_readbacks SET expires_at=clock_timestamp() WHERE project_id=%s", (self.project,))
+        body = {field: first[field] for field in READBACK_SCOPE}
+        body.update(journal_status="unknown", operation_revision=None, current_revision=None)
+        receipt = signed_report(signer, body)
+        late = self.client.post("/v1/state-readbacks", headers=collector_headers, json=receipt)
+        self.assertEqual((late.status_code, late.json()["error"]), (409, "attempt_closed"))
+        current = self.client.post(path, headers=owner_headers).json()
+        self.assertNotEqual(current["readback_id"], first["readback_id"])
+        rebound = {**body, "readback_id": current["readback_id"]}
+        self.assertEqual(self.client.post("/v1/state-readbacks", headers=collector_headers,
+                                         json={**receipt, "body": rebound}).status_code, 400)
+        accepted = self.client.post("/v1/state-readbacks", headers=collector_headers,
+                                    json=signed_report(signer, rebound))
+        self.assertEqual(accepted.status_code, 202)
+        entries = self.client.get(path, headers=owner_headers).json()["readbacks"]
+        self.assertEqual([(entry["status"], entry["journal_status"]) for entry in entries],
+                         [("expired", None), ("reported", "unknown")])
+        blocked = self.client.post(run_path + "/retry", json={"case_id": "case-1"}, headers=owner_headers)
+        self.assertEqual((blocked.status_code, blocked.json()["error"]), (409, "state_check_required"))
 
     def test_unconfirmed_post_blocks_queued_and_new_runs_for_same_target(self):
         alias = "target-alias"
