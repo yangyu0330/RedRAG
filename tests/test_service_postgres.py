@@ -1,7 +1,7 @@
 """Integration tests run only against an explicitly supplied disposable DB."""
 
 from copy import deepcopy
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import asdict
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -34,7 +34,7 @@ from redrag.service.web import create_web
 from redrag.service.web_store import WebStore
 from redrag.service.worker import CaseInput, LocalWorker, RunInput
 from support.local_transport import LocalFixtureTransport
-from support.preference_journal import READBACK_SCOPE, initialize, settings_app, signed_report
+from support.preference_journal import READBACK_SCOPE, initialize, settings_app, signed_preference_report, signed_report
 from test_http_connector import FixtureServer, Handler
 
 
@@ -102,12 +102,12 @@ class ServicePostgresTests(unittest.TestCase):
         self.runs.append(run_id)
         return run_id
 
-    def start(self, run_id, *, case_id="case-1"):
+    def start(self, run_id, *, case_id="case-1", source=("private:salary", "v1", "chunk-1")):
         self.worker = self.store.worker().__enter__()
         selected = self.worker.claim()
         self.assertEqual(selected, {"project_id": self.project, "target_id": self.target, "run_id": run_id})
         versions = {key: self.evidence_fixture[key] for key in ("app_version", "dataset_version", "policy_revision", "observer_version")}
-        registrations = {"sources": [["private:salary", "v1", "chunk-1"]], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
+        registrations = {"sources": [list(source)], "calls": ["call-1"], "key_versions": ["synthetic-1"], "markers": []}
         return self.worker.open_attempt(self.project, self.target, run_id, case_id, "member-a", expected_identity={"subject_id": "subject-a", "tenant_id": "tenant-a"}, expected_versions=versions, registrations=registrations, credential_binding="a" * 64)
 
     def evidence(self, scope):
@@ -927,6 +927,217 @@ class ServicePostgresTests(unittest.TestCase):
                              (1, 3, 1, 0))
             self.assertEqual(preserved["cleanup_required"]["attempt_id"], scope["attempt_id"])
         self.check_recovery_history_in_web(run_id, scope, restore, entries)
+
+    @contextmanager
+    def restored_display_preference(self, *, call_limit=3):
+        plans = self.plans(1)
+        plans[0]["required_resources"] = [["shared:guide", "v1"]]
+        run_id = self.store.enqueue(self.project, self.target, self.policy["policy_id"], self.policy["revision"],
+                                    cases=plans, call_limit=call_limit, run_seconds=300)
+        self.runs.append(run_id)
+        scope = self.start(run_id, source=("shared:guide", "v1", "chunk-1"))
+        run = f"/v1/projects/{self.project}/runs/{run_id}"
+        attempt = f"{run}/attempts/{scope['attempt_id']}"
+        history = attempt + "/state-readbacks"
+        signer = Ed25519PrivateKey.generate()
+        provision_readback_verifier(self.store, self.project, self.target, signer.public_key().public_bytes_raw(),
+                                    preference_retry=True)
+        owner_headers, collector_headers = self.headers(self.owner), self.headers(self.collector)
+        app_owner, observer = (secrets.token_urlsafe(32) for _ in range(2))
+        app_headers = self.headers(app_owner)
+        app_scope_headers = {**app_headers, "X-RedRAG-Request-Id": scope["request_id"], "X-RedRAG-Session-Id": scope["session_id"]}
+
+        def claim(retry_id):
+            response = self.client.post(f"/v1/preference-retries/{retry_id}/claim", headers=collector_headers)
+            return response.json() if response.status_code == 200 else None
+
+        def readback(client, base, lookup):
+            headers = {header: lookup[field] for field, header in READBACK_SCOPE.items()}
+            received = client.get(base + "/settings/operation", headers={**headers, **self.headers(observer)})
+            self.assertEqual(received.status_code, 200)
+            report = self.client.post("/v1/state-readbacks", json=received.json(), headers=collector_headers)
+            self.assertEqual(report.status_code, 202)
+
+        config = dict(owner=app_owner, observer=observer, signer=signer, scope=(self.project, self.target),
+                      state_key=secrets.token_bytes(32), claim_retry=claim)
+        with TemporaryDirectory() as directory, httpx.Client(timeout=5, trust_env=False) as app:
+            journal = Path(directory) / "settings.sqlite"
+            initialize(journal, scope["session_id"])
+            with settings_app(journal, **config) as base:
+                self.worker.reserve_call(self.project, self.target, run_id)
+                self.worker.mark_target_post(scope)
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    app.post(base + "/settings/page-size", headers=app_scope_headers, json={"page_size": 25})
+                self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+                retry_route = attempt + "/preference-retry"
+                self.assertEqual(self.client.post(retry_route, headers=owner_headers).status_code, 409)
+                baseline = self.client.post(history, headers=owner_headers).json()
+                readback(app, base, baseline)
+                restore = {"restore_id": uuid4().hex, "expected_revision": 2,
+                           "baseline_readback_id": baseline["readback_id"]}
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    app.post(base + "/settings/restore", headers=app_scope_headers, json=restore)
+                restored = self.client.post(history, headers=owner_headers).json()
+                readback(app, base, restored)
+                self.assertEqual(self.client.get(history, headers=owner_headers).json()["readbacks"][-1]["state_check"],
+                                 "restoration_confirmed")
+            yield {
+                "run_id": run_id, "run": run, "scope": scope, "history": history, "route": retry_route,
+                "restored": restored, "config": config, "journal": journal, "app": app,
+                "app_headers": app_headers, "app_scope_headers": app_scope_headers, "observer_headers": self.headers(observer),
+                "owner": owner_headers, "collector": collector_headers, "readback": readback, "signer": signer,
+            }
+
+    def request_display_retry(self, case):
+        response = self.client.post(case["route"], headers=case["owner"])
+        self.assertEqual(response.status_code, 202)
+        return response.json()["retry_id"]
+
+    def restart_display_retry_store(self):
+        self.client.close()
+        self.store = Store(DB)
+        self.client = TestClient(create_api(self.store))
+
+    def check_display_retry_in_web(self, _case, _retry_id):
+        """The browser harness checks this same operation through the owner UI."""
+
+    def test_display_preference_retry_survives_lost_responses_and_spends_one_call(self):
+        with self.restored_display_preference() as case:
+            original = self.store.get_run(self.project, case["run_id"], include_manifest=True)
+            self.assertEqual(self.client.post(case["route"], headers=self.headers(self.other_owner)).status_code, 404)
+            retry_id = self.request_display_retry(case)
+            claim_url = f"/v1/preference-retries/{retry_id}/claim"
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                duplicates = list(executor.map(lambda _: self.client.post(case["route"], headers=case["owner"]), range(2)))
+            self.assertEqual([(response.status_code, response.json()["retry_id"]) for response in duplicates],
+                             [(202, retry_id), (202, retry_id)])
+            self.assertEqual(self.client.post(claim_url, headers=self.headers(self.other_collector)).status_code, 404)
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 1)
+            app, journal = case["app"], case["journal"]
+            for lost_at, expected in (("after_claim", (10, 3)), ("after_commit", (25, 4))):
+                with settings_app(journal, **case["config"], retry_response=lost_at) as base:
+                    self.assertEqual(app.post(base + "/settings/retry", headers=case["observer_headers"], json={"retry_id": retry_id}).status_code, 403)
+                    self.assertEqual(app.post(base + "/settings/retry", headers=case["app_headers"],
+                                              json={"retry_id": retry_id, "page_size": 35}).status_code, 400)
+                    with self.assertRaises(httpx.RemoteProtocolError):
+                        app.post(base + "/settings/retry", headers=case["app_headers"], json={"retry_id": retry_id})
+                    with closing(sqlite3.connect(journal)) as independent:
+                        self.assertEqual(independent.execute("SELECT page_size,revision FROM settings").fetchone(), expected)
+                    self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 2)
+                    self.assertEqual(self.client.get(case["route"], headers=case["owner"]).json()["retry"]["status"], "unconfirmed")
+                    if lost_at == "after_claim":
+                        with ThreadPoolExecutor(max_workers=2) as executor:
+                            claims = list(executor.map(lambda _: self.client.post(claim_url, headers=case["collector"]), range(2)))
+                        self.assertEqual([reply.status_code for reply in claims], [200, 200])
+                        self.assertEqual(claims[0].json(), claims[1].json())
+            self.restart_display_retry_store()
+            with settings_app(journal, **case["config"]) as base:
+                response = app.get(base + "/settings/retry", headers={**case["observer_headers"], "X-RedRAG-Retry-Id": retry_id})
+                self.assertEqual(response.status_code, 200)
+                receipt = response.json()
+                duplicate = app.post(base + "/settings/retry", headers=case["app_headers"], json={"retry_id": retry_id})
+                self.assertEqual(duplicate.json(), receipt)
+                with closing(sqlite3.connect(journal)) as independent:
+                    self.assertEqual(independent.execute("SELECT page_size,revision FROM settings").fetchone(), (25, 4))
+                    self.assertEqual(independent.execute("SELECT count(*) FROM operations").fetchone()[0], 2)
+                    self.assertEqual(independent.execute("SELECT count(*) FROM retry_receipts").fetchone()[0], 1)
+
+            collect = "/v1/preference-retries"
+            wrong = signed_preference_report(case["signer"], dict(receipt["body"], after_revision=5))
+            self.assertEqual(self.client.post(collect, headers=case["collector"], json=wrong).status_code, 400)
+            self.assertEqual(self.client.post(collect, headers=self.headers(self.other_collector), json=receipt).status_code, 404)
+            for _ in range(2):
+                self.assertEqual(self.client.post(collect, headers=case["collector"], json=receipt).status_code, 202)
+            self.assertEqual(self.client.post(claim_url, headers=case["collector"]).status_code, 409)
+            saved = self.client.get(case["route"], headers=case["owner"]).json()["retry"]
+            self.assertEqual((saved["retry_id"], saved["readback_id"], saved["status"], saved["before_revision"], saved["after_revision"]),
+                             (retry_id, case["restored"]["readback_id"], "applied", "3", "4"))
+            self.assertEqual(self.client.get(case["route"], headers=self.headers(self.other_owner)).status_code, 404)
+            run = self.store.get_run(self.project, case["run_id"], include_manifest=True)
+            for name in ("status", "summary", "manifest", "attempts", "retries", "cleanup_required"):
+                self.assertEqual(run[name], original[name])
+            self.assertEqual((run["calls_used"], run["call_limit"]), (2, 3))
+            ordinary = self.client.post(case["run"] + "/retry", headers=case["owner"], json={"case_id": "case-1"})
+            self.assertEqual((ordinary.status_code, ordinary.json()["error"]), (409, "state_check_required"))
+            self.check_display_retry_in_web(case, retry_id)
+
+    def test_display_preference_retry_checks_latest_readback_and_refuses_changed_app_state(self):
+        with self.restored_display_preference() as case:
+            pending = self.client.post(case["history"], headers=case["owner"]).json()
+            blocked = self.client.post(case["route"], headers=case["owner"])
+            self.assertEqual((blocked.status_code, blocked.json()["error"]), (409, "state_check_required"))
+            with settings_app(case["journal"], **case["config"]) as base:
+                app = case["app"]
+                case["readback"](app, base, pending)
+                retry_id = self.request_display_retry(case)
+                headers = {**case["app_scope_headers"], "X-RedRAG-Request-Id": uuid4().hex}
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    app.post(base + "/settings/page-size", headers=headers, json={"page_size": 15})
+                response = app.post(base + "/settings/retry", headers=case["app_headers"], json={"retry_id": retry_id})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["body"]["outcome"], "rejected")
+                self.assertEqual(self.client.post("/v1/preference-retries", headers=case["collector"], json=response.json()).status_code, 202)
+                with closing(sqlite3.connect(case["journal"])) as independent:
+                    self.assertEqual(independent.execute("SELECT page_size,revision FROM settings").fetchone(), (15, 4))
+                    self.assertIsNone(independent.execute("SELECT 1 FROM operations WHERE operation_id=?", (retry_id,)).fetchone())
+            retry = self.client.get(case["route"], headers=case["owner"]).json()["retry"]
+            self.assertEqual((retry["status"], retry["before_revision"], retry["after_revision"]), ("rejected", "4", None))
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["cleanup_required"]["attempt_id"], case["scope"]["attempt_id"])
+
+    def test_display_preference_retry_respects_call_budget(self):
+        with self.restored_display_preference(call_limit=1) as case:
+            blocked = self.client.post(case["route"], headers=case["owner"])
+            self.assertEqual((blocked.status_code, blocked.json()["error"]), (409, "budget_exceeded"))
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 1)
+
+    def test_display_preference_retry_claim_rechecks_the_latest_readback(self):
+        with self.restored_display_preference() as case:
+            retry_id = self.request_display_retry(case)
+            self.assertEqual(self.client.post(case["history"], headers=case["owner"]).status_code, 202)
+            blocked = self.client.post(f"/v1/preference-retries/{retry_id}/claim", headers=case["collector"])
+            self.assertEqual((blocked.status_code, blocked.json()["error"]), (409, "state_check_required"))
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 1)
+            self.assertEqual(self.client.get(case["route"], headers=case["owner"]).json()["retry"]["status"], "unavailable")
+
+    def test_display_preference_retry_revalidates_an_unfinished_claim_at_full_budget(self):
+        with self.restored_display_preference(call_limit=2) as case:
+            retry_id = self.request_display_retry(case)
+            claim = f"/v1/preference-retries/{retry_id}/claim"
+            first = self.client.post(claim, headers=case["collector"])
+            again = self.client.post(claim, headers=case["collector"])
+            self.assertEqual((first.status_code, again.status_code), (200, 200))
+            self.assertEqual(first.json(), again.json())
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 2)
+
+            public_key = case["signer"].public_key().public_bytes_raw()
+            with settings_app(case["journal"], **case["config"]) as base:
+                provision_readback_verifier(self.store, self.project, self.target, public_key, preference_retry=False)
+                response = case["app"].post(base + "/settings/retry", headers=case["app_headers"], json={"retry_id": retry_id})
+                self.assertEqual(response.status_code, 409)
+                provision_readback_verifier(self.store, self.project, self.target, public_key, preference_retry=True)
+                self.assertEqual(self.client.post(case["history"], headers=case["owner"]).status_code, 202)
+                self.assertEqual(self.client.post(claim, headers=case["collector"]).status_code, 409)
+                with closing(sqlite3.connect(case["journal"])) as independent:
+                    self.assertEqual(independent.execute("SELECT page_size,revision FROM settings").fetchone(), (10, 3))
+                    self.assertEqual(independent.execute("SELECT count(*) FROM retry_receipts").fetchone()[0], 0)
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 2)
+
+    def test_display_preference_retry_applies_one_operation_under_concurrent_app_requests(self):
+        with self.restored_display_preference() as case:
+            retry_id = self.request_display_retry(case)
+            with settings_app(case["journal"], **case["config"]) as base, ThreadPoolExecutor(max_workers=2) as executor:
+                def start_retry(_):
+                    return case["app"].post(base + "/settings/retry", headers=case["app_headers"], json={"retry_id": retry_id})
+
+                results = list(executor.map(start_retry, range(2)))
+            self.assertEqual([response.status_code for response in results], [200, 200])
+            self.assertEqual(results[0].json(), results[1].json())
+            self.assertEqual(results[0].json()["body"]["outcome"], "applied")
+            self.assertEqual(self.client.post("/v1/preference-retries", headers=case["collector"], json=results[0].json()).status_code, 202)
+            with closing(sqlite3.connect(case["journal"])) as independent:
+                self.assertEqual(independent.execute("SELECT page_size,revision FROM settings").fetchone(), (25, 4))
+                self.assertEqual(independent.execute("SELECT count(*) FROM operations").fetchone()[0], 2)
+            self.assertEqual(self.store.get_run(self.project, case["run_id"])["calls_used"], 2)
 
     def check_recovery_history_in_web(self, run_id, scope, restore, entries):
         host = "http://127.0.0.1:18787"

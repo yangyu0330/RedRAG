@@ -8,6 +8,7 @@ from psycopg import IsolationLevel
 from psycopg.types.json import Jsonb
 
 from redrag.core.provenance import canonical
+from redrag.service.preference_retries import PREFERENCE_OPERATION, preference_retry_history
 from redrag.service.store import Store, StoreError, _id, _new_id, _target_cleanup_required
 
 
@@ -25,20 +26,21 @@ _COLUMNS = """
 """
 
 
-def provision_readback_verifier(store: Store, project_id: str, target_id: str, public_key: bytes) -> None:
+def provision_readback_verifier(store: Store, project_id: str, target_id: str, public_key: bytes, *,
+                                preference_retry: bool | None = None) -> None:
     """Install the independently obtained target signer through the operator's DB connection."""
     project_id, target_id = map(_id, (project_id, target_id))
-    if type(public_key) is not bytes or len(public_key) != 32:
+    if type(public_key) is not bytes or len(public_key) != 32 or (preference_retry is not None and type(preference_retry) is not bool):
         raise StoreError("invalid_configuration")
     with store._connect() as db:
         row = db.execute(
             """
-            UPDATE redrag.targets SET readback_verifier=%s
+            UPDATE redrag.targets SET readback_verifier=%s,preference_retry_enabled=COALESCE(%s,preference_retry_enabled)
             WHERE (project_id,target_id)=(%s,%s)
                 AND (readback_verifier IS NULL OR readback_verifier=%s)
             RETURNING target_id
             """,
-            (public_key, project_id, target_id, public_key),
+            (public_key, preference_retry, project_id, target_id, public_key),
         ).fetchone()
         if row is None:
             raise StoreError("invalid_state")
@@ -116,8 +118,11 @@ def attempt_recovery_history(store: Store, project_id: str, run_id: str, attempt
         db.read_only = True
         attempt = db.execute(
             """
-            SELECT a.target_id,a.case_id,a.scope->>'request_id' AS operation_id,r.calls_used,r.call_limit
+            SELECT a.target_id,a.case_id,a.scope->>'request_id' AS operation_id,r.calls_used,r.call_limit,
+                   t.preference_retry_enabled,r.deadline_at>clock_timestamp() AND r.purged_at IS NULL AS retry_active,
+                   clock_timestamp() AS checked_at
             FROM redrag.attempts a JOIN redrag.runs r USING (project_id,target_id,run_id)
+            JOIN redrag.targets t USING (project_id,target_id)
             WHERE (a.project_id,a.run_id,a.attempt_id)=(%s,%s,%s)
             """,
             (project_id, run_id, attempt_id),
@@ -125,10 +130,25 @@ def attempt_recovery_history(store: Store, project_id: str, run_id: str, attempt
         if attempt is None:
             raise StoreError("not_found")
         target_id = attempt["target_id"]
+        readbacks = _history(db, project_id, target_id, run_id, attempt_id)
+        latest = readbacks[-1] if readbacks else None
+        retry = preference_retry_history(db, project_id, target_id, run_id, attempt_id)
+        if retry is not None and retry["status"] == "requested" and (
+            not attempt["preference_retry_enabled"] or not attempt["retry_active"]
+            or latest is None or latest["readback_id"] != retry["readback_id"]
+        ):
+            retry["status"] = "unavailable"
         return {
             **attempt,
-            "readbacks": _history(db, project_id, target_id, run_id, attempt_id),
+            "readbacks": readbacks,
             "cleanup_required": _target_cleanup_required(db, project_id, target_id),
+            "preference_retry": retry,
+            "preference_retry_ready": bool(
+                retry is None and attempt["preference_retry_enabled"] and attempt["retry_active"]
+                and attempt["calls_used"] < attempt["call_limit"] and latest
+                and latest["state_check"] == "restoration_confirmed" and latest["expires_at"] > attempt["checked_at"]
+                and latest["state_checkpoint"].get("operation_kind") == PREFERENCE_OPERATION
+            ),
         }
 
 
@@ -137,7 +157,8 @@ def _read_state_checkpoint(body: dict) -> dict | None:
         return None
     state = body["state"]
     if (body["journal_status"] != "applied" or type(state) is not dict
-            or state.keys() != set(_STATE_DIGESTS) | {"restoration"}
+            or state.keys() - {"operation_kind"} != set(_STATE_DIGESTS) | {"restoration"}
+            or ("operation_kind" in state and state["operation_kind"] != PREFERENCE_OPERATION)
             or any(type(state[name]) is not str or re.fullmatch(r"[0-9a-f]{64}", state[name]) is None
                    for name in _STATE_DIGESTS)):
         raise StoreError("invalid_evidence")
@@ -172,9 +193,10 @@ def _state_check(db, attempt_key, requested_at, body: dict, state: dict) -> str:
         WHERE (project_id,target_id,run_id,attempt_id,readback_id)=(%s,%s,%s,%s,%s)
             AND observed_at<=%s AND state_check='baseline_confirmed' AND operation_revision=%s
             AND state_checkpoint->>'before'=%s AND state_checkpoint->>'applied'=%s
+            AND state_checkpoint->>'operation_kind' IS NOT DISTINCT FROM %s
         """,
         (*attempt_key, restoration["baseline_readback_id"], requested_at, applied_revision,
-         state["before"], state["applied"]),
+         state["before"], state["applied"], state.get("operation_kind")),
     ).fetchone()
     return "restoration_confirmed" if baseline is not None else "state_unconfirmed"
 

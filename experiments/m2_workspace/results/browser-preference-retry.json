@@ -1,0 +1,17 @@
+{
+  "postgresql": "17.11",
+  "postgresql_restarted": true,
+  "browser": "Microsoft Edge 157.0.4341.60",
+  "explicit_browser_request": true,
+  "web_restarted": true,
+  "cross_owner_status": 404,
+  "app_reapplied_operations": 1,
+  "signed_retry_receipts": 1,
+  "original_attempts_preserved": 1,
+  "lost_responses_after_claim_and_commit": 2,
+  "calls_used": 2,
+  "call_limit": 3,
+  "ordinary_target_lock_preserved": true,
+  "actual_model_calls": 0,
+  "elapsed_seconds": 13.765
+}
