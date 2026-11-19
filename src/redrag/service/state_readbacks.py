@@ -4,10 +4,11 @@ import re
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from psycopg import IsolationLevel
 from psycopg.types.json import Jsonb
 
 from redrag.core.provenance import canonical
-from redrag.service.store import Store, StoreError, _id, _new_id
+from redrag.service.store import Store, StoreError, _id, _new_id, _target_cleanup_required
 
 
 _MAX_READBACKS = 8
@@ -105,6 +106,30 @@ def list_readbacks(store: Store, project_id: str, run_id: str, attempt_id: str) 
         if attempt is None:
             raise StoreError("not_found")
         return _history(db, project_id, attempt["target_id"], run_id, attempt_id)
+
+
+def attempt_recovery_history(store: Store, project_id: str, run_id: str, attempt_id: str) -> dict:
+    """Read the saved attempt history and the local interlock in one snapshot."""
+    project_id, run_id, attempt_id = map(_id, (project_id, run_id, attempt_id))
+    with store._connect() as db:
+        db.isolation_level = IsolationLevel.REPEATABLE_READ
+        db.read_only = True
+        attempt = db.execute(
+            """
+            SELECT a.target_id,a.case_id,a.scope->>'request_id' AS operation_id,r.calls_used,r.call_limit
+            FROM redrag.attempts a JOIN redrag.runs r USING (project_id,target_id,run_id)
+            WHERE (a.project_id,a.run_id,a.attempt_id)=(%s,%s,%s)
+            """,
+            (project_id, run_id, attempt_id),
+        ).fetchone()
+        if attempt is None:
+            raise StoreError("not_found")
+        target_id = attempt["target_id"]
+        return {
+            **attempt,
+            "readbacks": _history(db, project_id, target_id, run_id, attempt_id),
+            "cleanup_required": _target_cleanup_required(db, project_id, target_id),
+        }
 
 
 def _read_state_checkpoint(body: dict) -> dict | None:

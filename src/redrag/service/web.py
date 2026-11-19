@@ -22,6 +22,7 @@ from starlette.requests import ClientDisconnect
 import uvicorn
 
 from redrag.service.secrets import SecretVault, read_vault_key
+from redrag.service.state_readbacks import attempt_recovery_history
 from redrag.service.store import Store, StoreError
 from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
@@ -31,7 +32,7 @@ from redrag.service.web_observation_views import profile_detail, profiles_view
 from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
 from redrag.service.web_publication_reviews import CONTROL_FIELDS, WebPublicationReviews
 from redrag.service.web_publication_views import publication_detail, publication_list
-from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
+from redrag.service.web_runs import activity, comparison, evidence_detail, recovery_history, run_detail, show
 from redrag.service.web_source_review_views import source_review_view, source_reviews_view
 from redrag.service.web_source_reviews import WebSourceReviews
 from redrag.service.web_store import SESSION_SECONDS, WebStore
@@ -432,6 +433,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         data = store.get_attempt_evidence(project_id, run_id, attempt_id)
         link = f'<p><a href="/projects/{show(project_id)}/runs/{show(run_id)}">실행 결과</a></p>'
         return _page("저장 증거", link + evidence_detail(data), user=user)
+
+    @app.get("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/state-readbacks")
+    def attempt_state_readbacks(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        saved = attempt_recovery_history(store, project_id, run_id, attempt_id)
+        return _page("서명 상태 조회 이력", recovery_history(project_id, run_id, attempt_id, saved), user=user)
 
     return app
 
