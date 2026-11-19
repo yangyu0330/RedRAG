@@ -9,6 +9,7 @@ import getpass
 from html import escape
 import logging
 import os
+import time
 from urllib.parse import parse_qsl
 import warnings
 
@@ -29,6 +30,8 @@ from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_p
 from redrag.service.web_observation_views import profile_detail, profiles_view
 from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
 from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
+from redrag.service.web_source_review_views import source_review_view, source_reviews_view
+from redrag.service.web_source_reviews import WebSourceReviews
 from redrag.service.web_store import SESSION_SECONDS, WebStore
 
 
@@ -108,6 +111,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     workspace = WebStore(store)
     archives = ArchiveStore(store)
     observations = WebObservations(store)
+    source_reviews = WebSourceReviews(store)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -115,6 +119,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             while True:
                 try:
                     await run_in_threadpool(archives.purge_expired)
+                    await run_in_threadpool(source_reviews.purge_expired)
                 except psycopg.Error:
                     logging.getLogger(__name__).warning("Archive retention sweep failed")
                 await asyncio.sleep(3600)
@@ -155,6 +160,14 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("앱 연결 준비 필요", '<p>로컬 신분 확인 설정이 필요합니다.</p><a href="/">프로젝트 목록</a>', status=503)
         if error.code == "observation_source_unregistered":
             return _page("출처 설정 확인", '<p class="error" role="alert">독립 정책에 등록된 문서와 버전을 사용하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "source_review_closed":
+            return _page("제출 종료", '<p class="error" role="alert">이미 증거를 제출했거나 제출 기한이 지났습니다.</p><a href="/">프로젝트 목록</a>', status=409)
+        if error.code == "source_review_key_required":
+            return _page("관측 키 등록 필요", '<p>이 출처 프로필의 관측 키를 먼저 등록합니다.</p><a href="/">프로젝트 목록</a>', status=409)
+        if error.code == "source_review_requires_allowed_source":
+            return _page("허용 문서 선택", '<p class="error" role="alert">선택한 계정에 전달과 모델 사용이 모두 허용된 문서를 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "invalid_source_review":
+            return _page("요청 검증 입력 오류", '<p class="error" role="alert">등록 설정이나 서명 증거의 범위와 형식을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy", "invalid_observation_profile"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
@@ -301,6 +314,38 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         saved = observations.get(project_id, target_id, fingerprint)
         return _page("등록된 출처 프로필", profile_detail(project_id, target_id, saved), user=user)
 
+    @app.get("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews")
+    def observation_reviews(project_id: str, target_id: str, fingerprint: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        saved = observations.get(project_id, target_id, fingerprint)
+        accounts, reviews, key_ready = source_reviews.choices(project_id, target_id, fingerprint, page)
+        base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
+        return _page("정상 요청 출처 검증", source_reviews_view(base, saved["profile"], accounts, reviews, key_ready, page), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews")
+    async def prepare_observation_review(project_id: str, target_id: str, fingerprint: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"account", "resource", "app", "dataset", "observer", "question", "conditions"})
+        review_id = await run_in_threadpool(source_reviews.prepare, project_id, target_id, fingerprint, fields)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}")
+    def observation_review(project_id: str, target_id: str, fingerprint: str, review_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        saved = source_reviews.get(project_id, target_id, fingerprint, review_id)
+        base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
+        return _page("요청 검증 기록", source_review_view(base, saved), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}")
+    async def submit_observation_review(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"evidence"}, limit=FILE_LIMIT * 3 + 64)
+        await run_in_threadpool(
+            source_reviews.submit, project_id, target_id, fingerprint, review_id, fields["evidence"],
+            forbidden=request.cookies.get(_COOKIE),
+        )
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
+
     @app.get("/projects/{project_id}/history")
     def history(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
         workspace.project(user, project_id)
@@ -353,6 +398,21 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     return app
 
 
+def _load_key_file(path: str) -> bytes:
+    with open(path, "rb") as stream:
+        key = read_vault_key(stream)
+        if stream.read(1):
+            raise StoreError("invalid_configuration")
+    return key
+
+
+def _local_vault(store: Store) -> SecretVault:
+    path = os.environ.get("REDRAG_WEB_VAULT_KEY_FILE")
+    if not path:
+        raise StoreError("key_unavailable")
+    return SecretVault(store, {"local-1": _load_key_file(path)}, current_revision="local-1")
+
+
 def _local_identity(store: Store) -> WebIdentity | None:
     identity_url = os.environ.get("REDRAG_WEB_APP_IDENTITY_URL")
     cert_path = os.environ.get("REDRAG_WEB_APP_CERT_FILE")
@@ -365,12 +425,7 @@ def _local_identity(store: Store) -> WebIdentity | None:
         certificate = stream.read(16385)
     if len(certificate) > 16384:
         raise StoreError("invalid_configuration")
-    with open(key_path, "rb") as stream:
-        key = read_vault_key(stream)
-        if stream.read(1):
-            raise StoreError("invalid_configuration")
-    vault = SecretVault(store, {"local-1": key}, current_revision="local-1")
-    return WebIdentity(store, vault, LocalIdentityEndpoint(identity_url, certificate))
+    return WebIdentity(store, _local_vault(store), LocalIdentityEndpoint(identity_url, certificate))
 
 
 def main():
@@ -380,6 +435,11 @@ def main():
     user_parser.add_argument("username")
     server_parser = subcommands.add_parser("serve")
     server_parser.add_argument("--port", type=int, default=8787)
+    key_parser = subcommands.add_parser("register-observation-key")
+    for name in ("project", "target", "fingerprint", "key_file"):
+        key_parser.add_argument(name)
+    review_parser = subcommands.add_parser("review-worker")
+    review_parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     try:
         conninfo = os.environ.get("REDRAG_WEB_DATABASE_URL", "")
@@ -397,6 +457,17 @@ def main():
                 raise StoreError("password_confirmation_mismatch")
             WebStore(store).provision_user(args.username, password)
             print("Local user created")
+        elif args.command == "register-observation-key":
+            WebSourceReviews(store).register_key(_local_vault(store), args.project, args.target, args.fingerprint, _load_key_file(args.key_file))
+            print("Observation key registered")
+        elif args.command == "review-worker":
+            reviews, vault = WebSourceReviews(store), _local_vault(store)
+            if args.once:
+                print("Review recorded" if reviews.verify_next(vault) else "No review queued")
+            else:
+                while True:
+                    if not reviews.verify_next(vault):
+                        time.sleep(0.25)
         else:
             app = create_web(store, port=args.port, identity=_local_identity(store))
             uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)
@@ -404,6 +475,8 @@ def main():
         raise SystemExit(error.code) from None
     except (psycopg.Error, OSError, ValueError, getpass.GetPassWarning, EOFError):
         raise SystemExit("Local workspace could not start") from None
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":
