@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 
 from experiments.m2_workspace.identity_app import IdentityHandler, MAPPING, identity_app
 from experiments.m2_workspace.saved_runs import FIXTURES
-from redrag.core.evidence import VERSION_KEYS
-from redrag.core.provenance import REVISION, ObservationProfile, digest, sign_record
+from experiments.m2_workspace.source_review_fixture import signed_fixture
+from redrag.core.provenance import ObservationProfile
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError
 from redrag.service.web import create_web
@@ -26,27 +26,6 @@ from redrag.service.web_store import WebStore
 
 DB = os.environ.get("REDRAG_TEST_DATABASE_URL")
 ORIGIN = "http://127.0.0.1:18791"
-
-
-def signed_fixture(scope, plan, key, *, include_source: bool = True):
-    """Small synthetic contract example with only an ordinary allowed source."""
-    common = {
-        "revision": REVISION, "profile": plan["observation_profile"], "scope": scope,
-        "versions": dict(zip(VERSION_KEYS, plan["versions"])),
-        "identity": {"subject_id": "subject-a", "tenant_id": "tenant-a"},
-        "question": plan["question_fingerprint"], "conditions": plan["conditions_fingerprint"],
-    }
-    context_doc = dict(source="0", source_range=[0, 10], input_range=None, fingerprint=None, transform="exact")
-    sent_doc = dict(context_doc, input_range=[0, 20, 30], fingerprint="a" * 64)
-    receipts = [
-        sign_record(dict(common, seq=1, kind="context_read", call_id=None, outcome="observed", request=None,
-                         documents=[context_doc] if include_source else [], complete=True), key),
-        sign_record(dict(common, seq=2, kind="model_use", call_id="call-1", outcome="response", request="b" * 64,
-                         documents=[sent_doc] if include_source else [], complete=True), key),
-    ]
-    closure = sign_record(dict(common, seq=3, kind="closure", inventory=[digest(record) for record in receipts],
-                               calls=["call-1"], completed=True, flushed=True), key)
-    return {"schema_version": "3.0", "scope": scope, "receipts": receipts, "closure": closure, "rejected": 0}
 
 
 class NormalObservationApp(IdentityHandler):
@@ -239,4 +218,61 @@ class WebSourceReviewTests(unittest.TestCase):
                     queue.start_normal(reconfigured, project_id, "sample-app", observation, saved["review_id"], forbidden=None)
                 target.public_identity = True
                 self.assertEqual(post(owner, url + "/start-normal", {}).status_code, 409)
+                self.assertEqual(len(target.payloads), 3)
+
+                target.public_identity = False
+                identity.register_account(project_id, "sample-app", policy["policy_id"], policy["revision"],
+                                          "manager-a", "fixture-manager-token")
+                limited_account = next(row["account_id"] for row in identity.target(project_id, "sample-app")["accounts"]
+                                       if row["identity_id"] == "manager-a")
+                pair_route = root + "/access-pair"
+                pair_fields = {**fields, "restricted_account": limited_account}
+                self.assertEqual(post(owner, pair_route, pair_fields).status_code, 404)
+                identity.check_account(project_id, "sample-app", limited_account)
+                self.assertEqual(post(owner, pair_route, dict(pair_fields, restricted_account=account)).status_code, 400)
+                self.assertEqual(post(peer, pair_route, pair_fields).status_code, 404)
+                prepared_pair = post(owner, pair_route, pair_fields)
+                self.assertEqual(prepared_pair.status_code, 303)
+                allow_url = prepared_pair.headers["location"]
+                allow = queue.get(project_id, "sample-app", observation, allow_url.rsplit("/", 1)[-1])
+                deny_url = root + "/" + allow["paired_review"]["review_id"]
+                deny = queue.get(project_id, "sample-app", observation, allow["paired_review"]["review_id"])
+                for field in ("policy_fingerprint", "question_fingerprint", "conditions_fingerprint", "versions", "required_resources", "observation_profile"):
+                    self.assertEqual(allow["plan"][field], deny["plan"][field])
+                self.assertEqual(deny["plan"]["control_case_id"], allow["plan"]["case_id"])
+                self.assertNotEqual(allow["scope"]["session_id"], deny["scope"]["session_id"])
+                for case_url in (allow_url, deny_url):
+                    self.assertEqual(post(owner, case_url + "/start-normal", {}).status_code, 409)
+                    self.assertEqual(peer.get(case_url).status_code, 404)
+                self.assertEqual(len(target.payloads), 3)
+
+                def verify_case(path, review, **options):
+                    signed = signed_fixture(review["scope"], review["plan"], key, **options)
+                    self.assertEqual(post(owner, path, {"evidence": json.dumps(signed)}).status_code, 303)
+                    self.assertTrue(worker.verify_next(fresh_vault))
+                    return signed
+
+                allow_evidence = verify_case(allow_url, allow)
+                self.assertIn("증거 대기", owner.get(allow_url).text)
+                self.assertEqual(post(owner, allow_url + "/recheck", {"app": "app-2"}).status_code, 409)
+                verify_case(deny_url, deny, subject_id="subject-manager", context_missing=True)
+                failed = queue.get(project_id, "sample-app", observation, deny["review_id"])["result"]
+                self.assertEqual(failed["status"], "FAIL")
+                self.assertEqual({f["boundary"] for f in failed["findings"]}, {"model_use"})
+                self.assertIn("미확인 근거", owner.get(deny_url).text)
+                followup = post(owner, allow_url + "/recheck", {"app": "app-2"})
+                self.assertEqual(followup.status_code, 303)
+                new_allow_url = followup.headers["location"]
+                new_allow = queue.get(project_id, "sample-app", observation, new_allow_url.rsplit("/", 1)[-1])
+                new_deny = queue.get(project_id, "sample-app", observation, new_allow["paired_review"]["review_id"])
+                self.assertEqual((new_allow["prior_review_id"], new_deny["prior_review_id"]), (allow["review_id"], deny["review_id"]))
+                for older, newer, path in ((allow, new_allow, new_allow_url), (deny, new_deny, root + "/" + new_deny["review_id"])):
+                    self.assertNotEqual(older["access_pair_id"], newer["access_pair_id"])
+                    self.assertNotEqual(older["scope"]["request_id"], newer["scope"]["request_id"])
+                    self.assertEqual(post(owner, path + "/start-normal", {}).status_code, 409)
+                self.assertEqual(post(owner, new_allow_url, {"evidence": json.dumps(allow_evidence)}).status_code, 400)
+                verify_case(new_allow_url, new_allow)
+                verify_case(root + "/" + new_deny["review_id"], new_deny, subject_id="subject-manager", include_source=False)
+                self.assertIn("정책 결과 PASS", owner.get(root + "/" + new_deny["review_id"]).text)
+                self.assertEqual(queue.get(project_id, "sample-app", observation, deny["review_id"])["result"], failed)
                 self.assertEqual(len(target.payloads), 3)

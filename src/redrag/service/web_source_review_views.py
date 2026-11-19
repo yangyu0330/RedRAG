@@ -10,6 +10,8 @@ _STATUS = {
     "awaiting": "증거 대기", "queued": "워커 대기", "reviewed": "검증 완료",
     "error": "검증 설정 오류", "expired": "제출 기한 만료", "purged": "보관 종료",
 }
+_ACCESS_LABEL = {"allow": "허용 계정", "deny": "제한 계정"}
+_REASONS = {"source_coverage_incomplete": "경계 관측 범위 부족"}
 
 
 def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews: list[dict], key_ready: bool, page: int) -> str:
@@ -40,7 +42,7 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
         f'<option value="{index}">{show(doc)} · {show(version)} · {show(chunk)}</option>'
         for index, (_, doc, version, chunk) in enumerate(profile["sources"])
     )
-    return link + history + f"""
+    regular = f"""
     <h2>요청 범위 등록</h2>
     <p>앱에서 직접 수행할 정상 요청 한 건의 계정과 허용 문서를 고정합니다.</p>
     <form action="{base}" method="post">
@@ -53,6 +55,42 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
       <label>조건 지문<input name="conditions" pattern="[0-9a-f]{{64}}" maxlength="64" required></label>
       <button>검증 범위 만들기</button>
     </form>"""
+    paired = ""
+    if len(accounts) > 1:
+        paired = f"""
+        <h2>계정별 문서 접근 대조</h2>
+        <p>같은 독립 정책의 두 계정에서 얻은 서명 관측을 대조합니다.</p>
+        <form action="{base}/access-pair" method="post">
+          <label>허용 계정<select name="account" required>{account_options}</select></label>
+          <label>제한 계정<select name="restricted_account" required>{account_options}</select></label>
+          <label>대조 문서·버전<select name="resource" required>{resources}</select></label>
+          <label>대조 앱 개정<input name="app" maxlength="128" required></label>
+          <label>대조 자료 개정<input name="dataset" maxlength="128" required></label>
+          <label>대조 관측기 개정<input name="observer" maxlength="128" required></label>
+          <label>공통 질문 해시<input name="question" pattern="[0-9a-f]{{64}}" maxlength="64" required></label>
+          <label>공통 조건 해시<input name="conditions" pattern="[0-9a-f]{{64}}" maxlength="64" required></label>
+          <button>계정 대조 범위 만들기</button>
+        </form>"""
+    return link + history + regular + paired
+
+
+def _access_comparison(base: str, review: dict, peer: dict) -> str:
+    rows = []
+    for record in sorted((review, peer), key=lambda row: row["access_role"]):
+        result = record["result"]
+        checks = {item["boundary"]: item["status"] for item in result["checks"]} if result is not None else {}
+        account = show(record["plan"]["identity_id"])
+        url = f'{base}/{show(record["review_id"])}'
+        rows.append((
+            _ACCESS_LABEL[record["access_role"]], f'<a href="{url}">{account}</a>',
+            show(result["status"] if result is not None else _STATUS[record["status"]]),
+            show(checks.get("context_read")), show(checks.get("model_use")),
+        ))
+    return (
+        "<h2>계정별 문서 접근 대조</h2>"
+        + table(("기대 권한", "등록 계정", "관측 판정", "문서 전달", "모델 입력"), rows)
+        + "<p>두 계획은 문서 버전과 정책·질문·조건 지문을 공유합니다. 표의 판정은 각 요청에서 관측한 문서 전달과 모델 입력을 다룹니다. 답변 품질은 미검증입니다.</p>"
+    )
 
 
 def _recheck_comparison(base: str, review: dict) -> str:
@@ -89,6 +127,9 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
         f'<p>독립 정책 {show(plan["policy_id"])} · 개정 {show(plan["policy_revision"])}</p>'
     )
     action = f'{base}/{show(review["review_id"])}'
+    peer = review["paired_review"]
+    if peer is not None:
+        intro += _access_comparison(base, review, peer)
     if review["prior_plan"] is not None:
         intro += _recheck_comparison(base, review)
     if review["launch_started_at"] is not None:
@@ -118,8 +159,11 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
     if result is None:
         return intro
     verdict = f'<h2>정책 결과 {show(result["status"])}</h2>'
-    normal_source = ("기대 문서의 전달과 모델 입력을 확인했습니다."
-                     if result["expected_source_complete"] else "기대 문서의 전달 또는 모델 입력 근거가 부족합니다.")
+    if review["access_role"] == "deny":
+        normal_source = "이 계정의 독립 정책은 대조 문서의 전달과 모델 입력을 제한합니다."
+    else:
+        normal_source = ("기대 문서의 전달과 모델 입력을 확인했습니다."
+                         if result["expected_source_complete"] else "기대 문서의 전달 또는 모델 입력 근거가 부족합니다.")
     verdict += f'<p>{normal_source}</p><p>검증 경계는 문서 전달과 모델 입력입니다. 답변 품질은 미검증입니다.</p>'
     checks = [(show(entry["boundary"]), show(entry["status"])) for entry in result["checks"] if entry["required"]]
     verdict += table(("사용 경계", "판정"), checks)
@@ -137,10 +181,11 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
     if result["uncertainties"]:
         verdict += "<h2>미확인 근거</h2>" + table(
             ("경계", "문서", "버전", "이유"),
-            (tuple(show(reason[field]) for field in ("boundary", "doc_id", "version", "code"))
+            ((*[show(reason[field]) for field in ("boundary", "doc_id", "version")], show(_REASONS.get(reason["code"], reason["code"])))
              for reason in result["uncertainties"]),
         )
-    verdict += f"""
+    if review["access_pair_id"] is None or (peer is not None and peer["result"] is not None):
+        verdict += f"""
       <form action="{action}/recheck" method="post">
         <label>재검사 앱 버전<input name="app" value="{show(plan['versions'][0])}" maxlength="128" required></label>
         <button>동일 조건 재검사 준비</button>

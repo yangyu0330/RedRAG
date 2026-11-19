@@ -271,3 +271,16 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```
 
 DB 재시작 검증은 실행 함수의 `between_servers` 콜백에서 격리 DB를 재시작한 뒤 새 루프백 포트로 연결 문자열을 반환한다.
+
+## #76 F1 허용·제한 계정 서명 관측 대조
+
+- 같은 출처 프로필과 정책 개정에서 현재 확인된 두 계정을 고른다. 한 계정에는 문서 버전의 전달과 모델 입력이 모두 허용돼야 하고, 다른 계정에는 두 경계가 모두 금지돼야 한다. 공통 문서·질문·조건을 같은 트랜잭션에 저장하며 계정별 새 요청·세션·관측 nonce를 발급한다.
+- 각 계획의 범위에서 앱 관측기가 수집한 서명 자료를 개별 제출한다. 두 결과를 문서 전달과 모델 입력으로 나란히 표시한다. 허용 계정은 기대 문서의 실제 출처가 필요하다. 제한 계정은 관측 범위가 불완전하면 해당 경계의 근거 부족을 남기며 확인한 다른 경계의 위반도 보존한다. 화면의 판정은 각 요청에서 관측된 범위에 적용된다. 답변 품질은 미검증이다.
+- 두 결과가 보관 중일 때 두 계획을 함께 복제한다. 새 요청·세션·관측 nonce와 지정한 앱 개정을 기록하고 이전 결과로 연결한다. PostgreSQL 17.11 시험에서 일부 관측 누락과 확인한 위반, 기존 결과 보존 및 다른 프로젝트의 접근 차단을 확인했다.
+- Edge 157.0.4341.60과 새 검토 워커에서 합성 서명 기록 4건을 확인했다. 누락된 관측은 판정 불가였고, 새로 제출한 완전한 관측의 개별 판정은 두 건 모두 PASS였다. 이전 서명 재제출 400, 타 소유자 404, 검토 화면에서 앱 시작 요청 409를 확인했다. 첫 브라우저 시험은 계정 선택자의 정확 일치 조건에서 멈췄고 선택자를 검토 양식으로 한정해 재실행했다. 완료한 시험은 18.094초, 모델 호출은 0회였다. [브라우저 기록](../../experiments/m2_workspace/results/browser-source-access-pair.json)
+- 이 화면은 등록 계획의 관측 비교를 제공한다. 실제 권한 결함과 수정본의 같은 조건 전후 관측은 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에 남긴다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_access_pair
+```
