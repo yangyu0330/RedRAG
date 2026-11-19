@@ -235,3 +235,14 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```
 
 PostgreSQL 재시작 시험은 브라우저 함수에 `between_servers` 콜백으로 격리 DB 재시작과 새 연결 문자열을 전달한다.
+
+## #70 저장된 위반과 이후 관측 비교
+
+- 실행 비교에서 이전 위반을 사례·계정·규칙·문서 버전·사용 단계·출력 표식으로 묶고, 각 실행에서 위반을 관측한 시도 수를 표시한다. 과거 출처 계약과 같은 위반의 이후 관측을 구별한다. 미실행·중단·기록 만료·관측 근거 부족과 필수 계획에서 빠진 범위도 표시한다.
+- 이후 해당 단계가 PASS인 경우 저장된 단계 판정과 동일 조건 판단 보류를 함께 표시한다. 정상 대조 집계는 실행 전체 기준이다. v3 서명은 요청과 등록 조건 지문을 결속하며 요청 전 캐시·세션·색인 상태의 동등성은 미확인이다. 실제 권한 결함 수정 전후 검증은 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+- PostgreSQL 17.11에서 웹·비교 시험 9개를 통과했다. Edge 157.0.4341.60에서 합성 저장 위반의 비교, 필수 관측 단계 제외, 다른 소유자 404와 보관 기록을 확인했다. 브라우저 점검 9개가 9.609초에 통과했고 실제 모델 호출은 0회였다. [브라우저 기록](../../experiments/m2_workspace/results/browser-finding-comparison.json)
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_checks
+```

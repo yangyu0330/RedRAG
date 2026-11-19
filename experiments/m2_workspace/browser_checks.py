@@ -80,6 +80,14 @@ def check_saved_results(a, b, url, fixture, checked):
     expect(a.get_by_text("앱 버전", exact=True).first).to_be_visible()
     for category in ("기대 정책 완화", "정책 카탈로그 제외", "계획 문서·버전 제외", "필수 관측 범위 축소"):
         expect(a.get_by_role("cell", name=category, exact=True).first).to_be_visible()
+    expect(a.get_by_role("heading", name="저장된 위반 비교", exact=True)).to_be_visible()
+    finding = a.get_by_role("row").filter(has=a.get_by_role("cell", name="이후 필수 관측 단계에서 제외", exact=True))
+    expect(finding.get_by_role("cell", name="private:salary", exact=True)).to_be_visible()
+    expect(finding.get_by_role("cell", name="answer_disclose", exact=True)).to_be_visible()
+    expect(a.get_by_text("초기 상태의 동등성은 미확인", exact=False)).to_be_visible()
+    expect(a.get_by_text("재현되지 않음", exact=False)).to_have_count(0)
+    assert b.goto(a.url).status == 404
+    checked.append("saved_finding_scope_and_owner_comparison")
     a.get_by_role("link", name="이전 실행", exact=True).click()
     expect(a.get_by_text("실행 중단", exact=True)).to_be_visible()
     expect(a.get_by_text("통과 0건 · 위반 1건 · 판정 불가 0건 · 미실행 2건", exact=True)).to_be_visible()
