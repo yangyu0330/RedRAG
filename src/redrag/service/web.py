@@ -567,6 +567,9 @@ def main():
     key_parser = subcommands.add_parser("register-observation-key")
     for name in ("project", "target", "fingerprint", "key_file"):
         key_parser.add_argument(name)
+    answer_parser = subcommands.add_parser("register-answer-check")
+    for name in ("project", "target", "fingerprint", "doc_id", "version", "check_id", "public_key_file"):
+        answer_parser.add_argument(name)
     publication_key_parser = subcommands.add_parser("register-publication-key")
     for name in ("project", "target", "key_file"):
         publication_key_parser.add_argument(name)
@@ -592,6 +595,14 @@ def main():
         elif args.command == "register-observation-key":
             WebSourceReviews(store).register_key(_local_vault(store), args.project, args.target, args.fingerprint, _load_key_file(args.key_file))
             print("Observation key registered")
+        elif args.command == "register-answer-check":
+            with open(args.public_key_file, "rb") as stream:
+                public_key = stream.read(34)
+            WebSourceReviews(store).register_answer_check(
+                _local_vault(store), args.project, args.target, args.fingerprint, args.doc_id, args.version, args.check_id,
+                public_key,
+            )
+            print("Answer check registered")
         elif args.command == "register-publication-key":
             WebPublicationReviews(store).register_key(_local_vault(store), args.project, args.target, _load_key_file(args.key_file))
             print("Publication observation key registered")

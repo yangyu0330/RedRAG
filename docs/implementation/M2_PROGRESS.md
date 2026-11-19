@@ -297,3 +297,15 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --document-use --llama-server $rrLlamaServer --model $rrLocalModel
 ```
+
+## #80 F2 정상 답변의 독립 서명 검증
+
+- 등록한 독립 검증자의 공개키로 요청 범위·계획과 정규화한 출처 증거의 지문을 확인한다. 실제 최종 답변의 확인 결과와 표식의 유일성·질문 내 부재만 처리하므로 답변·표식 원문은 제품에 저장하지 않는다. 새로운 재검사가 확인 기준을 복사하되 이전 요청의 서명을 받아들이지 않음을 검증했다. [서명 계약](SOURCE_PROVENANCE.md#f2-정상-답변의-독립-확인)
+- Astra 검토에서 공개키의 유효성 확인이 부족함을 발견했다. 등록과 서명 검증에 라이브러리의 압축 P-256 공개키 디코딩을 적용했다. PostgreSQL 17.11 시험에서 잘못된 점과 관측 키 재사용을 등록 단계에서 거부했다. 서명 변경·출처 교체·원문 필드가 있으면 답변 근거를 미확인으로 두었고 확인된 출처 위반은 보존했다. 스키마 25→26 갱신 전후 기존 결과 12건을 확인했다.
+- Edge 157.0.4341.60에서 두 계정의 정상 Qwen3-8B 응답에 대해 별도 서명을 제출했다. 웹을 재시작한 뒤 새 워커가 두 요청의 실제 모델 입력과 서명된 정상 답변 표식을 검증했고 두 사례가 PASS였다. 구버전은 검색 후보에 도달했고 모델에는 현재 버전만 전달됐다. 폐기 자료는 이 질문의 검색 후보에 들지 않았다. 실제 모델 호출 2회, 35.703초였다. [실행 기록](../../experiments/m2_workspace/results/browser-signed-answer-review.json)
+- 이 실험은 지원 정상 앱에서 웹의 증거 검증 경로를 확인했다. 실제 권한 결함과 수정 앱의 전후 기록은 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --document-use --answer-proof --llama-server $rrLlamaServer --model $rrLocalModel
+```

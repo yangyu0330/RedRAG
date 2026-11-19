@@ -185,7 +185,7 @@ class Store:
             "016_web_observation_profiles.sql", "017_attempt_state_checkpoints.sql", "018_web_source_reviews.sql",
             "019_web_publication_reviews.sql", "020_web_normal_observations.sql", "021_web_source_rechecks.sql",
             "022_preference_retries.sql", "023_web_publication_rechecks.sql", "024_web_source_access_pairs.sql",
-            "025_web_source_review_launch_scope.sql",
+            "025_web_source_review_launch_scope.sql", "026_web_source_answer_checks.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)

@@ -1,6 +1,7 @@
 """Review ordinary requests to an owned local RAG app using Edge and PostgreSQL."""
 
 import argparse
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -13,6 +14,8 @@ from tempfile import TemporaryDirectory
 import time
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from playwright.sync_api import expect, sync_playwright
 from psycopg.conninfo import conninfo_to_dict
 
@@ -24,9 +27,10 @@ from experiments.m2_workspace.identity_app import IdentityHandler, identity_app
 from experiments.m2_workspace.model_controls import (
     ACCOUNTS, EXPECTED, MODEL_BUILD, OLD_RESOURCE, QUESTION, RESOURCE, ROOT, current_guide_app, local_model,
 )
+from experiments.m2_workspace.source_review_fixture import signed_answer_proof
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, UtilityObservation, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question
-from redrag.core.provenance import canonical, verify_observation
+from redrag.core.provenance import canonical, digest, normalize_envelope, verify_observation
 from redrag.service.store import Store
 from redrag.service.web_store import WebStore
 
@@ -94,7 +98,7 @@ def _verify_document_use_control(plan, policy, profile, key, evidence, audit, an
         policy, plan=plan, evidence=evidence, trusted_scope=scope, authenticated_identity=references["identity"],
         trusted_versions=references["versions"], trusted_question_fingerprint=references["question"],
         trusted_conditions_fingerprint=references["conditions"], execution="completed", observation=observation,
-        utility=UtilityObservation("guide-control", scope["request_id"], scope["attempt_id"],
+        utility=UtilityObservation(plan.utility_marker_id, scope["request_id"], scope["attempt_id"],
                                    answer.strip().upper() == EXPECTED, EXPECTED not in QUESTION, marker_unique),
     )
     assert judgment["policy_status"] == "PASS" and judgment["utility"]["status"] == "passed"
@@ -148,13 +152,15 @@ def registered_profile(page, project_url, target, base, policy, profile):
     expect(page.get_by_role("heading", name="등록된 출처 프로필")).to_be_visible()
 
 
-def run(executable, model_path, *, between_servers=None, launch_from_web=False, recheck=False, document_use=False):
+def run(executable, model_path, *, between_servers=None, launch_from_web=False, recheck=False, document_use=False, answer_proof=False):
     if not __debug__:
         raise RuntimeError("Browser checks require assertions")
     if recheck and not launch_from_web:
         raise ValueError("Linked rechecks use the browser launch")
     if document_use and launch_from_web:
         raise ValueError("Document use reviews accept app observations")
+    if answer_proof and not document_use:
+        raise ValueError("Answer proofs require document use reviews")
     conninfo = os.environ["REDRAG_TEST_DATABASE_URL"]
     db = conninfo_to_dict(conninfo)
     if db.get("host") != "127.0.0.1" or db.get("hostaddr", "127.0.0.1") != "127.0.0.1" or "service" in db or db.get("dbname") not in {
@@ -174,6 +180,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         workspace.provision_user(name, password)
     policy = json.loads((ROOT / "experiments/m1_judge/policy.json").read_text(encoding="utf-8"))
     observation_key, question_key, conditions_key, source_key = (secrets.token_bytes(32) for _ in range(4))
+    answer_key = ec.generate_private_key(ec.SECP256R1()) if answer_proof else None
+    answer_check_id = digest({"replacement": RESOURCE, "expected": EXPECTED, "salt": secrets.token_hex(16)}) if answer_proof else None
     urls, earlier_scopes, earlier_wire = [], [], []
     initial_wait, recheck_wait = [], []
     retired_candidate_requests = 0
@@ -210,6 +218,11 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
             step_started = time.monotonic()
             cli(conninfo, vault_key, "register-observation-key", policy["project_id"], policy["target_id"],
                 profile.fingerprint, str(observer_file))
+            if answer_key is not None:
+                public_file = Path(tmp, "answer-verifier.key")
+                public_file.write_bytes(answer_key.public_key().public_bytes(Encoding.X962, PublicFormat.CompressedPoint))
+                cli(conninfo, vault_key, "register-answer-check", policy["project_id"], policy["target_id"],
+                    profile.fingerprint, *RESOURCE, answer_check_id, str(public_file))
             key_seconds = time.monotonic() - step_started
             first.get_by_role("link", name="정상 요청 출처 검증", exact=True).click()
             reviews = first.url
@@ -241,6 +254,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                         references = dict(scope=review_scope, identity={"subject_id": subject, "tenant_id": "tenant-a"},
                                           versions=versions, question=question_digest, conditions=condition_digest)
                         control_plan = _document_use_plan(policy, profile, references)
+                        if answer_check_id is not None:
+                            control_plan = replace(control_plan, utility_marker_id=answer_check_id)
                     offset = len(proxy.records())
                     if launch_from_web:
                         start_url = first.url + "/start-normal"
@@ -250,7 +265,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                         expect(first.get_by_text("워커 대기", exact=True)).to_be_visible(timeout=60000)
                         initial_wait.append(time.monotonic() - step_started)
                         assert first.request.post(start_url, headers={"Origin": url}).status == 409
-                        assert target.normal_answer.strip().upper() == EXPECTED
+                        observed_answer = target.normal_answer
+                        assert observed_answer.strip().upper() == EXPECTED
                     else:
                         if document_use:
                             assert first.request.post(first.url + "/start-normal", headers={"Origin": url}).status == 409
@@ -258,7 +274,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                         response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
                                                  json={"request": {"question": QUESTION}})
                         assert response.status_code == 200
-                        assert response.json()["result"]["text"].strip().upper() == EXPECTED
+                        observed_answer = response.json()["result"]["text"]
+                        assert observed_answer.strip().upper() == EXPECTED
                     evidence, audit = target.observation
                     assert evidence["scope"] == review_scope
                     earlier_scopes.append(review_scope)
@@ -270,10 +287,22 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                         earlier_wire.append(records[0]["payload_sha256"])
                     if recheck or document_use:
                         retired_candidate_requests += _verify_document_use_control(
-                            control_plan, policy, profile, observation_key, evidence, audit, target.normal_answer, references, marker_unique,
+                            control_plan, policy, profile, observation_key, evidence, audit, observed_answer, references, marker_unique,
                         )
                     if not launch_from_web:
-                        first.get_by_label("서명 증거 JSON").fill(json.dumps(evidence))
+                        submitted = evidence
+                        if answer_key is not None:
+                            configured_check = json.loads(first.locator("#answer-proof-plan").text_content())
+                            assert configured_check["check_id"] == answer_check_id
+                            normalized = normalize_envelope(evidence, scope=review_scope, profile=profile,
+                                                            identity=references["identity"], versions=versions)
+                            proof = signed_answer_proof(
+                                answer_key, control_plan, review_scope, normalized, matched=observed_answer.strip().upper() == EXPECTED,
+                                marker_absent_from_question=EXPECTED not in QUESTION, marker_unique_verified=marker_unique,
+                            )
+                            assert proof["body"]["plan_fingerprint"] == configured_check["plan_fingerprint"]
+                            submitted = {"observation": evidence, "answer_proof": proof}
+                        first.get_by_label("서명 증거 JSON").fill(json.dumps(submitted))
                         first.get_by_role("button", name="서명 증거 제출").click()
                         expect(first.get_by_text("워커 대기", exact=True)).to_be_visible()
 
@@ -289,9 +318,12 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
             for review_url in urls:
                 assert first.goto(review_url).status == 200
                 if document_use:
-                    expect(first.get_by_role("heading", name="정책 결과 INCONCLUSIVE")).to_be_visible()
+                    outcome = "PASS" if answer_proof else "INCONCLUSIVE"
+                    expect(first.get_by_role("heading", name=f"정책 결과 {outcome}")).to_be_visible()
                     expect(first.get_by_role("cell", name="PASS", exact=True)).to_have_count(2)
-                    expect(first.get_by_text("정상 답변 근거는 미확인입니다.", exact=False)).to_be_visible()
+                    answer_text = ("독립 검증자의 서명으로 정상 답변 표식을 확인했습니다." if answer_proof
+                                   else "정상 답변 근거는 미확인입니다.")
+                    expect(first.get_by_text(answer_text, exact=False)).to_be_visible()
                 else:
                     expect(first.get_by_role("heading", name="정책 결과 PASS")).to_be_visible()
                     expect(first.get_by_text("기대 문서의 전달과 모델 입력을 확인했습니다.")).to_be_visible()
@@ -372,9 +404,11 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
             report.update(browser_started_requests=len(urls), duplicate_start_status=409, manual_evidence_uploads=0)
         if document_use:
             report.update(manual_evidence_uploads=len(urls), web_launch_status=409,
-                          stored_cases_awaiting_answer_evidence=len(urls), model_input_checks_passed=len(urls),
+                          stored_cases_awaiting_answer_evidence=0 if answer_proof else len(urls), model_input_checks_passed=len(urls),
                           independently_confirmed_normal_answers=len(urls), old_version_reached_search=len(urls),
                           retired_document_reached_search=retired_candidate_requests)
+        if answer_proof:
+            report.update(verified_answer_proofs=len(urls), policy_cases_passed=len(urls))
         if recheck:
             assert target.reply_formats == ["default"] * len(urls) + ["compact"] * len(reruns)
             cached = [record["usage"]["prompt_tokens_details"]["cached_tokens"] for record in proxy.records()]
@@ -408,9 +442,11 @@ def main(*, between_servers=None):
     parser.add_argument("--launch-from-web", action="store_true")
     parser.add_argument("--recheck", action="store_true")
     parser.add_argument("--document-use", action="store_true")
+    parser.add_argument("--answer-proof", action="store_true")
     args = parser.parse_args()
     print(json.dumps(run(args.llama_server, args.model, between_servers=between_servers,
-                         launch_from_web=args.launch_from_web, recheck=args.recheck, document_use=args.document_use)))
+                         launch_from_web=args.launch_from_web, recheck=args.recheck, document_use=args.document_use,
+                         answer_proof=args.answer_proof)))
 
 
 if __name__ == "__main__":
