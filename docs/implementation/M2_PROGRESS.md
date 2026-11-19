@@ -66,7 +66,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 ## 남은 M2 수용 조건
 
 - 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44에서 검증했다. 등록 세션과 관측기로 실제 질의·증거를 연결하는 워커 실행, 검사→실제 앱 수정→같은 조건의 새 실행 및 F1/F2 대표 실제 모델 검증이 남아 있다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
-- F4의 실제 원문·인용 경계 요청 검증이 남아 있다. 저장 증거의 정책 검토는 자체 완료 조건을 별도로 기록한다.
+- F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했다. 일반 웹으로 등록한 RAG 앱의 두 경계에서 관측하고 결함 수정 전후를 비교하는 검증이 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 응답 유실 후 원장 상태 확인은 #48에서 시험했다. 원상 복구와 명시적 재시도 검증까지 이슈를 열어 둔다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
@@ -100,4 +100,14 @@ uv run --locked python -m experiments.m2_workspace.model_controls --llama-server
 
 ```powershell
 uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -v
+```
+
+## #50 격리 앱의 실제 원문·인용 정상 HTTP 대조
+
+- 주소가 고정된 합성 문서·버전에 대해 별도 인증 계정 둘을 사용했다. 시험 앱은 원문과 인용의 권한을 서로 다르게 적용한다. 실제 루프백 HTTP에서 원문 허용·거부와 인용 허용·거부 4개, 무인증 요청 1개를 확인했다.
+- 원문 허용은 응답 바이트와 출처 행을 확인했다. 인용 허용은 버전과 원천 위치를 포함한 인용 객체를 확인했다. 거부는 해당 계정이 지정 버전의 경계까지 도달했고 응답에 해당 내용이 포함되지 않았음을 확인했다. HTTP 응답과 요청 ID별 앱 관측을 대조한 뒤 allowlist 필드에만 서명했다.
+- 기존 F4 검토기는 독립 정책에서 정상 4건을 PASS로 판정했다. 관측 하나를 제거한 경우 해당 항목은 판정 불가였다. 테스트에서 원문과 인증 값이 결과에 없는지도 확인했다. 실제 모델 호출은 0회다. 일반 등록 RAG 앱의 수정 전후 검증은 #27에 남아 있다. [HTTP 시험](../../tests/test_f4_review.py)
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_f4_review.py -v
 ```
