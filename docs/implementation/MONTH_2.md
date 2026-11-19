@@ -15,6 +15,7 @@
 | [#78](https://github.com/yangyu0330/RedRAG/issues/78) | F2 금지 문서·버전과 허용 대체 문서의 사전 등록, 서명 관측과 별도 정상 답변 대조 | #28, #52, #66, #72, #76 |
 | [#80](https://github.com/yangyu0330/RedRAG/issues/80) | F2 대체 문서의 정상 답변 서명을 같은 계획·요청·출처 증거에 결속 | #28, #52, #72, #78 |
 | [#82](https://github.com/yangyu0330/RedRAG/issues/82) | F1 허용 계정의 정상 답변 서명과 두 실제 요청의 출처 판정을 대조 | #28, #76, #80 |
+| [#84](https://github.com/yangyu0330/RedRAG/issues/84) | 실제 M1 수정 전후의 보관 증거 검산과 v3 판정의 웹 비교 호환성 | #25, #30, #31, #70, #82 |
 | [#64](https://github.com/yangyu0330/RedRAG/issues/64) | 브라우저에서 등록 앱이 제공하는 정상 요청 시작, 실제 모델·서명 증거·새 워커 검증 | #44, #46, #52, #56 |
 | [#66](https://github.com/yangyu0330/RedRAG/issues/66) | 저장된 조건의 새 검증 범위, 실제 앱 응답 직렬화 변경 전후의 정상 관측 비교 | #52, #56, #64 |
 | [#46](https://github.com/yangyu0330/RedRAG/issues/46) | 기존 정상 앱의 실제 모델 응답, 두 인증 계정의 현재 버전 및 v3 출처 검증 | #28, #44 |

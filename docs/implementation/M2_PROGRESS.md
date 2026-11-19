@@ -321,3 +321,17 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_f1_normal_control --llama-server $rrLlamaServer --model $rrLocalModel
 ```
+
+## #84 실제 M1 수정 전후 기록의 웹 비교
+
+- M1 로컬 시험용 PostgreSQL의 `redrag_ci`를 격리 복제본으로 읽었다. 실제 모델 수정 전후 실행 2건과 v3 증거 6건이 기존 보고서의 해시와 일치했다. 각 요청의 저장 계획·범위, 독립 정책 지문, 보고서의 비코드 조건을 대조했다. 독립 원장이 기록한 위반 규칙·문서 버전·사용 단계 3건이 저장된 판정과 일치했다. 이전에는 3개 사례 중 2개가 FAIL이었고, 수정 이후에는 3개가 PASS였다. 허용 대조의 정상 답변은 양쪽에서 확인됐다. [M1 실행 기록](../../experiments/m1_validation/results/direct-pair-v3-qwen3-20261117.json)
+- 같은 v3 판정 계약으로 저장한 M1 결과에는 단계별 `checks` 배열이 없다. 비교에서 이 배열을 전제하면 이전 위반을 보여주는 화면이 실패한다. 회귀 시험에서 오류를 확인했고, 이후 해당 단계의 근거 부족을 표시하면서 이전 위반을 보존하도록 고쳤다. [회귀 시험](../../tests/test_web_postgres.py)
+- PostgreSQL 17.11 복제본만 스키마 10에서 27로 갱신했다. 원래 소유 토큰은 시험 프로세스의 임시 값이었다. 브라우저 시험용 소유자를 복제본에 연결한 뒤 로그인해 두 기존 실행의 위반 3건과 v3 증거 6건을 열었다. 증거 파일 6건을 별개 과거 기록으로 가져오자 모두 판정 불가로 표시됐고 기존 증거 6건의 해시가 다시 일치했다. Edge 157.0.4341.60에서 다른 소유자는 비교·증거·과거 기록에 404를 받았다. 웹 재시작 후 비교와 과거 기록을 다시 열었다. 11.688초, 새 대상·모델 호출 0회였다. [브라우저 실행 기록](../../experiments/m2_workspace/results/browser-m1-archived-evidence.json)
+- 이 비교는 기존 M1의 실제 실행을 M2에서 읽은 결과다. 현재 M2 등록 흐름의 F1/F2·F4 수정 전후 실증은 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다. 화면에는 기록된 조건 차이와 초기 상태 동등성 미확인이 표시된다.
+
+M1 시험 DB의 로컬 복사본을 사용한다. 원본과 분리된 PostgreSQL에서 [기존 검산](M1_10_VALIDATION.md)의 실행·증거 해시를 확인한다. M2 웹을 복제본에 연결하고 동일 프로젝트의 이전·이후 실행을 선택해 조건 비교를 연다. 기존 실행의 증거를 과거 기록으로 가져온 뒤 두 화면의 판정과 원본 해시를 각각 확인한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v
+uv run --locked python -m redrag.service.web serve --port 8787
+```
