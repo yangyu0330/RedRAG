@@ -63,12 +63,20 @@ uv run --locked python -m redrag.service.web serve --port 8787
 - 정책 카탈로그에서 제외된 문서·버전, 사례에서 제외된 문서·버전과 줄어든 필수 관측 범위를 각각 표시한다. 저장된 계획으로 확인한 차이이며 실제 앱 자료 상태, 소스 변경, 초기 상태와 실행 증거는 별도 확인 항목이다.
 - 격리 PostgreSQL을 사용한 `uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v` 7개가 통과했다. Edge 157.0.4341.60의 `uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_checks`에서 8개 점검을 통과했다. 합성 정책·자료·관측 범위를 바꾼 실행 기록의 비교를 포함한다. 실제 브라우저 검증은 9.390초였고 모델 호출은 0회였다. [브라우저 검사](../../experiments/m2_workspace/browser_checks.py)
 
-## 남은 M2 수용 조건
+## M2 월말 수용 조건과 검증 근거
 
-- #44에서 승인된 로컬 앱과 계정을 등록하고 #52에서 독립 정책에 v3 출처 프로필을 연결했다. #56은 기존 정상 요청의 증거를 새 검증 워커가 처리했다. #64는 브라우저에서 앱의 정상 요청을 시작하고 실제 모델 입력의 서명 증거를 확인했다. #66은 저장한 조건으로 실제 정상 요청을 새로 실행해 앱 응답 직렬화 변경 전후를 비교했다. 실제 권한 결함의 수정 전후 검증이 남아 있다.
-- F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. #62에서 저장된 조건과 판정의 비교를 확인했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
-- [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 지원 설정 앱은 원장 상태 확인·원상 복구·웹 이력 조회와 동일 사례의 명시적 재시도를 확인했다. #68에 지원 조건과 실제 재시도 근거를 기록했다.
-- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 실제 모델 응답은 15회였다. 완료한 정상 검증 10회는 #46·#56·#64 각 2회와 #66의 4회다. #66에서 중단된 두 시험의 응답 5회도 합산했다. 월 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
+| 수용 조건 | 확인한 범위와 근거 |
+| :-- | :-- |
+| 1. F1/F2 판정과 종료 요약 | DB·조회 API·Edge에서 중단과 위반 1건, 미실행 2건을 함께 확인했다. 취소·예산 소진·최초 시도 집계와 F1/F2 합성 반례를 검증했다. [DB 시험](../../tests/test_service_postgres.py) · [브라우저 검사](../../experiments/m2_workspace/browser_checks.py) |
+| 2. 웹 설정과 소유권 | 로컬 웹에서 로그인·프로젝트·앱·두 계정·독립 정책·출처를 등록했다. 실제 신분 조회 후 별도 워커가 저장된 설정과 보호 키로 실제 모델 출처를 검증했다. 다른 소유자는 404였다. [브라우저 실행](../../experiments/m2_workspace/results/browser-normal-request.json) |
+| 3. 앱 수정과 동일 조건 재검사 | M2에서 응답 직렬화 변경 전후의 정상 요청과 F1/F2의 실제 모델 대조를 확인했다. M1 실제 수정 전후 실행 2건과 증거 6건은 PostgreSQL 복제본에서 해시로 확인하고 M2 화면에서 조회했다. **M2 일반 등록 경로에 결속된 실제 권한 결함 수정 전후 실증이 남아 있다.** [M2 재검사](../../experiments/m2_workspace/results/browser-source-recheck.json) · [F1 대조](../../experiments/m2_workspace/results/browser-f1-normal-control.json) · [F2 재검사](../../experiments/m2_workspace/results/browser-f2-retired-recheck.json) · [M1 보관 근거](../../experiments/m2_workspace/results/browser-m1-archived-evidence.json) |
+| 4. 과거 기록 가져오기 | v2/v3를 별도 과거 기록으로 보관하고 기존 실행과 원본을 유지했다. 형식·프로젝트·중복을 검증했고 실제 보관 v3 사본 6건의 화면은 판정 불가를 표시했다. [웹 시험](../../tests/test_web_postgres.py) · [보관 기록 실증](../../experiments/m2_workspace/results/browser-m1-archived-evidence.json) |
+| 5. F4 원문·인용 | 등록한 정상 격리 앱에서 같은 문서 버전의 실제 HTTPS 요청 8건을 관측했다. 원문·인용과 허용·제한 계정을 각각 판정했고 두 검토를 새 요청 ID로 연결했다. 근거 누락과 저장 위반의 비교는 합성 기록으로 확인했다. **등록 앱의 실제 원문·인용 결함 수정 전후를 같은 조건에서 비교하는 실증이 남아 있다.** [정상 재검사](../../experiments/m2_workspace/results/browser-publication-linked-recheck.json) · [F4 계약](F4_REVIEW.md) |
+| 6. 전송 불명 복구 | 지원 설정 앱의 상태 원장, 요청·작업 ID, 원상 복구, 중복·잠금, 명시적 재시도와 재시작 후 보존을 확인했다. [상태 확인](../../experiments/m2_workspace/results/readback-postgres-restart.json) · [복구](../../experiments/m2_workspace/results/restoration-postgres-restart.json) · [재시도](../../experiments/m2_workspace/results/browser-preference-retry.json) · [종료 이슈 #23](https://github.com/yangyu0330/RedRAG/issues/23) |
+
+남은 두 조건의 재개 지점은 수정 전후의 정규화된 관측을 같은 등록 앱·독립 정책·문서 버전·계정과 연결하는 단계다. 앱 변경 이력과 질문·초기 상태·관측·판정 조건을 확인한다. F1/F2는 실제 모델 입력과 허용 계정의 정상 답변을 독립 근거로 확인해야 한다. F4는 원문과 인용 각각의 관측 및 허용·제한 대조가 필요하다. [M2 추적 이슈 #27](https://github.com/yangyu0330/RedRAG/issues/27)
+
+검증 조합은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60, Qwen3-8B와 llama.cpp b12445다. M2 실제 모델 호출은 32회였다. 완료한 시험 아홉 개(#46·#56·#64·#66·#72·#78·#80·#82·#86)의 24회와 중단 시험(#66 5회, #86 3회)을 합산했다. 월 전체의 사람 조작 시간은 미측정이다. #72·#86에 등록·운영자 키 설정·응답 대기 측정값을 기록했다. 공개 전 외부 개발자 연동과 HTTPS 검증이 남아 있다. [외부 개발자 연동 #10](https://github.com/yangyu0330/RedRAG/issues/10) · [HTTPS 검증 #21](https://github.com/yangyu0330/RedRAG/issues/21)
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
 
