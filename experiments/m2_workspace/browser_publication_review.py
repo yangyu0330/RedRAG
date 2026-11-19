@@ -115,8 +115,18 @@ def run(*, between_servers=None, compare=False):
             assert b.request.post(first_url, form={"evidence": raw}, headers={"Origin": url}).status == 404
             assert a.request.post(first_url, form={"evidence": raw}, headers={"Origin": url}).status == 409
 
-            second_url, second_plan = prepare(a, publication_url)
-            assert plan["request_ids"] != second_plan["request_ids"]
+            assert b.request.post(first_url + "/recheck", form={"app_revision": plan["app_revision"]}, headers={"Origin": url}).status == 404
+            a.get_by_label("재검사 앱 개정").fill(plan["app_revision"])
+            a.get_by_role("button", name="재검사 계획 만들기").click()
+            expect(a.get_by_text("증거 제출 대기", exact=False)).to_be_visible()
+            second_url = a.url
+            second_plan = json.loads(a.locator("#f4-plan").text_content())
+            assert second_url != first_url and len(target.observations) == 4
+            assert second_plan == {**plan, "request_ids": second_plan["request_ids"]}
+            earlier_ids, later_ids = ({value for sides in item["request_ids"].values() for value in sides.values()}
+                                      for item in (plan, second_plan))
+            assert len(later_ids) == 4 and later_ids.isdisjoint(earlier_ids)
+            assert a.get_by_role("link", name="복제한 이전 검토").get_attribute("href") == first_url.removeprefix(url)
             a.get_by_label("서명 증거 JSON").fill(raw)
             with a.expect_response(lambda response: response.request.method == "POST" and response.url == second_url) as replay:
                 a.get_by_role("button", name="증거 검토").click()
@@ -155,11 +165,10 @@ def run(*, between_servers=None, compare=False):
                 assert "F4 sandbox guide" not in content and '"overview"' not in content
                 assert all(value.removeprefix("Bearer ") not in content for value in credentials.values())
             if compare:
-                a.goto(publication_url)
-                a.get_by_label("이전 검토").select_option(first_url.rsplit("/", 1)[-1])
-                a.get_by_label("이후 검토").select_option(second_url.rsplit("/", 1)[-1])
-                a.get_by_role("button", name="검토 비교").click()
+                a.goto(second_url)
+                a.get_by_role("link", name="이전 관측과 비교").click()
                 expect(a.get_by_role("heading", name="원문·인용 검토 비교", exact=True)).to_be_visible()
+                expect(a.get_by_text("이후 검토는 이전 등록 계획에서 복제했습니다.", exact=True)).to_be_visible()
                 expect(a.get_by_role("cell", name="PASS", exact=True)).to_have_count(8)
                 expect(a.get_by_role("cell", name="일치", exact=True)).to_have_count(10)
                 assert b.goto(a.url).status == 404
@@ -173,6 +182,7 @@ def run(*, between_servers=None, compare=False):
         "web_process_restarted": True, "postgresql_restarted": restarted,
         "cross_owner_http_status": 404, "completed_review_replay_status": 409,
         "prior_plan_replay_status": 400, "prior_plan_replay_left_new_review_awaiting": True,
+        "linked_rechecks": 1, "new_distinct_request_ids": len(later_ids), "cross_owner_recheck_status": 404,
         **({"compared_completed_reviews": 2, "comparison_scoped_passes": 8} if compare else {}),
         "elapsed_seconds": round(time.monotonic() - started, 3),
     }

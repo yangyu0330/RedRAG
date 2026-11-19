@@ -87,6 +87,8 @@ class PublicationPostgresTests(unittest.TestCase):
                 review_id = prepared.headers["location"].rsplit("/", 1)[-1]
                 review_scope = (*scope, review_id)
                 plan = reviews.get(*review_scope)["plan"]
+                recheck_path = prepared.headers["location"] + "/recheck"
+                self.assertEqual(post(recheck_path, {"app_revision": "release-b"}).status_code, 409)
                 evidence = observe_normal_publication(app, credentials, plan, signing_key)
                 raw = json.dumps(evidence)
                 with self.assertRaisesRegex(StoreError, "^publication_key_unavailable$"):
@@ -112,6 +114,40 @@ class PublicationPostgresTests(unittest.TestCase):
                     self.assertNotIn("F4 sandbox guide", value)
                     for credential in credentials.values():
                         self.assertNotIn(credential.removeprefix("Bearer "), value)
+
+                with self.assertRaisesRegex(StoreError, "^publication_recheck_unavailable$"):
+                    reviews.prepare_recheck(*scope, secrets.token_bytes(32), review_id, "release-b")
+                self.assertEqual(post(recheck_path, {"app_revision": "release-b", "version": "other"}).status_code, 400)
+                disabled = (*scope, primary["member-a"])
+                with store._connect() as db:
+                    db.execute(
+                        "UPDATE redrag.web_identity_accounts SET check_status='identity_mismatch' WHERE (project_id,target_id,account_id)=(%s,%s,%s)",
+                        disabled,
+                    )
+                self.assertEqual(post(recheck_path, {"app_revision": "release-b"}).status_code, 409)
+                identity.check_account(*disabled)
+                linked = post(recheck_path, {"app_revision": "release-b"})
+                self.assertEqual(linked.status_code, 303)
+                linked_path = linked.headers["location"]
+                linked_id = linked_path.rsplit("/", 1)[-1]
+                linked_scope = (*scope, linked_id)
+                child = reviews.get(*linked_scope)
+                self.assertEqual(child["prior_review_id"], review_id)
+                self.assertTrue(child["prior_available"])
+                self.assertIsNone(child["result"])
+                self.assertEqual(child["plan"], {**plan, "app_revision": "release-b", "request_ids": child["plan"]["request_ids"]})
+                old_ids, new_ids = ({value for sides in item["request_ids"].values() for value in sides.values()}
+                                    for item in (plan, child["plan"]))
+                self.assertEqual(len(new_ids), 4)
+                self.assertTrue(new_ids.isdisjoint(old_ids))
+                self.assertEqual(len(app.observations), 4)
+                self.assertEqual(post(linked_path, {"evidence": raw}).status_code, 400)
+                self.assertIsNone(reviews.get(*linked_scope)["result"])
+                linked_evidence = observe_normal_publication(app, credentials, child["plan"], signing_key)
+                self.assertEqual(post(linked_path, {"evidence": json.dumps(linked_evidence)}).status_code, 303)
+                linked_result = reviews.get(*linked_scope)["result"]
+                self.assertEqual(linked_result["status"], "scope_satisfied")
+                self.assertEqual(reviews.get(*review_scope), record)
 
                 expired_id = post(plan_path, fields).headers["location"].rsplit("/", 1)[-1]
                 expired_scope = (*scope, expired_id)
@@ -166,10 +202,24 @@ class PublicationPostgresTests(unittest.TestCase):
                 self.assertEqual(owner.get(comparison, params={"before": after, "after": before}).status_code, 400)
                 self.assertEqual(owner.get(comparison, params={"before": before, "after": expired_id}).status_code, 400)
                 self.assertEqual(owner.get(comparison, params={"before": before, "after": secrets.token_hex(16)}).status_code, 404)
+                self.assertIn("이후 검토는 이전 등록 계획에서 복제했습니다.",
+                              owner.get(comparison, params={"before": review_id, "after": linked_id}).text)
 
                 peer_name = secrets.token_hex(8)
                 workspace.provision_user(peer_name, password)
                 self.assertEqual(post("/login", {"username": peer_name, "password": password}).status_code, 303)
                 self.assertEqual(owner.get(comparison, params={"before": before, "after": after}).status_code, 404)
+                self.assertEqual(post(recheck_path, {"app_revision": "release-b"}).status_code, 404)
                 self.assertEqual(reviews.get(*scope, before)["status"], "violations_found")
                 self.assertEqual(reviews.get(*scope, after)["status"], "scope_satisfied")
+
+                with store._connect() as db:
+                    db.execute(
+                        "UPDATE redrag.web_publication_reviews SET created_at=clock_timestamp()-interval '31 days' WHERE (project_id,target_id,review_id)=(%s,%s,%s)",
+                        review_scope,
+                    )
+                self.assertFalse(reviews.get(*linked_scope)["prior_available"])
+                reviews.purge_expired()
+                retained = reviews.get(*linked_scope)
+                self.assertIsNone(retained["prior_review_id"])
+                self.assertEqual(retained["result"], linked_result)

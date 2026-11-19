@@ -22,6 +22,7 @@
 | [#50](https://github.com/yangyu0330/RedRAG/issues/50) | 정상 격리 앱의 실제 원문·인용 허용과 거부 응답, 독립 원천 확인 | #32 |
 | [#58](https://github.com/yangyu0330/RedRAG/issues/58) | 일반 웹에 등록한 정상 격리 앱의 서명 원문·인용 관측, 이전 계획의 증거 재사용 차단 | #32, #44, #50, #56 |
 | [#62](https://github.com/yangyu0330/RedRAG/issues/62) | 저장된 두 F4 검토의 원문·인용 판정, 근거, 기록 조건 변경 비교 | #32, #50, #58 |
+| [#74](https://github.com/yangyu0330/RedRAG/issues/74) | 완료된 F4 계획의 계정·정책·문서·자료 개정을 복제하고 새 요청과 서명 관측을 연결 | #58, #62 |
 | [#40](https://github.com/yangyu0330/RedRAG/issues/40) | 전송 불명 뒤 동일 대상 새 실행 및 중복 전송 차단 | #9 |
 | [#48](https://github.com/yangyu0330/RedRAG/issues/48) | 전송 불명 시도의 원본 작업과 앱 원장에 연결된 서명 상태 확인 및 기록 | #40 |
 | [#54](https://github.com/yangyu0330/RedRAG/issues/54) | 지원 로컬 앱의 실제 복구 기준값·상태·작업 ID 확인과 기록 | #48 |
