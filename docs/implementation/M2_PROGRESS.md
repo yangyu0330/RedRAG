@@ -143,6 +143,7 @@ uv run --locked python -m unittest discover -s tests -p test_service_postgres.py
 - 별도 검증 워커가 PostgreSQL에서 고정 범위와 독립 정책, 출처 프로필, 암호화된 관측 키를 읽는다. 실제 서명·신분·조건·범위·종료를 대조하고 전달 및 모델 입력에 기대 문서가 관측됐을 때 정상 범위 통과를 기록한다. 잘못된 키로 시작한 워커가 가져간 작업은 롤백해 제출 증거를 보존한다. 정상 키로 새로 시작한 워커가 이어서 검증할 수 있다. 결과 화면은 경계·버전·청크와 미확인 근거를 제공한다. 앱 답변 내용·품질과 일반 실행 worker의 발송·재실행은 별도 범위다.
 - Edge 157.0.4341.60에서 앱·두 계정·독립 정책·출처를 등록했다. 실제 Qwen3-8B 요청 2회에서 각각 기대 문서의 실제 입력과 응답을 독립 로컬 관측으로 확인했다. 서명 증거를 제출한 뒤 PostgreSQL과 웹을 실제 재시작하고, 새로 시작한 검증 워커가 기록한 두 PASS를 조회했다. 다른 소유자의 조회는 404였고 결과에는 질문·답변 원문이 없었다. 전체 38.594초였다. [브라우저·모델 기록](../../experiments/m2_workspace/results/browser-source-review.json)
 - 격리 PostgreSQL 17.11에서 웹 연동 시험 11개가 통과했다. 중복 제출, 다른 프로젝트, 범위 불일치, 누락된 기대 출처, 서명 불일치, 잘못된 vault 키와 두 워커의 동시 처리를 확인했다. 실제 모델에 추가로 호출한 것은 위 두 건이다.
+- 초기 CI 두 건에서 동일 프로필의 동시 등록이 503을 반환했다. 격리 PostgreSQL에서 지문 고유 제약의 `23505`를 재현해 프로필 ID·epoch와 지문 두 고유 제약을 모두 처리하도록 수정했다. 이후 8개 동시 등록을 30회 반복한 240건이 모두 성공했고 각 프로필은 한 번씩 총 30개 저장됐다. [PostgreSQL INSERT 규칙](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
 ```powershell
 uv run --locked python -m redrag.service.web register-observation-key $rrProject $rrTarget $rrProfileFingerprint $rrObservationKeyFile
