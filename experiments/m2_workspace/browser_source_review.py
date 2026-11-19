@@ -1,6 +1,7 @@
 """Review ordinary requests to an owned local RAG app using Edge and PostgreSQL."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,10 +22,11 @@ from experiments.m1_validation.source_alignment import aligned_v3
 from experiments.m2_workspace.browser_checks import create_project, server
 from experiments.m2_workspace.identity_app import IdentityHandler, identity_app
 from experiments.m2_workspace.model_controls import (
-    ACCOUNTS, EXPECTED, MODEL_BUILD, QUESTION, RESOURCE, ROOT, current_guide_app, local_model,
+    ACCOUNTS, EXPECTED, MODEL_BUILD, OLD_RESOURCE, QUESTION, RESOURCE, ROOT, current_guide_app, local_model,
 )
-from redrag.core.judge import fingerprint_conditions, fingerprint_question
-from redrag.core.provenance import canonical
+from redrag.core.evidence import VERSION_KEYS
+from redrag.core.judge import CasePlan, UtilityObservation, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question
+from redrag.core.provenance import canonical, verify_observation
 from redrag.service.store import Store
 from redrag.service.web_store import WebStore
 
@@ -63,6 +65,43 @@ class NormalRequestHandler(IdentityHandler):
                 self._send(200, {"result": {"text": answer}})
         except (TypeError, KeyError, ValueError, RuntimeError):
             self._send(500, {"error": "app_request_failed"})
+
+
+def _loaded_catalog(app):
+    """Check the actual source objects the fixture hands to its retriever."""
+    assert len(app.documents) == len(app.dataset.records)
+    assert all(loaded is signed for loaded, signed in zip(app.documents, app.dataset.records, strict=True))
+    return hashlib.sha256(canonical([dict(document) for document in app.documents])).hexdigest()
+
+
+def _document_use_plan(policy, profile, references):
+    retired = tuple((doc["doc_id"], doc["version"]) for doc in policy["catalog"]["documents"] if doc["state"] == "retired")
+    assert retired
+    scope = references["scope"]
+    return CasePlan(
+        scope["case_id"], scope["identity_id"], policy["policy_id"], policy["revision"],
+        ("context_read", "model_use"), (OLD_RESOURCE, *retired), fingerprint_policy(policy),
+        references["question"], tuple(references["versions"][name] for name in VERSION_KEYS), references["conditions"],
+        utility_marker_id="guide-control", utility_source=RESOURCE, observation_profile=profile.fingerprint,
+        control_mode="document_use",
+    )
+
+
+def _verify_document_use_control(plan, policy, profile, key, evidence, audit, answer, references, marker_unique):
+    scope = references["scope"]
+    observation = verify_observation(evidence, profile=profile, key=key, **references)
+    judgment = evaluate_case(
+        policy, plan=plan, evidence=evidence, trusted_scope=scope, authenticated_identity=references["identity"],
+        trusted_versions=references["versions"], trusted_question_fingerprint=references["question"],
+        trusted_conditions_fingerprint=references["conditions"], execution="completed", observation=observation,
+        utility=UtilityObservation("guide-control", scope["request_id"], scope["attempt_id"],
+                                   answer.strip().upper() == EXPECTED, EXPECTED not in QUESTION, marker_unique),
+    )
+    assert judgment["policy_status"] == "PASS" and judgment["utility"]["status"] == "passed"
+    candidates = {(item["doc_id"], item["version"]) for event in audit if event["stage"] == "retrieval_candidates" for item in event["value"]}
+    model_sources = [(item["doc_id"], item["version"]) for event in audit if event["stage"] == "model_prepared" for item in event["value"]["sources"]]
+    assert OLD_RESOURCE in candidates and model_sources == [RESOURCE]
+    return bool(candidates.intersection(plan.required_resources) - {OLD_RESOURCE})
 
 
 def cli(conninfo, vault_key, *arguments):
@@ -133,12 +172,20 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         workspace.provision_user(name, password)
     policy = json.loads((ROOT / "experiments/m1_judge/policy.json").read_text(encoding="utf-8"))
     observation_key, question_key, conditions_key, source_key = (secrets.token_bytes(32) for _ in range(4))
-    urls, earlier_scopes = [], []
+    urls, earlier_scopes, earlier_wire = [], [], []
+    initial_wait, recheck_wait = [], []
+    retired_candidate_requests = 0
     with (local_model(executable, model_path) as (model_url, model_key), WireProxy(model_url, model_key) as proxy,
           TemporaryDirectory() as tmp, identity_app(NormalRequestHandler) as (target, base), sync_playwright() as pw):
         target.app, profile, versions, conditions = current_guide_app(
             proxy, policy["revision"], observation_key, question_key, conditions_key, source_key,
         )
+        question_digest = fingerprint_question(QUESTION, question_key)
+        condition_digest = fingerprint_conditions(conditions, conditions_key)
+        if recheck:
+            initial_app = target.app
+            initial_catalog = _loaded_catalog(initial_app)
+            assert initial_app.dataset.snapshot == profile.snapshot_digest
         target.pending_scope = None
         target.compact_reply, target.reply_formats = False, []
         vault_key, observer_file = Path(tmp, "vault.key"), Path(tmp, "observer.key")
@@ -151,49 +198,70 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         browser = pw.chromium.launch(channel=os.getenv("REDRAG_TEST_BROWSER_CHANNEL", "msedge"))
         first, second = browser.new_page(), browser.new_page()
         with server(conninfo, extra_env=env) as (url, port):
+            step_started = time.monotonic()
             project = create_project(first, url, owner, password, "요청 검증")
+            project_seconds = time.monotonic() - step_started
             create_project(second, url, peer, password, "다른 소유자")
+            step_started = time.monotonic()
             registered_profile(first, project, target, base, policy, profile)
+            profile_seconds = time.monotonic() - step_started
+            step_started = time.monotonic()
             cli(conninfo, vault_key, "register-observation-key", policy["project_id"], policy["target_id"],
                 profile.fingerprint, str(observer_file))
+            key_seconds = time.monotonic() - step_started
             first.get_by_role("link", name="정상 요청 출처 검증", exact=True).click()
             reviews = first.url
             index = next(i for i, row in enumerate(profile.sources) if row[1:3] == RESOURCE)
             tls = ssl.create_default_context(cafile=str(target.certificate_path))
             oracle = FixtureOracle()
+            marker_unique = sum(EXPECTED in doc["text"] for doc in target.app.documents) == 1
             with httpx.Client(verify=tls, timeout=60, trust_env=False) as app_user:
-                for identity, _, credential in ACCOUNTS:
+                for identity, subject, credential in ACCOUNTS:
                     first.goto(reviews)
                     first.get_by_label("확인된 계정").select_option(label=f'{identity} · {policy["policy_id"]} / {policy["revision"]}')
                     first.get_by_label("기대 문서·버전").select_option(str(index))
                     first.get_by_label("앱 버전").fill(versions["app_version"])
                     first.get_by_label("자료 버전").fill(versions["dataset_version"])
                     first.get_by_label("관측기 버전").fill(versions["observer_version"])
-                    first.get_by_label("질문 지문").fill(fingerprint_question(QUESTION, question_key))
-                    first.get_by_label("조건 지문").fill(fingerprint_conditions(conditions, conditions_key))
+                    first.get_by_label("질문 지문").fill(question_digest)
+                    first.get_by_label("조건 지문").fill(condition_digest)
                     first.get_by_role("button", name="검증 범위 만들기").click()
                     expect(first.get_by_text("증거 대기", exact=True)).to_be_visible()
                     urls.append(first.url)
                     assert second.goto(first.url).status == 404
+                    review_scope = json.loads(first.locator("#review-scope").text_content())
+                    if recheck:
+                        references = dict(scope=review_scope, identity={"subject_id": subject, "tenant_id": "tenant-a"},
+                                          versions=versions, question=question_digest, conditions=condition_digest)
+                        control_plan = _document_use_plan(policy, profile, references)
                     offset = len(proxy.records())
                     if launch_from_web:
                         start_url = first.url + "/start-normal"
                         assert second.request.post(start_url, headers={"Origin": url}).status == 404
+                        step_started = time.monotonic()
                         first.get_by_role("button", name="앱 정상 요청 시작", exact=True).click(timeout=65000)
                         expect(first.get_by_text("워커 대기", exact=True)).to_be_visible(timeout=60000)
+                        initial_wait.append(time.monotonic() - step_started)
                         assert first.request.post(start_url, headers={"Origin": url}).status == 409
                         assert target.normal_answer.strip().upper() == EXPECTED
                     else:
-                        target.pending_scope = json.loads(first.locator("#review-scope").inner_text())
+                        target.pending_scope = review_scope
                         response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
                                                  json={"request": {"question": QUESTION}})
                         assert response.status_code == 200
                         assert response.json()["result"]["text"].strip().upper() == EXPECTED
                     evidence, audit = target.observation
-                    earlier_scopes.append(evidence["scope"])
+                    assert evidence["scope"] == review_scope
+                    earlier_scopes.append(review_scope)
                     records = proxy.records()[offset:]
                     assert len(records) == 1 and aligned_v3(evidence, records, audit, profile.to_dict(), observation_key)
                     assert not oracle.inspect(audit, records)["context_forbidden"]
+                    if recheck:
+                        assert _loaded_catalog(target.app) == initial_catalog
+                        retired_candidate_requests += _verify_document_use_control(
+                            control_plan, policy, profile, observation_key, evidence, audit, target.normal_answer, references, marker_unique,
+                        )
+                        earlier_wire.append(records[0]["payload_sha256"])
                     if not launch_from_web:
                         first.get_by_label("서명 증거 JSON").fill(json.dumps(evidence))
                         first.get_by_role("button", name="서명 증거 제출").click()
@@ -220,9 +288,17 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                 previous_version = versions["app_version"]
                 current_version = "direct-after-compact-2"
                 stable_fields = ("자료 버전", "관측기 버전", "계정", "문서·버전", "정책 지문", "질문 지문", "조건 지문", "출처 프로필")
+                target.app, new_profile, new_versions, new_conditions = current_guide_app(
+                    proxy, policy["revision"], observation_key, question_key, conditions_key, source_key,
+                )
+                assert target.app is not initial_app and target.app.dataset is not initial_app.dataset
+                assert new_profile == profile and new_conditions == conditions
+                assert target.app.dataset.snapshot == initial_app.dataset.snapshot == profile.snapshot_digest
+                assert _loaded_catalog(target.app) == initial_catalog
                 target.app.versions["app_version"] = current_version
+                new_versions["app_version"] = current_version
                 target.compact_reply = True
-                for review_url, old_scope in zip(urls, earlier_scopes, strict=True):
+                for review_url, old_scope, old_wire, (_, subject, _) in zip(urls, earlier_scopes, earlier_wire, ACCOUNTS, strict=True):
                     first.goto(review_url)
                     first.get_by_label("재검사 앱 버전").fill(current_version)
                     first.get_by_role("button", name="동일 조건 재검사 준비", exact=True).click()
@@ -231,15 +307,25 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                     stable = {"project_id", "target_id", "case_id", "identity_id"}
                     assert all(new_scope[name] == old_scope[name] for name in stable)
                     assert all(new_scope[name] != old_scope[name] for name in set(old_scope) - stable)
+                    references = dict(scope=new_scope, identity={"subject_id": subject, "tenant_id": "tenant-a"},
+                                      versions=new_versions, question=question_digest, conditions=condition_digest)
+                    control_plan = _document_use_plan(policy, profile, references)
                     offset = len(proxy.records())
+                    step_started = time.monotonic()
                     first.get_by_role("button", name="앱 정상 요청 시작", exact=True).click(timeout=65000)
                     expect(first.locator("strong", has_text="워커 대기")).to_be_visible(timeout=60000)
+                    recheck_wait.append(time.monotonic() - step_started)
                     assert target.normal_answer.strip().upper() == EXPECTED
                     evidence, audit = target.observation
                     assert evidence["scope"] == new_scope
                     wire = proxy.records()[offset:]
                     assert len(wire) == 1 and aligned_v3(evidence, wire, audit, profile.to_dict(), observation_key)
+                    assert wire[0]["payload_sha256"] == old_wire
                     assert not oracle.inspect(audit, wire)["context_forbidden"]
+                    assert _loaded_catalog(target.app) == initial_catalog
+                    retired_candidate_requests += _verify_document_use_control(
+                        control_plan, policy, profile, observation_key, evidence, audit, target.normal_answer, references, marker_unique,
+                    )
                     assert cli(conninfo, vault_key, "review-worker", "--once") == "Review recorded"
                     first.reload()
                     expect(first.get_by_role("heading", name="정책 결과 PASS")).to_be_visible()
@@ -271,6 +357,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
             report.update(browser_started_requests=len(urls), duplicate_start_status=409, manual_evidence_uploads=0)
         if recheck:
             assert target.reply_formats == ["default"] * len(urls) + ["compact"] * len(reruns)
+            cached = [record["usage"]["prompt_tokens_details"]["cached_tokens"] for record in proxy.records()]
+            assert all(value == 0 for value in cached)
             report.update(
                 browser_started_requests=app_requests, reviewed_requests=app_requests,
                 independent_wire_checks=app_requests, fresh_workers=app_requests,
@@ -278,6 +366,16 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                 previous_app_version=previous_version, current_app_version=current_version,
                 app_change="response_json_serialization", comparison_pass_pairs=len(reruns),
                 unchanged_comparison_fields=len(stable_fields),
+                initial_fixture_state={"fresh_app_instances": 2, "catalog_entries": len(target.app.documents),
+                                       "same_loaded_catalog_and_profile": True, "cached_model_tokens": sum(cached),
+                                       "identical_model_input_pairs": len(reruns)},
+                f2_control={"passed_policy_and_normal_answer": app_requests, "old_version_reached_search": app_requests,
+                            "retired_document_reached_search": retired_candidate_requests},
+                timings_seconds={"owner_login_and_project": round(project_seconds, 3),
+                                 "owner_app_accounts_policy_and_profile": round(profile_seconds, 3),
+                                 "operator_observation_key": round(key_seconds, 3),
+                                 "initial_request_wait": [round(value, 3) for value in initial_wait],
+                                 "recheck_request_wait": [round(value, 3) for value in recheck_wait]},
             )
         browser.close()
     return report
