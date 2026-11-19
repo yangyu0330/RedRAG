@@ -1,0 +1,16 @@
+{
+  "browser": "Microsoft Edge 157.0.4341.60",
+  "postgresql": "17.11",
+  "postgresql_restarted": true,
+  "web_process_restarted": true,
+  "cross_owner_http_status": 404,
+  "signed_readbacks_displayed": 4,
+  "restoration_confirmed_at_observation": true,
+  "later_state_unconfirmed": true,
+  "calls_used": 1,
+  "call_limit": 3,
+  "target_interlock_preserved": true,
+  "redrag_retries": 0,
+  "actual_model_calls": 0,
+  "elapsed_seconds": 11.672
+}

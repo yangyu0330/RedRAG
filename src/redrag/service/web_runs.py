@@ -24,6 +24,13 @@ _PLAN_LABELS = {
     "utility_source": "정상 대조 문서", "control_case_id": "연결된 대조 사례",
     "control_mode": "대조 방식", "required": "필수 여부", "output_markers": "출력 관측 계획",
 }
+_READBACK_STATUS = {"reported": "서명 회신 수신", "pending": "회신 대기", "expired": "조회 기한 만료"}
+_JOURNAL_STATUS = {"applied": "적용됨", "rejected": "거부됨", "in_progress": "처리 중", "unknown": "알 수 없음"}
+_STATE_CHECK = {
+    "baseline_confirmed": "복구 기준 확인",
+    "restoration_confirmed": "조회 당시 원상 복구 확인",
+    "state_unconfirmed": "이 조회에서 상태 미확인",
+}
 
 
 def show(value) -> str:
@@ -103,6 +110,8 @@ def run_detail(run: dict) -> str:
         body += (f'<section><h2>{show(case)} · {label}</h2><p>계정 {show(identities.get(case))} · '
                  f'{show(_RUN_STATES.get(attempt["status"], attempt["status"]))} · {show(attempt["reason_code"])}'
                  f' · 출처 확인 {show(attempt["verification_status"])}</p><p><a href="{attempt_link}">저장 증거 보기</a></p>')
+        if attempt["target_post_started"] and attempt["status"] in {"failed", "interrupted", "cancelled"}:
+            body += f'<p><a href="{attempt_link}/state-readbacks">서명 상태 조회 이력</a></p>'
         if result is not None:
             body += f'<p>정책 <strong>{show(result["policy_status"])}</strong> · 정상 기능 {show(result["utility"]["status"])}</p>'
             if result["findings"]:
@@ -121,6 +130,42 @@ def run_detail(run: dict) -> str:
             f"<li>{show(case)} · 계정 {show(identities[case])}</li>" for case in sorted(set(identities) - seen)
         ) + "</ul>"
     return body
+
+
+def recovery_history(project_id: str, run_id: str, attempt_id: str, saved: dict) -> str:
+    root = f"/projects/{show(project_id)}/runs"
+    links = (
+        f'<p><a href="{root}/{show(run_id)}">실행 결과</a> · '
+        f'<a href="{root}/{show(run_id)}/attempts/{show(attempt_id)}">저장 증거</a></p>'
+    )
+    lock = saved["cleanup_required"]
+    current_lock = "현재 대상에 기록된 전송 잠금 없음"
+    if lock is not None:
+        current_lock = (
+            f'현재 대상 전송 잠금 유지 · <a href="{root}/{show(lock["run_id"])}">잠금의 원래 실행</a>'
+        )
+    facts = (
+        f'<p>대상 {show(saved["target_id"])} · 사례 {show(saved["case_id"])} · 원 작업 ID <code>{show(saved["operation_id"])}</code></p>'
+        f'<p>이 실행의 앱 호출 {show(saved["calls_used"])} / {show(saved["call_limit"])}</p>'
+        f'<p role="status">{current_lock}</p>'
+    )
+    if not saved["readbacks"]:
+        return links + facts + "<p>저장된 서명 상태 조회가 없습니다.</p>"
+    rows = []
+    for entry in saved["readbacks"]:
+        restoration = (entry["state_checkpoint"] or {}).get("restoration") or {}
+        rows.append((
+            show(entry["readback_id"]), show(_READBACK_STATUS[entry["status"]]), show(entry["requested_at"]),
+            show(entry["observed_at"]), show(_JOURNAL_STATUS.get(entry["journal_status"])),
+            show(entry["operation_revision"]), show(entry["current_revision"]),
+            show(_STATE_CHECK.get(entry["state_check"])), show(restoration.get("operation_id")),
+            show(restoration.get("baseline_readback_id")),
+        ))
+    labels = (
+        "조회 ID", "회신", "요청 시각", "수신 시각", "원 작업 원장", "원 작업 개정", "조회 당시 개정",
+        "상태 확인", "보고된 복구 작업 ID", "연결된 기준 조회 ID",
+    )
+    return links + facts + table(labels, rows)
 
 
 def evidence_detail(data: dict) -> str:

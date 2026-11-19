@@ -30,6 +30,8 @@ from redrag.service.runner import make_connector, run_case
 from redrag.service.secrets import SecretVault
 from redrag.service.state_readbacks import provision_readback_verifier
 from redrag.service.store import Store, StoreError
+from redrag.service.web import create_web
+from redrag.service.web_store import WebStore
 from redrag.service.worker import CaseInput, LocalWorker, RunInput
 from support.local_transport import LocalFixtureTransport
 from support.preference_journal import READBACK_SCOPE, initialize, settings_app, signed_report
@@ -924,6 +926,44 @@ class ServicePostgresTests(unittest.TestCase):
             self.assertEqual((preserved["calls_used"], preserved["call_limit"], len(preserved["attempts"]), len(preserved["retries"])),
                              (1, 3, 1, 0))
             self.assertEqual(preserved["cleanup_required"]["attempt_id"], scope["attempt_id"])
+        self.check_recovery_history_in_web(run_id, scope, restore, entries)
+
+    def check_recovery_history_in_web(self, run_id, scope, restore, entries):
+        host = "http://127.0.0.1:18787"
+        origin = {"Origin": host}
+        users = (secrets.token_hex(8), secrets.token_hex(8))
+        password = secrets.token_urlsafe(24)
+        web = WebStore(self.store)
+        for user, token in zip(users, (self.owner, self.other_owner), strict=True):
+            web.provision_user(user, password)
+            web.attach_project(user, "상태 조회 실험", token)
+        run_path = f"/projects/{self.project}/runs/{run_id}"
+        attempt_path = f"{run_path}/attempts/{scope['attempt_id']}/state-readbacks"
+
+        def client(store):
+            return TestClient(create_web(store, port=18787), base_url=host, client=("127.0.0.1", 49152), follow_redirects=False)
+
+        with client(self.store) as owner, client(self.store) as peer:
+            for session, user in zip((owner, peer), users, strict=True):
+                self.assertEqual(session.post("/login", headers=origin, data={"username": user, "password": password}).status_code, 303)
+            self.assertEqual(peer.get(attempt_path).status_code, 404)
+            self.assertEqual(owner.get(attempt_path.replace(run_id, uuid4().hex)).status_code, 404)
+            self.assertEqual(owner.post(attempt_path, headers=origin).status_code, 405)
+            self.assertIn(f'href="{attempt_path}"', owner.get(run_path).text)
+            active_session = owner.cookies["redrag_session"]
+        with client(Store(DB)) as restarted:
+            restarted.cookies.set("redrag_session", active_session)
+            response = restarted.get(attempt_path)
+            self.assertEqual(response.status_code, 200)
+            page = response.text
+            for expected in (
+                scope["request_id"], restore["restore_id"], restore["baseline_readback_id"],
+                "복구 기준 확인", "조회 당시 원상 복구 확인", "이 조회에서 상태 미확인",
+                "앱 호출 1 / 3", "현재 대상 전송 잠금 유지",
+            ):
+                self.assertIn(expected, page)
+            for value in (self.owner, self.collector, entries[2]["state_checkpoint"]["before"]):
+                self.assertNotIn(value, page)
 
     def test_unconfirmed_post_blocks_queued_and_new_runs_for_same_target(self):
         alias = "target-alias"

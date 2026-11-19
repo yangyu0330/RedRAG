@@ -67,7 +67,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 - 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. #56에서는 등록된 두 계정의 정상 앱 요청을 먼저 수행하고, 새 검증 워커가 저장된 정책·프로필·관측 키로 두 요청의 서명 증거를 확인했다. 브라우저에서 앱 질의를 시작하는 흐름과 실제 앱 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
 - F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
-- [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
+- [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. #60에서 저장 이력과 현재 잠금을 웹 조회에 연결했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
@@ -169,3 +169,16 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```
 
 격리 DB를 재시작하는 시험은 `between_servers` 콜백에서 새 연결 문자열을 반환하고 PostgreSQL의 시작 시각이 바뀌었는지 확인한다.
+
+## #60 시도별 서명 복구 이력 웹 조회
+
+- 저장된 실행에서 전송을 시작한 뒤 중단된 시도의 **서명 상태 조회 이력**을 열 수 있다. 화면에는 원 작업 ID, 조회·수신 시각, 적용 및 조회 당시 개정, 복구 작업 ID와 기준 조회 연결이 표시된다. 같은 DB 스냅샷의 실행 호출 예산과 현재 대상 잠금도 표시한다. 원상 복구 확인은 해당 서명 조회 시점에 적용된다.
+- 정상 격리 설정 앱에서 실제 변경·복구 및 이후 상태 변경의 서명 회신 4건을 저장했다. Edge 157.0.4341.60에서 실행의 링크로 이력을 열고 웹·PostgreSQL 17.11 재시작 후 다시 확인했다. 원상 복구 기록과 이후 상태 미확인, 호출 1/3과 전송 잠금이 보존됐다. 다른 소유자는 404였다. 11.672초가 걸렸고 실제 모델 호출 및 RedRAG 재시도는 각 0회였다. [브라우저 기록](../../experiments/m2_workspace/results/browser-recovery-history.json)
+- 지원 앱에는 원 작업과 별도 복구 작업을 연결하는 원장과 사전 등록한 서명 키가 필요하다. 서명과 기준 조회가 없으면 확인할 수 있는 이력이 제한된다. 현재의 같은 사례 재시도 조건은 [#23](https://github.com/yangyu0330/RedRAG/issues/23)에서 추적한다. 외부 앱과 배포 환경의 검증은 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 [#21](https://github.com/yangyu0330/RedRAG/issues/21)에 연결한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -k authenticated_restoration -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_recovery_history
+```
+
+PostgreSQL 재시작 검증은 브라우저 함수의 `between_servers` 콜백에 격리 DB 재시작을 전달한다. 콜백이 반환한 연결에서 시작 시각이 증가했는지 확인한다.
