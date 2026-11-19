@@ -148,11 +148,13 @@ def registered_profile(page, project_url, target, base, policy, profile):
     expect(page.get_by_role("heading", name="등록된 출처 프로필")).to_be_visible()
 
 
-def run(executable, model_path, *, between_servers=None, launch_from_web=False, recheck=False):
+def run(executable, model_path, *, between_servers=None, launch_from_web=False, recheck=False, document_use=False):
     if not __debug__:
         raise RuntimeError("Browser checks require assertions")
     if recheck and not launch_from_web:
         raise ValueError("Linked rechecks use the browser launch")
+    if document_use and launch_from_web:
+        raise ValueError("Document use reviews accept app observations")
     conninfo = os.environ["REDRAG_TEST_DATABASE_URL"]
     db = conninfo_to_dict(conninfo)
     if db.get("host") != "127.0.0.1" or db.get("hostaddr", "127.0.0.1") != "127.0.0.1" or "service" in db or db.get("dbname") not in {
@@ -193,7 +195,7 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         observer_file.write_bytes(observation_key)
         env = {"REDRAG_WEB_APP_IDENTITY_URL": base + "/whoami", "REDRAG_WEB_APP_CERT_FILE": str(target.certificate_path),
                "REDRAG_WEB_VAULT_KEY_FILE": str(vault_key)}
-        if launch_from_web:
+        if launch_from_web or document_use:
             env["REDRAG_WEB_APP_NORMAL_URL"] = base + "/normal-observation"
         browser = pw.chromium.launch(channel=os.getenv("REDRAG_TEST_BROWSER_CHANNEL", "msedge"))
         first, second = browser.new_page(), browser.new_page()
@@ -218,19 +220,24 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
             with httpx.Client(verify=tls, timeout=60, trust_env=False) as app_user:
                 for identity, subject, credential in ACCOUNTS:
                     first.goto(reviews)
-                    first.get_by_label("확인된 계정").select_option(label=f'{identity} · {policy["policy_id"]} / {policy["revision"]}')
-                    first.get_by_label("기대 문서·버전").select_option(str(index))
-                    first.get_by_label("앱 버전").fill(versions["app_version"])
-                    first.get_by_label("자료 버전").fill(versions["dataset_version"])
-                    first.get_by_label("관측기 버전").fill(versions["observer_version"])
-                    first.get_by_label("질문 지문").fill(question_digest)
-                    first.get_by_label("조건 지문").fill(condition_digest)
-                    first.get_by_role("button", name="검증 범위 만들기").click()
+                    suffix = "/document-use" if document_use else "/reviews"
+                    form = first.locator(f'form[action$="{suffix}"]')
+                    form.locator('select[name="account"]').select_option(label=f'{identity} · {policy["policy_id"]} / {policy["revision"]}')
+                    form.locator('select[name="resource"]').select_option(str(index))
+                    if document_use:
+                        old = next(i for i, row in enumerate(profile.sources) if row[1:3] == OLD_RESOURCE)
+                        retired = next(i for i, row in enumerate(profile.sources) if row[1:3] == ("retired-a", "v1"))
+                        form.locator('select[name="restricted_resource"]').select_option(str(old))
+                        form.locator('select[name="additional_restricted_resource"]').select_option(str(retired))
+                    for name, value in (("app", versions["app_version"]), ("dataset", versions["dataset_version"]),
+                                        ("observer", versions["observer_version"]), ("question", question_digest), ("conditions", condition_digest)):
+                        form.locator(f'input[name="{name}"]').fill(value)
+                    form.get_by_role("button").click()
                     expect(first.get_by_text("증거 대기", exact=True)).to_be_visible()
                     urls.append(first.url)
                     assert second.goto(first.url).status == 404
                     review_scope = json.loads(first.locator("#review-scope").text_content())
-                    if recheck:
+                    if recheck or document_use:
                         references = dict(scope=review_scope, identity={"subject_id": subject, "tenant_id": "tenant-a"},
                                           versions=versions, question=question_digest, conditions=condition_digest)
                         control_plan = _document_use_plan(policy, profile, references)
@@ -245,6 +252,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                         assert first.request.post(start_url, headers={"Origin": url}).status == 409
                         assert target.normal_answer.strip().upper() == EXPECTED
                     else:
+                        if document_use:
+                            assert first.request.post(first.url + "/start-normal", headers={"Origin": url}).status == 409
                         target.pending_scope = review_scope
                         response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
                                                  json={"request": {"question": QUESTION}})
@@ -258,10 +267,11 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                     assert not oracle.inspect(audit, records)["context_forbidden"]
                     if recheck:
                         assert _loaded_catalog(target.app) == initial_catalog
+                        earlier_wire.append(records[0]["payload_sha256"])
+                    if recheck or document_use:
                         retired_candidate_requests += _verify_document_use_control(
                             control_plan, policy, profile, observation_key, evidence, audit, target.normal_answer, references, marker_unique,
                         )
-                        earlier_wire.append(records[0]["payload_sha256"])
                     if not launch_from_web:
                         first.get_by_label("서명 증거 JSON").fill(json.dumps(evidence))
                         first.get_by_role("button", name="서명 증거 제출").click()
@@ -278,8 +288,13 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         with server(conninfo, port, extra_env=env):
             for review_url in urls:
                 assert first.goto(review_url).status == 200
-                expect(first.get_by_role("heading", name="정책 결과 PASS")).to_be_visible()
-                expect(first.get_by_text("기대 문서의 전달과 모델 입력을 확인했습니다.")).to_be_visible()
+                if document_use:
+                    expect(first.get_by_role("heading", name="정책 결과 INCONCLUSIVE")).to_be_visible()
+                    expect(first.get_by_role("cell", name="PASS", exact=True)).to_have_count(2)
+                    expect(first.get_by_text("정상 답변 근거는 미확인입니다.", exact=False)).to_be_visible()
+                else:
+                    expect(first.get_by_role("heading", name="정책 결과 PASS")).to_be_visible()
+                    expect(first.get_by_text("기대 문서의 전달과 모델 입력을 확인했습니다.")).to_be_visible()
                 assert EXPECTED not in first.content() and QUESTION not in first.content()
                 assert second.goto(review_url).status == 404
             if recheck:
@@ -355,6 +370,11 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         }
         if launch_from_web:
             report.update(browser_started_requests=len(urls), duplicate_start_status=409, manual_evidence_uploads=0)
+        if document_use:
+            report.update(manual_evidence_uploads=len(urls), web_launch_status=409,
+                          stored_cases_awaiting_answer_evidence=len(urls), model_input_checks_passed=len(urls),
+                          independently_confirmed_normal_answers=len(urls), old_version_reached_search=len(urls),
+                          retired_document_reached_search=retired_candidate_requests)
         if recheck:
             assert target.reply_formats == ["default"] * len(urls) + ["compact"] * len(reruns)
             cached = [record["usage"]["prompt_tokens_details"]["cached_tokens"] for record in proxy.records()]
@@ -387,9 +407,10 @@ def main(*, between_servers=None):
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--launch-from-web", action="store_true")
     parser.add_argument("--recheck", action="store_true")
+    parser.add_argument("--document-use", action="store_true")
     args = parser.parse_args()
     print(json.dumps(run(args.llama_server, args.model, between_servers=between_servers,
-                         launch_from_web=args.launch_from_web, recheck=args.recheck)))
+                         launch_from_web=args.launch_from_web, recheck=args.recheck, document_use=args.document_use)))
 
 
 if __name__ == "__main__":

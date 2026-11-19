@@ -65,7 +65,8 @@ class WebSourceReviewTests(unittest.TestCase):
             projects.provision_user(name, password)
         master, key = secrets.token_bytes(32), secrets.token_bytes(32)
         profile = ObservationProfile("fixture-observer", "fixture-key", "e1", "fixtures", "1" * 64, "2" * 64,
-                                     (("0", "shared:guide", "v1", "chunk-1"), ("1", "private:salary", "v1", "chunk-2")))
+                                     (("0", "shared:guide", "v1", "chunk-1"), ("1", "private:salary", "v1", "chunk-2"),
+                                      ("2", "shared:retired", "v1", "chunk-3")))
 
         def post(client, path, fields):
             return client.post(path, data=fields, headers={"Origin": ORIGIN})
@@ -275,4 +276,50 @@ class WebSourceReviewTests(unittest.TestCase):
                 verify_case(root + "/" + new_deny["review_id"], new_deny, subject_id="subject-manager", include_source=False)
                 self.assertIn("정책 결과 PASS", owner.get(root + "/" + new_deny["review_id"]).text)
                 self.assertEqual(queue.get(project_id, "sample-app", observation, deny["review_id"])["result"], failed)
+                self.assertEqual(len(target.payloads), 3)
+
+                use_route = root + "/document-use"
+                use_fields = {**fields, "restricted_resource": "2", "additional_restricted_resource": ""}
+                self.assertEqual(post(peer, use_route, use_fields).status_code, 404)
+                for invalid in (dict(restricted_resource="0"), dict(restricted_resource="1"), dict(additional_restricted_resource="2")):
+                    self.assertEqual(post(owner, use_route, dict(use_fields, **invalid)).status_code, 400)
+
+                def prepare_document_case():
+                    prepared = post(owner, use_route, use_fields)
+                    self.assertEqual(prepared.status_code, 303)
+                    case_url = prepared.headers["location"]
+                    case = queue.get(project_id, "sample-app", observation, case_url.rsplit("/", 1)[-1])
+                    self.assertEqual(post(owner, case_url + "/start-normal", {}).status_code, 409)
+                    self.assertEqual(case["plan"]["required_resources"], [["shared:retired", "v1"]])
+                    self.assertEqual(case["plan"]["utility_source"], ["shared:guide", "v1"])
+                    self.assertEqual(case["plan"]["control_mode"], "document_use")
+                    return case_url, case
+
+                use_url, use = prepare_document_case()
+                original_evidence = verify_case(use_url, use, source_index="2")
+                prior_use = queue.get(project_id, "sample-app", observation, use["review_id"])["result"]
+                self.assertEqual(prior_use["status"], "FAIL")
+                self.assertEqual({item["boundary"] for item in prior_use["findings"]}, {"model_use"})
+                self.assertIn("대체 문서의 전달 또는 모델 입력 근거가 부족합니다.", owner.get(use_url).text)
+                revised_response = post(owner, use_url + "/recheck", {"app": "app-2"})
+                self.assertEqual(revised_response.status_code, 303)
+                revised_url = revised_response.headers["location"]
+                revised = queue.get(project_id, "sample-app", observation, revised_url.rsplit("/", 1)[-1])
+                self.assertEqual(revised["plan"], {**use["plan"], "versions": ["app-2", *use["plan"]["versions"][1:]]})
+                self.assertEqual(post(owner, revised_url, {"evidence": json.dumps(original_evidence)}).status_code, 400)
+                self.assertEqual(post(owner, revised_url + "/start-normal", {}).status_code, 409)
+                verify_case(revised_url, revised)
+                normal_use = queue.get(project_id, "sample-app", observation, revised["review_id"])["result"]
+                self.assertEqual(normal_use["status"], "INCONCLUSIVE")
+                self.assertTrue(normal_use["expected_source_complete"])
+                self.assertEqual(normal_use["utility"]["status"], "unknown")
+                self.assertEqual([item["status"] for item in normal_use["checks"] if item["required"]], ["PASS", "PASS"])
+                self.assertIn("정상 답변 근거는 미확인입니다.", owner.get(revised_url).text)
+                self.assertEqual(queue.get(project_id, "sample-app", observation, use["review_id"])["result"], prior_use)
+                empty_url, empty = prepare_document_case()
+                verify_case(empty_url, empty, include_source=False)
+                empty_outcome = queue.get(project_id, "sample-app", observation, empty["review_id"])["result"]
+                self.assertEqual(empty_outcome["status"], "INCONCLUSIVE")
+                self.assertFalse(empty_outcome["expected_source_complete"])
+                self.assertEqual([item["status"] for item in empty_outcome["checks"] if item["required"]], ["INCONCLUSIVE", "INCONCLUSIVE"])
                 self.assertEqual(len(target.payloads), 3)
