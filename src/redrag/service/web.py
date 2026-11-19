@@ -22,6 +22,7 @@ from starlette.requests import ClientDisconnect
 import uvicorn
 
 from redrag.service.secrets import SecretVault, read_vault_key
+from redrag.service.preference_retries import request_preference_retry
 from redrag.service.state_readbacks import attempt_recovery_history
 from redrag.service.store import Store, StoreError
 from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
@@ -157,6 +158,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
 
     @app.exception_handler(StoreError)
     async def store_error(_request: Request, error: StoreError):
+        if error.code == "state_check_required":
+            return _page("복구 확인 필요", '<p role="alert">이 작업의 최신 상태와 원상 복구를 확인해야 합니다.</p>', status=409)
+        if error.code == "budget_exceeded":
+            return _page("호출 예산 종료", '<p role="alert">이 실행에 사용할 수 있는 앱 호출 예산이 없습니다.</p>', status=409)
         if error.code == "not_found":
             return _page("찾을 수 없음", '<a href="/">프로젝트 목록</a>', status=404)
         if error.code in {"archive_conflict", "policy_revision_conflict", "identity_conflict", "observation_profile_conflict"}:
@@ -477,6 +482,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         workspace.project(user, project_id)
         saved = attempt_recovery_history(store, project_id, run_id, attempt_id)
         return _page("서명 상태 조회 이력", recovery_history(project_id, run_id, attempt_id, saved), user=user)
+
+    @app.post("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/preference-retry")
+    def request_attempt_preference_retry(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        request_preference_retry(store, project_id, run_id, attempt_id)
+        return RedirectResponse(f"/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/state-readbacks", status_code=303)
 
     return app
 

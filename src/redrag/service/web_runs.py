@@ -149,6 +149,26 @@ def recovery_history(project_id: str, run_id: str, attempt_id: str, saved: dict)
         f'<p>이 실행의 앱 호출 {show(saved["calls_used"])} / {show(saved["call_limit"])}</p>'
         f'<p role="status">{current_lock}</p>'
     )
+    retry = saved["preference_retry"]
+    if retry is not None:
+        status = {
+            "requested": "앱 시작 대기", "expired": "요청 만료", "unconfirmed": "앱 결과 미확인",
+            "unavailable": "기준 조회 또는 지원 상태 변경으로 시작 차단",
+            "applied": "표시 설정 재적용 확인", "rejected": "앱에서 재시도 거부",
+        }[retry["status"]]
+        facts += (
+            f'<h2>표시 설정 재시도</h2><p>{status}</p>'
+            f'<p>재시도 ID <code>{show(retry["retry_id"])}</code></p>'
+            f'<p>기준 조회 {show(retry["readback_id"])} · 시작 개정 {show(retry["before_revision"])}'
+            f' · 적용 개정 {show(retry["after_revision"])}</p>'
+        )
+        if retry["status"] == "requested":
+            facts += "<p>등록한 앱의 설정 화면에서 이 ID로 재시도를 시작합니다.</p>"
+    elif saved["preference_retry_ready"]:
+        facts += (
+            f'<form method="post" action="{root}/{show(run_id)}/attempts/{show(attempt_id)}/preference-retry">'
+            '<button>표시 설정 재시도 요청</button></form>'
+        )
     if not saved["readbacks"]:
         return links + facts + "<p>저장된 서명 상태 조회가 없습니다.</p>"
     rows = []

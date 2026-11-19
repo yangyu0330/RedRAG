@@ -67,7 +67,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 - #44에서 승인된 로컬 앱과 계정을 등록하고 #52에서 독립 정책에 v3 출처 프로필을 연결했다. #56은 기존 정상 요청의 증거를 새 검증 워커가 처리했다. #64는 브라우저에서 앱의 정상 요청을 시작하고 실제 모델 입력의 서명 증거를 확인했다. #66은 저장한 조건으로 실제 정상 요청을 새로 실행해 앱 응답 직렬화 변경 전후를 비교했다. 실제 권한 결함의 수정 전후 검증이 남아 있다.
 - F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. #62에서 저장된 조건과 판정의 비교를 확인했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
-- [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. #60에서 저장 이력과 현재 잠금을 웹 조회에 연결했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
+- [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 지원 설정 앱은 원장 상태 확인·원상 복구·웹 이력 조회와 동일 사례의 명시적 재시도를 확인했다. #68에 지원 조건과 실제 재시도 근거를 기록했다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 실제 모델 응답은 15회였다. 완료한 정상 검증 10회는 #46·#56·#64 각 2회와 #66의 4회다. #66에서 중단된 두 시험의 응답 5회도 합산했다. 월 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
@@ -219,3 +219,19 @@ PostgreSQL 재시작을 포함할 때는 실행 함수의 `between_servers` 콜�
 uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --launch-from-web --recheck --llama-server $rrLlamaServer --model $rrLocalModel
 ```
+
+## #68 복구된 표시 설정 재시도
+
+- 대상 앱의 읽기 조회 공개키를 등록할 때 `provision_readback_verifier(..., preference_retry=True)`로 지원 경로를 지정한다. 앱은 검증할 서명 상태 기록에 `operation_kind: display_preference_v1`을 포함한다. 이전 확인과 복구 확인의 작업 종류가 같아야 한다. 등록 정책이 허용한 사례에서 최신 확인 자체가 유효한 원상 복구 기록이고 호출 예산이 남아 있을 때만 재시도 요청을 만든다.
+- 소유자는 서명 상태 조회 이력의 **표시 설정 재시도 요청**에서 ID를 발급하고 해당 앱의 설정 화면에서 직접 시작한다. 앱은 등록된 수집 키로 `POST /v1/preference-retries/{retry_id}/claim`을 호출한다. 이 시점에 최신 조회와 예산을 확인하고 한 번만 호출을 계상한다. 미실행 작업을 다시 시작할 때는 이미 계상한 호출을 사용하며 최신 조회·지원 상태·잠금·기한을 다시 확인한다. 한 최초 시도에는 재시도 ID 하나를 발급한다.
+- 승인에는 원 작업·복구 작업·세션·기준 조회 ID와 복구 개정, 두 상태 지문이 담긴다. 앱은 같은 세션의 현재 상태와 개정을 자기 원장에서 원자적으로 대조하고, 원래 작업이 정한 기존 표시 설정 변경과 새 원장 기록을 함께 저장한다. 같은 ID는 기존 결과를 사용한다.
+- 앱은 재시도 결과를 `POST /v1/preference-retries`로 제출한다. 서명 도메인은 ASCII `redrag-display-preference-retry-1` 뒤 NUL이고, 본문은 기존 정규 JSON 계약을 사용한다. 새 작업의 ID는 재시도 ID와 같다. 현재 작업에 결속된 서명을 검증한 후에만 적용·거부를 기록한다. 원래 검사 계획·판정·시도 기록과 기존 실행기 전송 잠금은 별도로 유지한다.
+- Edge 157.0.4341.60에서 명시적으로 요청했다. 앱이 승인을 받은 뒤와 실제 변경을 커밋한 뒤 응답을 각각 잃었고, 앱·웹·PostgreSQL 17.11 재시작 뒤 같은 원장에서 새 변경 1건과 서명 결과 1건을 확인했다. 호출 예산은 1/3에서 2/3으로 바뀌었다. 동일 요청과 중복 영수증 처리, 변경된 개정에서의 거부 및 다른 프로젝트 404를 검증했다. 상태 조회와 복구를 포함한 PostgreSQL 시험 8개가 통과했다. 브라우저 시험은 13.765초였으며 실제 모델 호출은 0회였다. [브라우저 재시도 기록](../../experiments/m2_workspace/results/browser-preference-retry.json)
+- 이 경로의 실증 대상은 격리 앱의 표시 설정이다. 지원 표시가 없는 대상과 일반 실행기의 전송 잠금은 기존의 상태 확인을 따른다. 외부 앱과 배포 경로의 검증은 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 [#21](https://github.com/yangyu0330/RedRAG/issues/21)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -k display_preference_retry -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_preference_retry
+```
+
+PostgreSQL 재시작 시험은 브라우저 함수에 `between_servers` 콜백으로 격리 DB 재시작과 새 연결 문자열을 전달한다.
