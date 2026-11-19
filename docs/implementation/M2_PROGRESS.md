@@ -65,10 +65,10 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 ## 남은 M2 수용 조건
 
-- 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. #56에서는 등록된 두 계정의 정상 앱 요청을 먼저 수행하고, 새 검증 워커가 저장된 정책·프로필·관측 키로 두 요청의 서명 증거를 확인했다. 브라우저에서 앱 질의를 시작하는 흐름과 실제 앱 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
+- #44에서 승인된 로컬 앱과 계정을 등록하고 #52에서 독립 정책에 v3 출처 프로필을 연결했다. #56은 기존 정상 요청의 증거를 새 검증 워커가 처리했다. #64는 브라우저에서 앱의 정상 요청을 시작하고 실제 모델 입력의 서명 증거를 확인했다. 실제 결함의 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
 - F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. #62에서 저장된 조건과 판정의 비교를 확인했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. #60에서 저장 이력과 현재 잠금을 웹 조회에 연결했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
-- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
+- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 실제 정상 모델 호출 6회는 #46·#56·#64에서 각각 2회 수행했다. 월 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
 
@@ -193,3 +193,17 @@ PostgreSQL 재시작 검증은 브라우저 함수의 `between_servers` 콜백�
 uv run --locked python -m unittest discover -s tests -p test_web_publication_reviews.py -v
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_publication_review --compare
 ```
+
+## #64 앱 정상 요청을 웹에서 시작
+
+- 앱 등록 시 승인된 HTTPS 루프백 정상 관측 경로를 저장한다. 소유자가 검증 범위에서 **앱 정상 요청 시작**을 누르면 등록한 vault 계정의 현재 신분을 확인하고, 승인된 인증서와 경로로 한 번의 요청을 시작한다. 앱에서 정의한 정상 질문은 앱 안에서 실행된다.
+- 앱이 돌려준 정규화 증거를 기존 워커 대기열에 넣는다. 별도로 시작한 워커가 저장한 범위, 프로필, 독립 정책 및 관측 키를 읽어 서명과 출처를 검증한다. 한 검증 범위를 앱에서 시작하거나 수동 제출로 사용할 수 있다. 시작 기록이 있으면 수동 제출은 같은 행의 잠금에서 거부한다. HTTP 리디렉션과 비정상 회신은 확인 실패로 기록한다.
+- 격리 직접 JSON 참고 앱에 정상 관측 진입점을 연결했다. Edge에서 두 계정을 등록해 앱의 정상 질의를 각각 실행했고 Qwen3-8B에서 실제 응답 2회와 독립 전송 관측 2회를 확인했다. 웹·PostgreSQL 재시작 뒤 별도로 시작한 워커 2회가 결과를 검증했다. 다른 소유자 404, 중복 시작 409, 수동 업로드 0회, 전체 42.969초였다. [브라우저·모델 기록](../../experiments/m2_workspace/results/browser-normal-request.json)
+- 일반 웹 가입·앱 등록 경로를 사용했다. 환경 운영자가 승인된 루프백 URL과 관측 키를 고정했고 앱 연결 담당자가 정상 진입점을 제공했다. 지원 계약과 기존 수동 제출 경로는 [출처 검증 계약](SOURCE_PROVENANCE.md)에 있다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p 'test_web*.py' -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --launch-from-web --llama-server $rrLlamaServer --model $rrLocalModel
+```
+
+PostgreSQL 재시작을 포함할 때는 실행 함수의 `between_servers` 콜백에서 새 DB 연결을 반환한다.

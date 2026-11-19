@@ -27,13 +27,21 @@ def _invalid_constant(_constant):
     raise ValueError
 
 
-def _load(raw: str, forbidden: str | None):
+def _load(raw: str, forbidden: str | None, *, credential: str | None = None):
     if len(raw.encode("utf-8")) > FILE_LIMIT:
         raise ValueError
     data = json.loads(raw, object_pairs_hook=_unique, parse_constant=_invalid_constant)
     if type(data) is not dict:
         raise ValueError
     blocked = (b"\x00", forbidden.encode("ascii")) if forbidden else (b"\x00",)
+    if credential:
+        encoded_credential = credential.encode("ascii")
+        blocked += (b"Bearer " + encoded_credential,)
+        # A short token can also occur inside a UUID or digest by chance.
+        if len(credential) >= 16:
+            blocked += (encoded_credential,)
+        elif json.dumps(credential) in json.dumps(data):
+            raise ValueError
     return _copy_and_scan(data, blocked)
 
 

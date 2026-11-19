@@ -55,7 +55,7 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
     </form>"""
 
 
-def source_review_view(base: str, review: dict) -> str:
+def source_review_view(base: str, review: dict, *, normal_available: bool = False) -> str:
     plan, result = review["plan"], review["result"]
     status = _STATUS[review["status"]]
     doc, version = plan["required_resources"][0]
@@ -64,12 +64,28 @@ def source_review_view(base: str, review: dict) -> str:
         f'<p>계정 {show(plan["identity_id"])} · 기대 문서 {show(doc)} · 버전 {show(version)}</p>'
         f'<p>독립 정책 {show(plan["policy_id"])} · 개정 {show(plan["policy_revision"])}</p>'
     )
+    action = f'{base}/{show(review["review_id"])}'
+    if review["launch_started_at"] is not None:
+        intro += f'<p>앱 정상 요청 시작 {show(review["launch_started_at"])}</p>'
+    if review["launch_error"] == "invalid_evidence":
+        intro += '<p role="status">앱의 관측 회신이 증거 계약과 일치하지 않았습니다.</p>'
+    elif review["launch_error"] == "response_unconfirmed":
+        intro += '<p role="status">앱의 정상 요청 회신을 확인하지 못했습니다.</p>'
     if review["status"] == "awaiting":
+        if review["launch_started_at"] is not None:
+            return intro + f'<p>앱 회신 제출 기한 {show(review["expires_at"])}</p>'
+        start = ""
+        if normal_available:
+            start = f"""
+            <form method="post" action="{action}/start-normal">
+              <button>앱 정상 요청 시작</button>
+            </form>"""
         return intro + f"""
-        <p>다음 범위를 앱의 관측기에 전달해 정상 요청을 수행한 뒤 서명 증거를 제출합니다.</p>
+        {start}
+        <p>앱에서 직접 수행한 요청은 아래 범위의 서명 증거를 제출할 수 있습니다.</p>
         <p>제출 기한 {show(review["expires_at"])}</p>
         <pre id="review-scope">{show(json.dumps(review["scope"], indent=2, sort_keys=True))}</pre>
-        <form method="post" action="{base}/{show(review["review_id"])}">
+        <form method="post" action="{action}">
           <label>서명 증거 JSON<textarea name="evidence" rows="12" required></textarea></label>
           <button>서명 증거 제출</button>
         </form>"""

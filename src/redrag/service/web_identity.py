@@ -15,11 +15,13 @@ from psycopg.types.json import Jsonb
 
 from redrag.connector.client import JsonMapping, _get, _parse_json
 from redrag.connector.transport import ConnectorError, _DeadlineSocket, _remaining
+from redrag.core.provenance import canonical
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError, _id, _new_id
+from redrag.service.web_archive import FILE_LIMIT
 
 
-_RESPONSE_LIMIT = 8192
+_IDENTITY_LIMIT = 8192
 _ACCOUNT_KEY_REVISION = "1"
 _MAPPING_FIELDS = frozenset(JsonMapping.__dataclass_fields__)
 
@@ -61,8 +63,13 @@ def _expected_principal(snapshot: dict, identity_id: str) -> tuple[str, str | No
 class LocalIdentityEndpoint:
     """Send credentials only to the pinned first-party TLS endpoint."""
 
-    def __init__(self, identity_url: str, certificate: bytes):
+    def __init__(self, identity_url: str, certificate: bytes, *, normal_url: str | None = None):
         port, path = _loopback_url(identity_url)
+        normal_path = None
+        if normal_url is not None:
+            normal_port, normal_path = _loopback_url(normal_url)
+            if normal_port != port or normal_path == path:
+                raise StoreError("invalid_configuration")
         try:
             pem = certificate.decode("ascii").strip()
             der = ssl.PEM_cert_to_DER_cert(pem)
@@ -70,6 +77,7 @@ class LocalIdentityEndpoint:
         except (AttributeError, ValueError, ssl.SSLError):
             raise StoreError("invalid_configuration") from None
         self.identity_url = identity_url
+        self.normal_url, self._normal_path = normal_url, normal_path
         self._port = port
         self._path = path
         self._tls = tls
@@ -86,26 +94,31 @@ class LocalIdentityEndpoint:
         if query_port != self._port or identity_url != self.identity_url:
             raise StoreError("invalid_configuration")
 
-    def _read_identity(self, deadline: float, *, credential: str | None = None) -> tuple[int, bytes]:
+    def _request(self, method: str, path: str, deadline: float, *, credential: str | None,
+                 payload: bytes | None = None, limit: int = 0) -> tuple[int, bytes]:
         connection = http.client.HTTPSConnection("127.0.0.1", self._port, context=self._tls, timeout=_remaining(deadline))
         connection.set_debuglevel(0)
         headers = {"Connection": "close", "Accept-Encoding": "identity"}
         if credential is not None:
             headers["Authorization"] = "Bearer " + credential
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
         try:
             connection.connect()
             peer = connection.sock.getpeercert(binary_form=True)
             if not peer or not hmac.compare_digest(hashlib.sha256(peer).digest(), self._certificate_digest):
                 raise ConnectorError("tls_unverified")
             connection.sock = _DeadlineSocket(connection.sock, deadline)
-            connection.request("GET", self._path, headers=headers)
+            connection.request(method, path, body=payload, headers=headers)
             with connection.getresponse() as response:
-                if credential is None or response.status != 200:
+                if not limit or response.status != 200:
                     return response.status, b""
+                if payload is not None and response.headers.get_content_type() != "application/json":
+                    raise ConnectorError("invalid_response")
                 lengths = response.headers.get_all("Content-Length", [])
                 if response.headers.get_all("Transfer-Encoding") or response.getheader("Content-Encoding", "identity").lower() != "identity":
                     raise ConnectorError("invalid_response")
-                if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > _RESPONSE_LIMIT:
+                if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,8}", lengths[0]) or int(lengths[0]) > limit:
                     raise ConnectorError("invalid_response")
                 declared = int(lengths[0])
                 data = response.read(declared)
@@ -118,6 +131,22 @@ class LocalIdentityEndpoint:
             raise ConnectorError("connection_failed") from None
         finally:
             connection.close()
+
+    def _read_identity(self, deadline: float, *, credential: str | None = None) -> tuple[int, bytes]:
+        return self._request("GET", self._path, deadline, credential=credential, limit=_IDENTITY_LIMIT if credential else 0)
+
+    def observe_normal(self, scope: dict, credential: str) -> str:
+        if self._normal_path is None:
+            raise StoreError("normal_observation_unavailable")
+        payload = canonical({"format": "redrag-normal-observation-v1", "scope": scope})
+        try:
+            status, data = self._request("POST", self._normal_path, time.monotonic() + 60,
+                                         credential=credential, payload=payload, limit=FILE_LIMIT)
+            if status != 200:
+                raise ConnectorError("invalid_response")
+            return data.decode("utf-8")
+        except (ConnectorError, UnicodeError):
+            raise StoreError("normal_observation_unconfirmed") from None
 
     def check(self, credential: str, mapping: JsonMapping, expected: tuple[str, str | None]) -> str:
         deadline = time.monotonic() + 5
@@ -157,6 +186,25 @@ class WebIdentity:
     def vault(self) -> SecretVault:
         return self._vault
 
+    def normal_available(self, settings: dict, endpoint_fingerprint: bytes) -> bool:
+        normal_url = self._endpoint.normal_url
+        return bool(normal_url and settings.get("normal_observation_url") == normal_url
+                    and hmac.compare_digest(endpoint_fingerprint, self._endpoint.fingerprint))
+
+    def normal_credential(self, project_id: str, target_id: str, account_id: str, secret_revision: str,
+                          settings: dict, trusted_identity: dict) -> str:
+        try:
+            credential = self._vault.read(project_id, target_id, account_id, secret_revision).decode("ascii")
+        except (StoreError, UnicodeError):
+            raise StoreError("normal_observation_identity_required") from None
+        expected = trusted_identity["subject_id"], trusted_identity["tenant_id"]
+        if self._endpoint.check(credential, _mapping(settings["mapping"]), expected) != "verified":
+            raise StoreError("normal_observation_identity_required")
+        return credential
+
+    def observe_normal(self, scope: dict, credential: str) -> str:
+        return self._endpoint.observe_normal(scope, credential)
+
     def register_target(self, project_id: str, target_id: str, query_url: str, identity_url: str, mapping_json: str) -> None:
         target_id = _id(target_id)
         self._endpoint.validate(query_url, identity_url)
@@ -165,6 +213,8 @@ class WebIdentity:
                         "mapping": asdict(_mapping(_parse_json(mapping_json.encode("utf-8"))))}
         except (ConnectorError, UnicodeError):
             raise StoreError("invalid_configuration") from None
+        if self._endpoint.normal_url is not None:
+            settings["normal_observation_url"] = self._endpoint.normal_url
         try:
             with self._store._connect() as db:
                 # Vault ownership uses the common target registry. A null runtime
