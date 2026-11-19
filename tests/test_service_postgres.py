@@ -1,12 +1,14 @@
 """Integration tests run only against an explicitly supplied disposable DB."""
 
 from copy import deepcopy
+from contextlib import closing
 from dataclasses import asdict
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 from tempfile import TemporaryDirectory
 import threading
 import time
@@ -834,6 +836,94 @@ class ServicePostgresTests(unittest.TestCase):
                          [("expired", None), ("reported", "unknown")])
         blocked = self.client.post(run_path + "/retry", json={"case_id": "case-1"}, headers=owner_headers)
         self.assertEqual((blocked.status_code, blocked.json()["error"]), (409, "state_check_required"))
+
+    def test_authenticated_restoration_checks_the_baseline_and_preserves_retry_interlock(self):
+        run_id = self.enqueue(case_limit=1)
+        scope = self.start(run_id)
+        self.worker.reserve_call(self.project, self.target, run_id)
+        self.worker.mark_target_post(scope)
+        run_path = f"/v1/projects/{self.project}/runs/{run_id}"
+        history = run_path + f"/attempts/{scope['attempt_id']}/state-readbacks"
+        owner_headers = self.headers(self.owner)
+        collector_headers = self.headers(self.collector)
+        app_owner, observer = (secrets.token_urlsafe(32) for _ in range(2))
+        signer = Ed25519PrivateKey.generate()
+        provision_readback_verifier(self.store, self.project, self.target, signer.public_key().public_bytes_raw())
+        app_config = {"owner": app_owner, "observer": observer, "signer": signer,
+                      "scope": (self.project, self.target), "state_key": secrets.token_bytes(32)}
+        app_headers = {**self.headers(app_owner), "X-RedRAG-Request-Id": scope["request_id"],
+                       "X-RedRAG-Session-Id": scope["session_id"]}
+
+        def fresh_report(client, base):
+            started = self.client.post(history, headers=owner_headers)
+            self.assertEqual(started.status_code, 202)
+            headers = {header: started.json()[name] for name, header in READBACK_SCOPE.items()}
+            received = client.get(base + "/settings/operation", headers={**headers, **self.headers(observer)})
+            self.assertEqual(received.status_code, 200)
+            return received.json()
+
+        def submit(receipt, headers=collector_headers):
+            return self.client.post("/v1/state-readbacks", headers=headers, json=receipt)
+
+        with TemporaryDirectory() as local_files, httpx.Client(timeout=3, trust_env=False) as app_client:
+            journal = Path(local_files) / "settings.sqlite"
+            initialize(journal, scope["session_id"])
+            with settings_app(journal, **app_config) as base:
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    app_client.post(base + "/settings/page-size", headers=app_headers, json={"page_size": 25})
+                self.worker.finish_without_success(self.project, self.target, run_id, reason="connector_error")
+                baseline = fresh_report(app_client, base)
+                self.assertEqual(submit(baseline).status_code, 202)
+                restore = {"baseline_readback_id": baseline["body"]["readback_id"], "expected_revision": 2,
+                           "restore_id": uuid4().hex}
+                stale = app_client.post(base + "/settings/restore", headers=app_headers,
+                                        json={**restore, "expected_revision": 1})
+                self.assertEqual(stale.status_code, 409)
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    app_client.post(base + "/settings/restore", headers=app_headers, json=restore)
+
+            with settings_app(journal, **app_config) as restarted:
+                duplicate = app_client.post(restarted + "/settings/restore", headers=app_headers, json=restore)
+                self.assertEqual(duplicate.status_code, 200)
+                original = app_client.post(restarted + "/settings/page-size", headers=app_headers, json={"page_size": 25})
+                self.assertEqual(original.status_code, 200)
+                conflict = app_client.post(restarted + "/settings/page-size", headers=app_headers, json={"page_size": 35})
+                self.assertEqual(conflict.status_code, 409)
+                with closing(sqlite3.connect(journal)) as independent:
+                    self.assertEqual(independent.execute("SELECT page_size,revision FROM settings").fetchone(), (10, 3))
+                    self.assertEqual(independent.execute("SELECT count(*) FROM restorations").fetchone()[0], 1)
+                reported = fresh_report(app_client, restarted)
+                wrong = deepcopy(reported["body"])
+                wrong["state"]["restoration"]["baseline_readback_id"] = uuid4().hex
+                self.assertEqual(submit(signed_report(signer, wrong)).status_code, 202)
+                self.assertEqual(submit(reported).status_code, 409)
+                restored = fresh_report(app_client, restarted)
+                self.assertEqual(submit(restored, self.headers(self.other_collector)).status_code, 404)
+                self.assertEqual(submit(restored).status_code, 202)
+                self.assertEqual(submit(restored).status_code, 202)
+
+                # A legitimate later edit changes the current generation and cannot
+                # inherit the earlier recovery confirmation.
+                with self.assertRaises(httpx.RemoteProtocolError):
+                    app_client.post(restarted + "/settings/page-size", json={"page_size": 15},
+                                    headers={**app_headers, "X-RedRAG-Request-Id": uuid4().hex})
+                self.assertEqual(submit(fresh_report(app_client, restarted)).status_code, 202)
+
+        with TestClient(create_api(Store(DB))) as reopened:
+            entries = reopened.get(history, headers=owner_headers).json()["readbacks"]
+            self.assertEqual([entry["state_check"] for entry in entries],
+                             ["baseline_confirmed", "state_unconfirmed", "restoration_confirmed", "state_unconfirmed"])
+            self.assertEqual(entries[2]["state_checkpoint"]["restoration"]["operation_id"], restore["restore_id"])
+            self.assertEqual(entries[2]["operation_revision"], 2)
+            self.assertEqual(entries[2]["current_revision"], 3)
+            self.assertEqual(entries[3]["current_revision"], 4)
+            self.assertEqual(reopened.get(history, headers=self.headers(self.other_owner)).status_code, 404)
+            blocked = reopened.post(run_path + "/retry", headers=owner_headers, json={"case_id": "case-1"})
+            self.assertEqual((blocked.status_code, blocked.json()["error"]), (409, "state_check_required"))
+            preserved = reopened.get(run_path, headers=owner_headers).json()
+            self.assertEqual((preserved["calls_used"], preserved["call_limit"], len(preserved["attempts"]), len(preserved["retries"])),
+                             (1, 3, 1, 0))
+            self.assertEqual(preserved["cleanup_required"]["attempt_id"], scope["attempt_id"])
 
     def test_unconfirmed_post_blocks_queued_and_new_runs_for_same_target(self):
         alias = "target-alias"
