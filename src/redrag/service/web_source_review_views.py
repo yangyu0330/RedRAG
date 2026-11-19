@@ -124,6 +124,8 @@ def _recheck_comparison(base: str, review: dict) -> str:
     ]
     if after.get("utility_source"):
         rows.append(("허용 대체 문서·버전", " / ".join(before["utility_source"]), " / ".join(after["utility_source"])))
+        if review["answer_check"] is not None:
+            rows.append(("정상 답변 확인 기준", before["utility_marker_id"], after["utility_marker_id"]))
     return f"""
        <p><a href="{base}/{show(review["prior_review_id"])}">이전 검증 기록</a></p>
        <details open>
@@ -169,11 +171,16 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
             <form method="post" action="{action}/start-normal">
               <button>앱 정상 요청 시작</button>
             </form>"""
+        answer_check = ""
+        if review["answer_check"] is not None:
+            answer_check = ("<details><summary>정상 답변 확인 계획</summary>"
+                            f'<pre id="answer-proof-plan">{show(json.dumps(review["answer_check"], indent=2))}</pre></details>')
         return intro + f"""
         {start}
         <p>앱에서 직접 수행한 요청은 아래 범위의 서명 증거를 제출할 수 있습니다.</p>
         <p>제출 기한 {show(review["expires_at"])}</p>
         <pre id="review-scope">{show(json.dumps(review["scope"], indent=2, sort_keys=True))}</pre>
+        {answer_check}
         <form method="post" action="{action}">
           <label>서명 증거 JSON<textarea name="evidence" rows="12" required></textarea></label>
           <button>서명 증거 제출</button>
@@ -184,14 +191,20 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
     if document_use:
         normal_source = ("대체 문서의 전달과 모델 입력을 관측했습니다." if result["expected_source_complete"]
                          else "대체 문서의 전달 또는 모델 입력 근거가 부족합니다.")
-        if result["utility"]["status"] == "unknown":
-            normal_source += " 정상 답변 근거는 미확인입니다."
+        answer_result = {
+            "unknown": "정상 답변 근거는 미확인입니다.",
+            "passed": "독립 검증자의 서명으로 정상 답변 표식을 확인했습니다.",
+            "failed": "독립 검증자의 서명에 따라 정상 답변 표식이 관측되지 않았습니다.",
+        }
+        normal_source += " " + answer_result[result["utility"]["status"]]
     elif review["access_role"] == "deny":
         normal_source = "이 계정의 독립 정책은 대조 문서의 전달과 모델 입력을 제한합니다."
     else:
         normal_source = ("기대 문서의 전달과 모델 입력을 확인했습니다."
                          if result["expected_source_complete"] else "기대 문서의 전달 또는 모델 입력 근거가 부족합니다.")
-    verdict += f'<p>{normal_source}</p><p>검증 경계는 문서 전달과 모델 입력입니다. 답변 품질은 미검증입니다.</p>'
+    limits = ("판정 범위는 문서 전달, 모델 입력과 등록한 정상 답변 표식입니다." if document_use
+              else "검증 경계는 문서 전달과 모델 입력입니다. 답변 품질은 미검증입니다.")
+    verdict += f'<p>{normal_source}</p><p>{limits}</p>'
     checks = [(show(entry["boundary"]), show(entry["status"])) for entry in result["checks"] if entry["required"]]
     verdict += table(("사용 경계", "판정"), checks)
     if result["observed_sources"]:

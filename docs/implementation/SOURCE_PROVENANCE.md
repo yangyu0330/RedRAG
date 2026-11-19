@@ -62,3 +62,27 @@ v2 전송·조회는 계속 가능하지만 claimed-only 내부 경계는 새로
 RedRAG는 소유권, 등록된 권한과 계정의 현재 신분, 승인 인증서, 계획 기한을 확인한 뒤 저장된 범위에서 한 번만 시작한다. 앱에서 시작된 범위는 동일 요청의 회신만 워커로 전달하며 수동 제출과 구분한다. 회신의 분실이나 오류는 따로 표시되며 저장된 시작 기록을 보존한다. [M2 실행 근거](M2_PROGRESS.md#64-앱-정상-요청을-웹에서-시작)
 
 판정이 보관된 검증에 **동일 조건 재검사 준비**가 표시된다. 소유자는 새 앱 버전을 입력하고 기존 계정·문서·관측과 질문·조건 지문을 복사한다. 새 범위에는 새로운 실행·시도·요청·세션·추적 ID와 관측 nonce가 들어간다. 검증 기록에는 이전 판정과 계획을 연결해 비교한다. 두 요청의 판정은 각각의 서명 증거로 결정한다.
+
+## F2 정상 답변의 독립 확인
+
+F2의 대체 문서·버전에 대해 로컬 운영자가 독립 검증자의 압축 P-256 공개키와 답변 확인 기준의 지문을 등록한다. 확인 기준 지문은 사전에 고정한 표식의 정의를 나타내는 64자리 소문자 16진수다. 민감한 값이 포함된 기준은 기밀 키로 계산한 지문을 등록한다. 검증자는 관측 서명과 분리된 키를 사용하며, 요청의 실제 최종 답변과 등록 문서에서 표식이 관측되는 조건을 독립적으로 검사한다.
+
+```powershell
+uv run --locked python -m redrag.service.web register-answer-check <project> <target> <profile-fingerprint> <doc-id> <version> <check-id> <public-key-file>
+```
+
+공개키 파일은 SEC 1 압축 인코딩의 33바이트 원시 공개키다. 기존 등록과 이전 계획에 고정된 확인 기준은 보존한다. F2 계획 화면의 `plan_fingerprint` 값과 해당 요청의 전체 `scope`를 확인한다.
+
+웹의 서명 증거란에는 기존 v3 envelope 또는 `observation`과 `answer_proof`를 갖는 JSON을 제출한다. 전체 제출 한도는 64 KiB다. `answer_proof`는 `body`와 `signature`만 가진다. 본문 값은 다음과 같다.
+
+| 필드 | 값 |
+| :-- | :-- |
+| `format` | `redrag-source-answer-1` |
+| `scope` | 출처 관측과 동일한 전체 요청 범위 |
+| `plan_fingerprint` | 계획 화면의 지문 |
+| `observation_digest` | 정규화한 v3 출처 envelope의 canonical JSON SHA-256 |
+| `matched` | 최종 답변에서 사전에 정한 표식을 확인했는지 나타내는 Boolean |
+| `marker_absent_from_question` | 동일 요청의 질문에 해당 표식이 없었는지 나타내는 Boolean |
+| `marker_unique_verified` | 대체 문서의 표식이 등록 자료에서 유일한지 확인한 Boolean |
+
+서명 입력은 ASCII `redrag-source-answer-1`, NUL, canonical JSON 본문 순서다. 알고리즘은 ECDSA SHA-256이며 `signature`는 각각 32바이트 빅엔디언인 `r`과 `s`를 연결한 128자리 소문자 16진수다. 워커는 고정된 공개키와 두 증거의 범위·지문을 대조한다. 확인한 출처 위반을 우선 보존한다. 출처 범위와 대체 자료가 확인되고, 표식의 일치·질문 내 부재·등록 자료 내 유일성이 모두 확인된 요청의 판정에서 정상 기능을 충족한다. 답변과 표식 원문은 저장 대상이 아니다.

@@ -8,14 +8,16 @@ import secrets
 from threading import Event
 import unittest
 
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
 from experiments.m2_workspace.identity_app import IdentityHandler, MAPPING, identity_app
 from experiments.m2_workspace.saved_runs import FIXTURES
-from experiments.m2_workspace.source_review_fixture import signed_fixture
+from experiments.m2_workspace.source_review_fixture import signed_answer_proof, signed_fixture
 from redrag.core.provenance import ObservationProfile
 from redrag.service.secrets import SecretVault
-from redrag.service.store import Store, StoreError
+from redrag.service.store import Store, StoreError, decode_case_plan
 from redrag.service.web import create_web
 from redrag.service.web_archive import ArchiveStore
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
@@ -322,4 +324,60 @@ class WebSourceReviewTests(unittest.TestCase):
                 self.assertEqual(empty_outcome["status"], "INCONCLUSIVE")
                 self.assertFalse(empty_outcome["expected_source_complete"])
                 self.assertEqual([item["status"] for item in empty_outcome["checks"] if item["required"]], ["INCONCLUSIVE", "INCONCLUSIVE"])
+                self.assertEqual(len(target.payloads), 3)
+
+                curve = ec.SECP256R1()
+                answer_key = ec.generate_private_key(curve)
+                public = answer_key.public_key().public_bytes(Encoding.X962, PublicFormat.CompressedPoint)
+                answer_ref = (project_id, "sample-app", observation, "shared:guide", "v1", "e" * 64)
+                reused = ec.derive_private_key(int.from_bytes(key, "big") % curve.group_order, curve).public_key()
+                for invalid in (key, b"\x00", b"\x02" + b"\xff" * 32, reused.public_bytes(Encoding.X962, PublicFormat.CompressedPoint)):
+                    with self.assertRaisesRegex(StoreError, "invalid_source_review"):
+                        queue.register_answer_check(vault, *answer_ref, invalid)
+                queue.register_answer_check(vault, *answer_ref, public)
+                with self.assertRaisesRegex(StoreError, "conflict"):
+                    queue.register_answer_check(vault, *answer_ref, public)
+                old_again = post(owner, revised_url + "/recheck", {"app": "app-3"}).headers["location"]
+                self.assertIsNone(queue.get(project_id, "sample-app", observation, old_again.rsplit("/", 1)[-1])["answer_check"])
+
+                def checked_document_case(*, matched=True, alteration=None):
+                    path, case = prepare_document_case()
+                    self.assertEqual(case["answer_check"]["check_id"], answer_ref[-1])
+                    source = signed_fixture(case["scope"], case["plan"], key)
+                    proof = signed_answer_proof(answer_key, decode_case_plan(case["plan"]), case["scope"], source,
+                                                matched=matched, marker_absent_from_question=True, marker_unique_verified=True)
+                    if alteration == "signature":
+                        proof["body"]["matched"] = not matched
+                    elif alteration == "observation":
+                        source = signed_fixture(case["scope"], case["plan"], key, source_index="2")
+                    elif alteration == "raw_answer":
+                        proof["body"]["raw_answer"] = "synthetic-raw-output-must-not-be-kept"
+                    self.assertEqual(post(owner, path, {"evidence": json.dumps({"observation": source, "answer_proof": proof})}).status_code, 303)
+                    if alteration == "raw_answer":
+                        with store._connect() as db:
+                            row = db.execute("SELECT answer_proof FROM redrag.web_source_reviews WHERE review_id=%s", (case["review_id"],)).fetchone()
+                        self.assertIsNone(row["answer_proof"])
+                    self.assertTrue(worker.verify_next(fresh_vault))
+                    result = queue.get(project_id, "sample-app", observation, case["review_id"])["result"]
+                    return path, case, proof, result
+
+                signed_url, signed_case, valid_proof, passed = checked_document_case()
+                self.assertEqual((passed["status"], passed["utility"]["status"], passed["answer_proof_verified"]), ("PASS", "passed", True))
+                self.assertIn("독립 검증자의 서명으로 정상 답변 표식을 확인했습니다.", owner.get(signed_url).text)
+                for expected, config in (
+                    (("INCONCLUSIVE", "failed", True), {"matched": False}),
+                    (("INCONCLUSIVE", "unknown", False), {"matched": False, "alteration": "signature"}),
+                    (("INCONCLUSIVE", "unknown", False), {"alteration": "raw_answer"}),
+                    (("FAIL", "unknown", False), {"alteration": "observation"}),
+                ):
+                    _, _, _, report = checked_document_case(**config)
+                    self.assertEqual((report["status"], report["utility"]["status"], report["answer_proof_verified"]), expected)
+                replay_url = post(owner, signed_url + "/recheck", {"app": "app-2"}).headers["location"]
+                replay = queue.get(project_id, "sample-app", observation, replay_url.rsplit("/", 1)[-1])
+                self.assertEqual(replay["answer_check"]["check_id"], signed_case["answer_check"]["check_id"])
+                self.assertNotEqual(replay["answer_check"]["plan_fingerprint"], signed_case["answer_check"]["plan_fingerprint"])
+                observed = signed_fixture(replay["scope"], replay["plan"], key)
+                self.assertEqual(post(owner, replay_url, {"evidence": json.dumps({"observation": observed, "answer_proof": valid_proof})}).status_code, 303)
+                self.assertTrue(worker.verify_next(fresh_vault))
+                self.assertIn("정상 답변 근거는 미확인입니다.", owner.get(replay_url).text)
                 self.assertEqual(len(target.payloads), 3)

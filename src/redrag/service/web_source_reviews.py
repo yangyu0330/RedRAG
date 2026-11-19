@@ -4,13 +4,15 @@ from dataclasses import asdict, replace
 import re
 import secrets
 
-from psycopg import IsolationLevel
+from cryptography.hazmat.primitives.asymmetric import ec
+from psycopg import IsolationLevel, errors
 from psycopg.types.json import Jsonb
 
 from redrag.core.contracts import ContractError, _index_policy, expected_action
 from redrag.core.evidence import VERSION_KEYS
-from redrag.core.judge import CasePlan, JudgeConfigurationError, _control_policy_matches, evaluate_case
-from redrag.core.provenance import ObservationProfile, ProvenanceError, normalize_envelope, verify_observation
+from redrag.core.judge import CasePlan, JudgeConfigurationError, _control_policy_matches, _plan_fingerprint, evaluate_case
+from redrag.core.provenance import ObservationProfile, ProvenanceError, _hash, normalize_envelope, verify_observation
+from redrag.core.source_answer import load_answer_public_key, normalize_answer_proof, verify_answer_proof
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError, _id, _new_id, decode_case_plan
 from redrag.service.web_archive import _load
@@ -98,6 +100,39 @@ class WebSourceReviews:
             ).fetchone() is None:
                 raise StoreError("not_found")
         vault.put(*scope, _secret_id(fingerprint), _KEY_REVISION, key)
+
+    def register_answer_check(self, vault: SecretVault, project_id: str, target_id: str, fingerprint: str,
+                              doc_id: str, version: str, check_id: str, public_key: bytes) -> None:
+        scope = (_id(project_id), _id(target_id), fingerprint)
+        if not _hash(check_id):
+            raise StoreError("invalid_source_review")
+        try:
+            verifier = load_answer_public_key(public_key)
+        except ValueError:
+            raise StoreError("invalid_source_review") from None
+        observation_key = vault.read(*scope[:2], _secret_id(fingerprint), _KEY_REVISION)
+        curve = ec.SECP256R1()
+        scalar = int.from_bytes(observation_key, "big") % curve.group_order
+        if scalar and ec.derive_private_key(scalar, curve).public_key().public_numbers() == verifier.public_numbers():
+            raise StoreError("invalid_source_review")
+        try:
+            with self._store._connect() as db:
+                row = db.execute(
+                    "SELECT profile FROM redrag.web_observation_profiles WHERE (project_id,target_id,fingerprint)=(%s,%s,%s)", scope,
+                ).fetchone()
+                if row is None:
+                    raise StoreError("not_found")
+                if (doc_id, version) not in {item[1:3] for item in ObservationProfile.from_dict(row["profile"]).sources}:
+                    raise StoreError("invalid_source_review")
+                db.execute(
+                    """
+                    INSERT INTO redrag.web_source_answer_checks(project_id,target_id,fingerprint,check_id,doc_id,version,public_key)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)
+                    """,
+                    (*scope, check_id, doc_id, version, public_key),
+                )
+        except errors.UniqueViolation:
+            raise StoreError("conflict") from None
 
     def choices(self, project_id: str, target_id: str, fingerprint: str, page: int) -> tuple[list[dict], list[dict], bool]:
         args = (project_id, target_id, fingerprint)
@@ -205,12 +240,20 @@ class WebSourceReviews:
                 raise StoreError("invalid_source_review")
             replacement, *restricted = (profile.sources[index][1:3] for index in indices)
             policy, identity = account["snapshot"], account["identity_id"]
+            answer_check = db.execute(
+                """
+                SELECT check_id FROM redrag.web_source_answer_checks
+                WHERE (project_id,target_id,fingerprint,doc_id,version)=(%s,%s,%s,%s,%s)
+                """,
+                (project_id, target_id, fingerprint, *replacement),
+            ).fetchone()
             try:
                 plan = CasePlan(
                     "document-use-review", identity, account["policy_id"], account["revision"], _BOUNDARIES,
                     tuple(restricted), account["fingerprint"], fields["question"],
                     (app, dataset, account["revision"], observer), fields["conditions"],
-                    utility_marker_id="replacement-answer", utility_source=replacement,
+                    utility_marker_id=answer_check["check_id"] if answer_check is not None else "replacement-answer",
+                    utility_source=replacement,
                     observation_profile=fingerprint, control_mode="document_use",
                 )
                 identities, documents, rules = _index_policy(policy)
@@ -278,6 +321,10 @@ class WebSourceReviews:
             ).fetchone()
             if value is None:
                 raise StoreError("not_found")
+            plan = value["plan"]
+            value["answer_check"] = None
+            if plan.get("control_mode") == "document_use" and _hash(plan["utility_marker_id"]):
+                value["answer_check"] = {"check_id": plan["utility_marker_id"], "plan_fingerprint": _plan_fingerprint(decode_case_plan(plan))}
             value["paired_review"] = None
             if value["access_pair_id"] is not None:
                 value["paired_review"] = db.execute(
@@ -374,6 +421,10 @@ class WebSourceReviews:
             from_app = credential is not None
             if row["status"] != "awaiting" or not row["active"] or (row["launch_started_at"] is not None) != from_app:
                 raise StoreError("source_review_closed")
+            answer_proof = None
+            if row["plan"].get("control_mode") == "document_use" and set(submitted) == {"observation", "answer_proof"}:
+                answer_proof = normalize_answer_proof(submitted["answer_proof"], row["scope"])
+                submitted = submitted["observation"]
             try:
                 envelope = normalize_envelope(
                     submitted, scope=row["scope"], profile=ObservationProfile.from_dict(row["profile"]),
@@ -383,12 +434,12 @@ class WebSourceReviews:
                 raise StoreError("invalid_source_review") from None
             accepted = db.execute(
                 """
-                UPDATE redrag.web_source_reviews SET status='queued',evidence=%s,submitted_at=clock_timestamp()
+                UPDATE redrag.web_source_reviews SET status='queued',evidence=%s,answer_proof=%s,submitted_at=clock_timestamp()
                 WHERE (project_id,target_id,fingerprint,review_id)=(%s,%s,%s,%s)
                       AND status='awaiting' AND expires_at>clock_timestamp()
                 RETURNING 1
                 """,
-                (Jsonb(envelope), *key),
+                (Jsonb(envelope), Jsonb(answer_proof) if answer_proof is not None else None, *key),
             ).fetchone()
             if accepted is None:
                 raise StoreError("source_review_closed")
@@ -398,11 +449,13 @@ class WebSourceReviews:
         with self._store._connect() as db:
             row = db.execute(
                 """
-                SELECT r.*,o.profile,p.snapshot FROM redrag.web_source_reviews r
+                SELECT r.*,o.profile,p.snapshot,c.public_key AS answer_public_key FROM redrag.web_source_reviews r
                 JOIN redrag.web_identity_accounts a USING (project_id,target_id,account_id)
                 JOIN redrag.web_observation_profiles o USING (project_id,target_id,fingerprint)
                 JOIN redrag.web_review_policies p
                   ON (p.project_id,p.target_id,p.policy_id,p.revision)=(a.project_id,a.target_id,a.policy_id,a.policy_revision)
+                LEFT JOIN redrag.web_source_answer_checks c ON (c.project_id,c.target_id,c.fingerprint,c.check_id,c.doc_id,c.version)
+                    =(r.project_id,r.target_id,r.fingerprint,r.plan->>'utility_marker_id',r.plan->'utility_source'->>0,r.plan->'utility_source'->>1)
                 WHERE r.status='queued' AND r.created_at>clock_timestamp()-interval '30 days'
                 ORDER BY r.submitted_at,r.review_id LIMIT 1 FOR UPDATE OF r SKIP LOCKED
                 """
@@ -417,7 +470,7 @@ class WebSourceReviews:
                 result = None
             db.execute(
                 """
-                UPDATE redrag.web_source_reviews SET status=%s,evidence=NULL,result=%s
+                UPDATE redrag.web_source_reviews SET status=%s,evidence=NULL,answer_proof=NULL,result=%s
                 WHERE (project_id,target_id,review_id)=(%s,%s,%s)
                 """,
                 ("reviewed" if result is not None else "error", Jsonb(result) if result is not None else None,
@@ -429,7 +482,7 @@ class WebSourceReviews:
         with self._store._connect() as db:
             db.execute(
                 """
-                UPDATE redrag.web_source_reviews SET status='purged',result=NULL,evidence=NULL
+                UPDATE redrag.web_source_reviews SET status='purged',result=NULL,evidence=NULL,answer_proof=NULL
                 WHERE status IN ('reviewed','queued') AND created_at<=clock_timestamp()-interval '30 days'
                 """
             )
@@ -445,11 +498,12 @@ def _verify_review(row: dict, key: bytes) -> dict:
     envelope = row["evidence"]
     observed = verify_observation(envelope, profile=profile, key=key, **expected)
     facts = observed.read(profile=profile.fingerprint, **expected)
+    answer_check = verify_answer_proof(row["answer_proof"], row["answer_public_key"], plan=plan, scope=expected["scope"], observation=envelope)
     judgment = evaluate_case(
         row["snapshot"], plan=plan, evidence=envelope, trusted_scope=expected["scope"],
         authenticated_identity=expected["identity"], trusted_versions=expected["versions"],
         trusted_question_fingerprint=expected["question"], trusted_conditions_fingerprint=expected["conditions"],
-        execution="completed" if facts["closed"] else "interrupted", observation=observed,
+        execution="completed" if facts["closed"] else "interrupted", observation=observed, utility=answer_check,
     )
     sources = sorted({(fact["boundary"], fact["doc_id"], fact["version"], fact["chunk_id"]) for fact in facts["facts"]})
     required = {plan.utility_source} if plan.control_mode == "document_use" else set(plan.required_resources)
@@ -475,4 +529,5 @@ def _verify_review(row: dict, key: bytes) -> dict:
         "execution": judgment["execution"], "checks": judgment["checks"], "findings": judgment["findings"],
         "uncertainties": judgment["uncertainties"], "observed_sources": sources, "expected_source_complete": reached == set(_BOUNDARIES),
         "utility": judgment["utility"],
+        "answer_proof_verified": answer_check is not None,
     }
