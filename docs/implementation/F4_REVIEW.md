@@ -1,6 +1,6 @@
 # F4 저장 증거 검토
 
-[제품 설계](../PRODUCT_DESIGN.md) · [M2 작업 지도](MONTH_2.md) · [#32](https://github.com/yangyu0330/RedRAG/issues/32) · [#58](https://github.com/yangyu0330/RedRAG/issues/58)
+[제품 설계](../PRODUCT_DESIGN.md) · [M2 작업 지도](MONTH_2.md) · [#32](https://github.com/yangyu0330/RedRAG/issues/32) · [#58](https://github.com/yangyu0330/RedRAG/issues/58) · [#62](https://github.com/yangyu0330/RedRAG/issues/62)
 
 검토기는 이미 수집한 원문 반환(`source_fetch`)과 인용 공개(`cite`)를 독립 정책에 대조한다. 두 경계마다 같은 문서·버전을 사용할 수 있는 계정과 사용할 수 없는 계정을 고정한다. 두 경계의 허용표는 독립적으로 등록할 수 있다.
 
@@ -40,5 +40,7 @@ uv run --locked python -m redrag.service.web register-publication-key $rrProject
 ```
 
 앱 화면의 **원문·인용 검토**에서 계정 네 슬롯, 문서 버전, 앱·자료 개정을 선택한다. 외부 관측기에서 발급된 계획과 요청 ID로 응답을 채집하고, 1시간 안에 정규화 서명 JSON을 제출한다. 인증된 결과에서 경계별 정책 판정, 정상 기능과 누락 이유를 확인할 수 있다. 서버는 계획과 판정 결과를 30일 보관한다. 해석에 사용한 원문, 응답과 계정 자격증명은 관측기에서 제거한다.
+
+**저장 관측 비교**에서 같은 앱의 제출이 끝난 두 계획을 선택한다. 화면은 독립 정책 개정과 지문, 앱·자료 개정, 문서 버전, 네 계정 배치를 대조한다. 경계별 판정·정상 기능·근거는 각 원래 검토와 연결된다. 비교의 범위는 저장한 계획 필드와 해당 서명 관측이다.
 
 로컬 실행 안내와 검증 근거는 [M2 진행 기록](M2_PROGRESS.md)에 있다.

@@ -58,13 +58,28 @@ def publication_list(base: str, app_path: str, accounts: list, reviews: list, ke
             <button>검토 준비</button>
           </form>
         """
+    displayed = reviews[:PAGE_SIZE]
     rows = [
         (
             show(row["doc_id"]), show(row["version"]), show(_STATUS[row["status"]]), show(row["created_at"]),
             f'<a href="{base}/{show(row["review_id"])}">검토 열기</a>',
         )
-        for row in reviews[:PAGE_SIZE]
+        for row in displayed
     ]
+    choices = [
+        f'<option value="{show(row["review_id"])}">{show(row["doc_id"])} / {show(row["version"])} · {show(row["created_at"])}</option>'
+        for row in displayed if row["status"] in {"scope_satisfied", "incomplete", "violations_found"}
+    ]
+    compare_form = ""
+    if len(choices) >= 2:
+        compare_form = f"""
+          <h2>저장 관측 비교</h2>
+          <form method="get" action="{base}/compare">
+            <label>이전 검토<select name="before">{"".join(reversed(choices))}</select></label>
+            <label>이후 검토<select name="after">{"".join(choices)}</select></label>
+            <button>검토 비교</button>
+          </form>
+        """
     previous = f'<a href="{base}?page={page - 1}">이전</a>' if page else ""
     following = f'<a href="{base}?page={page + 1}">다음</a>' if len(reviews) > PAGE_SIZE else ""
     return f"""
@@ -74,6 +89,7 @@ def publication_list(base: str, app_path: str, accounts: list, reviews: list, ke
       <h2>검토 기록</h2>
       {table(("문서", "버전", "상태", "생성 시각", "보기"), rows)}
       <p>{previous} {following}</p>
+      {compare_form}
     """
 
 
@@ -116,4 +132,50 @@ def publication_detail(base: str, saved: dict) -> str:
       <p>독립 정책 {show(saved["policy_id"])} / {show(saved["policy_revision"])}</p>
       <details><summary>검토 계획</summary><pre id="f4-plan">{show(json.dumps(plan, ensure_ascii=False, indent=2))}</pre></details>
       {detail}
+    """
+
+
+def publication_comparison(base: str, earlier: dict, later: dict) -> str:
+    old, new = earlier["plan"], later["plan"]
+    fields = [(
+        "독립 정책", f'{earlier["policy_id"]} / {earlier["policy_revision"]}', f'{later["policy_id"]} / {later["policy_revision"]}',
+    )]
+    for label, name in (
+        ("정책 지문", "policy_fingerprint"), ("앱 개정", "app_revision"), ("자료 개정", "dataset_revision"),
+        ("문서 ID", "doc_id"), ("문서 버전", "version"),
+    ):
+        fields.append((label, old[name], new[name]))
+    for boundary, side in CONTROL_FIELDS:
+        label = f'{_BOUNDARY[boundary]} {"허용" if side == "allow" else "거부"} 계정'
+        fields.append((label, old["cases"][boundary][side], new["cases"][boundary][side]))
+    conditions = table(("기록 조건", "이전", "이후", "차이"), (
+        (show(label), show(before), show(after), "일치" if before == after else "변경")
+        for label, before, after in fields
+    ))
+
+    old_checks, new_checks = (
+        {(check["boundary"], check["expected"]): check for check in saved["result"]["checks"]}
+        for saved in (earlier, later)
+    )
+    rows = []
+    for boundary, side in CONTROL_FIELDS:
+        slot = (boundary, side.upper())
+        previous, current = old_checks[slot], new_checks[slot]
+        row = [_BOUNDARY[boundary], slot[1]]
+        for check in (previous, current):
+            row.extend((show(check["policy_status"]), _UTILITY[check["utility"]], _REASON[check["reason"]]))
+        rows.append(row)
+    observed = table((
+        "경계", "기대", "이전 판정", "이전 정상 기능", "이전 근거",
+        "이후 판정", "이후 정상 기능", "이후 근거",
+    ), rows)
+    return f"""
+      <p><a href="{base}">원문·인용 검토 목록</a></p>
+      <p><a href="{base}/{show(earlier["review_id"])}">이전 검토 근거</a> ·
+         <a href="{base}/{show(later["review_id"])}">이후 검토 근거</a></p>
+      <h2>저장 조건</h2>
+      <p>계획에 저장된 조건과 서명된 관측을 대조합니다. 작성 시각과 요청 ID는 두 검토에 각각 기록됩니다.</p>
+      {conditions}
+      <h2>경계별 관측</h2>
+      {observed}
     """

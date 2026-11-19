@@ -1,6 +1,9 @@
 """Exercise publication evidence enrollment and finalization with PostgreSQL."""
 
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -10,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from experiments.m2_workspace.identity_app import MAPPING
 from experiments.m2_workspace.publication_app import CASES, RESOURCE, observe_normal_publication, publication_app, publication_policy
+from redrag.core.provenance import canonical, digest
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError
 from redrag.service.web import create_web
@@ -122,3 +126,50 @@ class PublicationPostgresTests(unittest.TestCase):
                 self.assertEqual(reviews.get(*expired_scope)["status"], "expired")
                 with self.assertRaisesRegex(StoreError, "^publication_review_closed$"):
                     reviews.submit(vault, *expired_scope, raw, forbidden=None)
+
+                def save_comparison_sample(changes, *, observed=False, missing=False):
+                    route = post(plan_path, dict(fields, **changes)).headers["location"]
+                    sample_id = route.rsplit("/", 1)[-1]
+                    sample_scope = (*scope, sample_id)
+                    sample_plan = reviews.get(*sample_scope)["plan"]
+                    if observed:
+                        capsule = observe_normal_publication(app, credentials, sample_plan, signing_key)
+                    else:
+                        # Build mock historical evidence. No target request is made for these samples.
+                        body = deepcopy(evidence["body"])
+                        body["plan_fingerprint"] = digest(sample_plan)
+                        for row in body["records"]:
+                            row["request_id"] = sample_plan["request_ids"][row["boundary"]][row["side"]]
+                        if missing:
+                            body["records"].pop()
+                        else:
+                            body["records"][1]["proof"] = "source_bytes_confirmed"
+                        mac = hmac.new(signing_key, b"redrag-f4-observation-1\0" + canonical(body), hashlib.sha256).hexdigest()
+                        capsule = {"body": body, "mac": mac}
+                    self.assertEqual(post(route, {"evidence": json.dumps(capsule)}).status_code, 303)
+                    return sample_id
+
+                before = save_comparison_sample({"app_revision": "fixture-before"})
+                after = save_comparison_sample({"app_revision": "fixture-after"}, observed=True)
+                incomplete = save_comparison_sample({"dataset_revision": "different-catalog"}, missing=True)
+                comparison = plan_path + "/compare"
+                fixed = owner.get(comparison, params={"before": before, "after": after})
+                self.assertEqual(fixed.status_code, 200)
+                self.assertIn("<td>FAIL</td>", fixed.text)
+                self.assertEqual(fixed.text.count("<td>PASS</td>"), 7)
+                self.assertIn("<td>앱 개정</td><td>fixture-before</td><td>fixture-after</td><td>변경</td>", fixed.text)
+                partial = owner.get(comparison, params={"before": after, "after": incomplete})
+                self.assertEqual(partial.status_code, 200)
+                self.assertIn("<td>INCONCLUSIVE</td>", partial.text)
+                self.assertIn("<td>관측 근거 없음</td>", partial.text)
+                self.assertIn("<td>자료 개정</td><td>catalog-a</td><td>different-catalog</td><td>변경</td>", partial.text)
+                self.assertEqual(owner.get(comparison, params={"before": after, "after": before}).status_code, 400)
+                self.assertEqual(owner.get(comparison, params={"before": before, "after": expired_id}).status_code, 400)
+                self.assertEqual(owner.get(comparison, params={"before": before, "after": secrets.token_hex(16)}).status_code, 404)
+
+                peer_name = secrets.token_hex(8)
+                workspace.provision_user(peer_name, password)
+                self.assertEqual(post("/login", {"username": peer_name, "password": password}).status_code, 303)
+                self.assertEqual(owner.get(comparison, params={"before": before, "after": after}).status_code, 404)
+                self.assertEqual(reviews.get(*scope, before)["status"], "violations_found")
+                self.assertEqual(reviews.get(*scope, after)["status"], "scope_satisfied")

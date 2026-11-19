@@ -31,7 +31,7 @@ from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_p
 from redrag.service.web_observation_views import profile_detail, profiles_view
 from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
 from redrag.service.web_publication_reviews import CONTROL_FIELDS, WebPublicationReviews
-from redrag.service.web_publication_views import publication_detail, publication_list
+from redrag.service.web_publication_views import publication_comparison, publication_detail, publication_list
 from redrag.service.web_runs import activity, comparison, evidence_detail, recovery_history, run_detail, show
 from redrag.service.web_source_review_views import source_review_view, source_reviews_view
 from redrag.service.web_source_reviews import WebSourceReviews
@@ -179,6 +179,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("원문·인용 계획 확인", '<p class="error" role="alert">같은 정책 개정에서 확인된 계정, 각 경계의 기대 권한과 등록된 문서 버전을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code == "invalid_publication_evidence":
             return _page("원문·인용 증거 확인", '<p class="error" role="alert">현재 계획의 서명과 증거 형식을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "invalid_publication_comparison":
+            return _page("원문·인용 비교 확인", '<p class="error" role="alert">완료된 두 검토를 이전과 이후 순서로 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy", "invalid_observation_profile"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
@@ -315,6 +317,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         fields = await _form(request, {"doc_id", "version", "app_revision", "dataset_revision", *CONTROL_FIELDS.values()})
         review_id = await run_in_threadpool(publication_reviews.prepare, project_id, target_id, registered.endpoint_fingerprint, fields)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{review_id}", status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/publication/compare")
+    def compare_publication(project_id: str, target_id: str, before: str, after: str, _registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+        earlier, later = publication_reviews.compare(project_id, target_id, before, after)
+        base = f"/projects/{show(project_id)}/connections/{show(target_id)}/publication"
+        return _page("원문·인용 검토 비교", publication_comparison(base, earlier, later), user=user)
 
     @app.get("/projects/{project_id}/connections/{target_id}/publication/{review_id}")
     def publication_review(project_id: str, target_id: str, review_id: str, _registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
