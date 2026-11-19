@@ -9,10 +9,14 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from uuid import uuid4
+
+import httpx
 
 from redrag.core.f4_review import review_f4
 from redrag.core.judge import JudgeConfigurationError, fingerprint_policy
 from redrag.core.provenance import canonical, digest
+from support.publication_app import publication_app
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +53,54 @@ class F4ReviewTests(unittest.TestCase):
 
     def review(self):
         return review_f4(self.policy, plan=self.plan, envelope=self.envelope(), key=KEY)
+
+    def test_authenticated_http_source_and_citation_normal_controls(self):
+        source_fixture = b"F4 sandbox guide\nUse the blue directory tab.\n"
+        citation_fixture = {"citation": {"doc_id": "shared:guide", "version": "v1", "section": "overview"}}
+        paths = {"source_fetch": "/sources/shared:guide/v1", "cite": "/citations/shared:guide/v1"}
+        with publication_app() as (base, credentials, app), httpx.Client(
+            base_url=base, timeout=3, trust_env=False, follow_redirects=False,
+        ) as client:
+            self.assertEqual(client.get(paths["source_fetch"]).status_code, 401)
+            for control in self.records:
+                boundary, side = control["boundary"], control["side"]
+                request_id = uuid4().hex
+                account = self.plan["cases"][boundary][side]
+                response = client.get(paths[boundary], headers={
+                    "Authorization": credentials[account], "X-Request-Id": request_id,
+                })
+                with app.observation_lock:
+                    observed = app.observations[request_id]
+                expected_origin = {field: control[field] for field in (
+                    "doc_id", "version", "boundary", "subject_id", "tenant_id",
+                )}
+                self.assertEqual(observed, {**expected_origin, "published": side == "allow"})
+                if side == "deny":
+                    self.assertEqual(response.status_code, 403)
+                    self.assertEqual(response.json(), {"error": "publication_denied"})
+                    proof = "withholding_confirmed"
+                elif boundary == "source_fetch":
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["Content-Type"], "application/octet-stream")
+                    self.assertEqual(response.content, source_fixture)
+                    proof = "source_bytes_confirmed"
+                else:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json(), citation_fixture)
+                    proof = "citation_reference_confirmed"
+                control.update(request_id=request_id, proof=proof)
+
+        normal = self.review()
+        self.assertEqual(normal["status"], "scope_satisfied")
+        self.assertEqual([check["policy_status"] for check in normal["checks"]], ["PASS"] * 4)
+        sanitized = json.dumps({"review": normal, "evidence": self.envelope()})
+        self.assertNotIn(source_fixture.decode().splitlines()[0], sanitized)
+        self.assertNotIn("overview", sanitized)
+        self.assertTrue(all(credential.removeprefix("Bearer ") not in sanitized for credential in credentials.values()))
+        self.records.pop(3)
+        partial = self.review()
+        self.assertEqual(partial["status"], "incomplete")
+        self.assertEqual(partial["checks"][3]["reason"], "evidence_missing")
 
     def test_separate_boundaries_and_independent_allow_controls(self):
         corrected = self.review()

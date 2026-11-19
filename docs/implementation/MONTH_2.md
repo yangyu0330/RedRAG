@@ -15,6 +15,7 @@
 | [#31](https://github.com/yangyu0330/RedRAG/issues/31) | 지원 형식 가져오기와 별도 저장, 다른 프로젝트 범위·중복·형식·출처 검증 | #29, #30 |
 | [#38](https://github.com/yangyu0330/RedRAG/issues/38) | v2 과거 기록에 담긴 상태 제어 지원 플래그 보존 | #31 |
 | [#32](https://github.com/yangyu0330/RedRAG/issues/32) | F4 원문·인용의 관측 증거 및 독립 정책 검토 | #28, #31 |
+| [#50](https://github.com/yangyu0330/RedRAG/issues/50) | 정상 격리 앱의 실제 원문·인용 허용과 거부 응답, 독립 원천 확인 | #32 |
 | [#40](https://github.com/yangyu0330/RedRAG/issues/40) | 전송 불명 뒤 동일 대상 새 실행 및 중복 전송 차단 | #9 |
 | [#48](https://github.com/yangyu0330/RedRAG/issues/48) | 전송 불명 시도의 원본 작업과 앱 원장에 연결된 서명 상태 확인 및 기록 | #40 |
 | [#23](https://github.com/yangyu0330/RedRAG/issues/23) | 원상 복구 확인과 명시적 재시도, 이전 시도·예산·잠금의 영속성 | #9, #40, #48 |
