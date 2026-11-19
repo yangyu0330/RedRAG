@@ -68,7 +68,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 - 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44에서 검증했다. 등록 세션과 관측기로 실제 질의·증거를 연결하는 워커 실행, 검사→실제 앱 수정→같은 조건의 새 실행 및 F1/F2 대표 실제 모델 검증이 남아 있다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
 - F4의 실제 원문·인용 경계 요청 검증이 남아 있다. 저장 증거의 정책 검토는 자체 완료 조건을 별도로 기록한다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)은 응답 유실 후 대상 상태 readback, 제한 복구와 명시적 재시도까지 실증해야 한다. #40의 전송 차단은 이 조건의 일부다. 상태 확인과 복구 실증 전에는 이슈를 열어 둔다.
-- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 위 새 검증의 실제 모델 호출은 0회다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
+- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
 
@@ -77,3 +77,13 @@ uv run --locked python -m redrag.service.web serve --port 8787
 - 신분 확인은 명시적으로 누른 계정에 대해 승인된 경로의 GET만 사용한다. 각 TLS 연결에서 인증서와 주소를 확인한다. 무인증 401/403 뒤 Bearer를 사용한 응답의 subject·tenant가 기대값과 일치할 때 최근 신분 확인을 기록한다. 동시 확인은 가장 최근에 시작된 시도만 결과를 갱신한다.
 - 로컬 PostgreSQL·TLS 시험 2개가 통과했다. 승인 밖 URL과 인증서, 무인증 신분 응답, 계정·프로젝트 충돌, 설정 변경, 동시 응답 순서, 재시작 후 조회·재확인을 확인했다. `uv run --locked python -m unittest discover -s tests -p test_web_identity.py -v`로 재현한다.
 - `uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_identity_check`로 실제 Edge에서 프로젝트 두 개를 만들고 기존 RAG 기준 앱의 정상 인증 핸들러로 두 계정을 확인했다. 다른 소유자 조회는 404였고 웹 프로세스 재시작 후 보관값을 읽어 다시 확인했다. 합성 계정과 로컬 TLS 인증서를 준비한 상태에서 21.266초가 걸렸다. 신분 GET 6회, 대상 POST 및 모델 호출 0회였다. 상태는 신분 확인에 한정된다. 세션·모델·문서 사용 검증은 별도 수용 조건이다.
+
+## #46 실제 모델에서 정상 앱의 현재 버전 확인
+
+- 이미 수정된 M1 직접 앱의 인증·검색·문서 선택 함수에 두 합성 계정과 같은 허용 질문을 사용했다. 두 경우에 구버전은 검색 후보에 있었고 모델에는 `guide-a@v1`만 전달됐다. 독립 원장과 실제 모델 요청의 원천·위치를 v3 관측과 대조했다. `context_read`와 `model_use` 범위의 정책 판정과 정상 답변이 두 계정 모두 통과했다. [실행 결과](../../experiments/m2_workspace/results/current-version-local-qwen3.json)
+- 파일 해시를 확인한 기존 Qwen3-8B GGUF와 llama.cpp b12445를 사용했다. 모델 로딩과 종료를 포함한 수행 시간은 20.235초, 실제 응답은 2회, prompt 236토큰과 completion 8토큰이었다. 최초 시도는 실행 조건 구성 검증에서 멈췄으며 모델을 호출하기 전에 필수 설정 두 개를 보완했다.
+- 실행은 기존 앱 함수를 직접 호출해 정상 경로를 확인했다. 웹 등록 설정을 사용하는 worker, 결함·수정 전후 비교와 실제 F4 원문·인용 요청은 남은 수용 조건이다. 실행 파일과 모델 경로는 로컬 설치에 맞게 지정한다.
+
+```powershell
+uv run --locked python -m experiments.m2_workspace.model_controls --llama-server $llamaServer --model $modelPath --output $newResultPath
+```

@@ -9,6 +9,7 @@
 | [#28](https://github.com/yangyu0330/RedRAG/issues/28) | F1의 허용 계정 대조, F2의 대체 버전 확인, 중단·취소·예산 소진과 미실행 집계 | #8, #9, #11, #25 |
 | [#29](https://github.com/yangyu0330/RedRAG/issues/29) | 로그인·로그아웃과 프로젝트 생성. 실제 브라우저와 PostgreSQL에서 두 소유자 격리 확인 | #9 |
 | [#44](https://github.com/yangyu0330/RedRAG/issues/44) | 승인 로컬 앱 등록, JSON·세션 설정 보존과 독립 정책에 대한 실제 신분 확인 | #29, #31 |
+| [#46](https://github.com/yangyu0330/RedRAG/issues/46) | 기존 정상 앱의 실제 모델 응답, 두 인증 계정의 현재 버전 및 v3 출처 검증 | #28, #44 |
 | [#30](https://github.com/yangyu0330/RedRAG/issues/30) | 소유자 결과·증거 조회, 최초/후속 시도 표기, 저장된 조건 비교 | #28, #29 |
 | [#42](https://github.com/yangyu0330/RedRAG/issues/42) | 저장된 기대 정책 완화와 등록 문서·필수 관측 범위 축소의 구분 | #30 |
 | [#31](https://github.com/yangyu0330/RedRAG/issues/31) | 지원 형식 가져오기와 별도 저장, 다른 프로젝트 범위·중복·형식·출처 검증 | #29, #30 |
