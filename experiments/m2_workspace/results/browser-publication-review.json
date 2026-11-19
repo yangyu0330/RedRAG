@@ -1,0 +1,15 @@
+{
+  "browser": "Microsoft Edge 157.0.4341.60",
+  "postgresql": "17.11",
+  "https_publication_requests": 4,
+  "actual_model_calls": 0,
+  "registered_verified_accounts": 2,
+  "scope_satisfied_checks": 4,
+  "web_process_restarted": true,
+  "postgresql_restarted": true,
+  "cross_owner_http_status": 404,
+  "completed_review_replay_status": 409,
+  "prior_plan_replay_status": 400,
+  "prior_plan_replay_left_new_review_awaiting": true,
+  "elapsed_seconds": 14.391
+}

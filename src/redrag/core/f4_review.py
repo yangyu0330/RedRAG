@@ -8,10 +8,11 @@ import hmac
 
 from redrag.core.contracts import _expected, _index_policy
 from redrag.core.judge import JudgeConfigurationError, _rule_id, fingerprint_policy
-from redrag.core.provenance import _hash, _id, canonical, digest
+from redrag.core.provenance import _hash, _id, _ids, canonical, digest
 
 
 BOUNDARIES = {"source_fetch": "source_bytes_confirmed", "cite": "citation_reference_confirmed"}
+SIDES = ("allow", "deny")
 _LIMITATIONS = frozenset((
     "target_absent", "setup_incomplete", "path_not_reached", "evidence_missing",
     "http_status_only", "document_name_only",
@@ -25,7 +26,10 @@ _RECORD_FIELDS = {"boundary", "side", "request_id", "subject_id", "tenant_id", "
 
 def _planned_cases(policy, plan):
     fingerprint = fingerprint_policy(policy)
-    if type(plan) is not dict or set(plan) != _PLAN_FIELDS or not all(_id(plan[key]) for key in _PLAN_FIELDS - {"cases", "policy_fingerprint"}):
+    if (
+        type(plan) is not dict or set(plan) - {"request_ids"} != _PLAN_FIELDS
+        or not all(_id(plan[key]) for key in _PLAN_FIELDS - {"cases", "policy_fingerprint"})
+    ):
         raise JudgeConfigurationError("Invalid F4 review plan")
     if (
         policy["origin"] != "native" or plan["policy_fingerprint"] != fingerprint
@@ -35,6 +39,14 @@ def _planned_cases(policy, plan):
     cases = plan["cases"]
     if type(cases) is not dict or set(cases) != set(BOUNDARIES):
         raise JudgeConfigurationError("F4 review requires both publication boundaries")
+    if "request_ids" in plan:
+        request_ids = plan["request_ids"]
+        if (
+            type(request_ids) is not dict or set(request_ids) != set(BOUNDARIES)
+            or not all(_ids(request_ids[boundary], SIDES) for boundary in BOUNDARIES)
+            or len({value for sides in request_ids.values() for value in sides.values()}) != len(BOUNDARIES) * len(SIDES)
+        ):
+            raise JudgeConfigurationError("F4 review requires a distinct request ID for every control")
     identities, docs, rules = _index_policy(policy)
     source = (plan["doc_id"], plan["version"])
     if source not in docs:
@@ -42,14 +54,19 @@ def _planned_cases(policy, plan):
     assignments = {}
     for boundary in BOUNDARIES:
         roles = cases[boundary]
-        if type(roles) is not dict or set(roles) != {"allow", "deny"}:
+        if not _ids(roles, SIDES):
             raise JudgeConfigurationError("F4 review requires both policy controls")
-        for side in ("allow", "deny"):
+        for side in SIDES:
             identity = roles[side]
-            if not _id(identity) or identity not in identities or _expected(policy, docs, rules, identity, *source, boundary) != side.upper():
+            if identity not in identities or _expected(policy, docs, rules, identity, *source, boundary) != side.upper():
                 raise JudgeConfigurationError("F4 control does not match the independent policy")
             assignments[boundary, side] = identities[identity]
     return assignments, rules
+
+
+def validate_f4_plan(policy: dict, plan: dict) -> None:
+    """Check policy coverage before a reviewer collects evidence."""
+    _planned_cases(policy, plan)
 
 
 def _signed_records(envelope, plan_fingerprint, key):
@@ -97,6 +114,7 @@ def review_f4(policy: dict, *, plan: dict, envelope: dict | None, key: bytes) ->
             continue
         grouped[record["boundary"], record["side"]].append(record)
     request_counts = Counter(record["request_id"] for entries in grouped.values() for record in entries)
+    request_ids = plan.get("request_ids")
 
     checks, findings = [], []
     for (boundary, side), identity in assignments.items():
@@ -112,6 +130,9 @@ def review_f4(policy: dict, *, plan: dict, envelope: dict | None, key: bytes) ->
         record = entries[0]
         if len(entries) != 1 or request_counts[record["request_id"]] != 1:
             check["reason"] = "ambiguous_request"
+            continue
+        if request_ids is not None and record["request_id"] != request_ids[boundary][side]:
+            check["reason"] = "request_scope_mismatch"
             continue
         if (record["subject_id"], record["tenant_id"]) != (identity["subject_id"], identity["tenant_id"]):
             check["reason"] = "authenticated_identity_mismatch"

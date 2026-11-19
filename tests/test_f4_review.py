@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -16,7 +17,7 @@ import httpx
 from redrag.core.f4_review import review_f4
 from redrag.core.judge import JudgeConfigurationError, fingerprint_policy
 from redrag.core.provenance import canonical, digest
-from support.publication_app import publication_app
+from experiments.m2_workspace.publication_app import PublicationHandler, observe_normal_publication, publication_app
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -168,3 +169,34 @@ class F4ReviewTests(unittest.TestCase):
                 text=True, capture_output=True, check=True, timeout=20,
             )
         self.assertEqual(json.loads(result.stdout)["status"], "scope_satisfied")
+
+    def test_exact_ids_bind_each_control_in_a_new_plan(self):
+        self.plan["request_ids"] = {
+            boundary: {record["side"]: record["request_id"] for record in self.records if record["boundary"] == boundary}
+            for boundary in self.plan["cases"]
+        }
+        self.assertEqual(self.review()["status"], "scope_satisfied")
+        self.records[0]["request_id"], self.records[1]["request_id"] = self.records[1]["request_id"], self.records[0]["request_id"]
+        result = self.review()
+        self.assertTrue(result["authenticated_capture"])
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual([check["reason"] for check in result["checks"][:2]], ["request_scope_mismatch"] * 2)
+        self.plan["request_ids"]["cite"]["allow"] = self.plan["request_ids"]["source_fetch"]["deny"]
+        with self.assertRaises(JudgeConfigurationError):
+            self.review()
+
+    def test_collector_does_not_sign_an_unconfirmed_normal_source(self):
+        self.plan["request_ids"] = {
+            boundary: {record["side"]: record["request_id"] for record in self.records if record["boundary"] == boundary}
+            for boundary in self.plan["cases"]
+        }
+        respond = PublicationHandler._respond
+
+        def partial_response(handler, status, media_type, payload):
+            if media_type == "application/octet-stream":
+                payload = b"partial fixture response"
+            respond(handler, status, media_type, payload)
+
+        with publication_app(tls=True) as (_, credentials, target), patch.object(PublicationHandler, "_respond", partial_response):
+            with self.assertRaisesRegex(RuntimeError, "^Publication source could not be confirmed$"):
+                observe_normal_publication(target, credentials, self.plan, KEY)

@@ -29,6 +29,8 @@ from redrag.service.web_identity_views import identity_target, identity_targets
 from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
 from redrag.service.web_observation_views import profile_detail, profiles_view
 from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
+from redrag.service.web_publication_reviews import CONTROL_FIELDS, WebPublicationReviews
+from redrag.service.web_publication_views import publication_detail, publication_list
 from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
 from redrag.service.web_source_review_views import source_review_view, source_reviews_view
 from redrag.service.web_source_reviews import WebSourceReviews
@@ -112,6 +114,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     archives = ArchiveStore(store)
     observations = WebObservations(store)
     source_reviews = WebSourceReviews(store)
+    publication_reviews = WebPublicationReviews(store)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -120,8 +123,9 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
                 try:
                     await run_in_threadpool(archives.purge_expired)
                     await run_in_threadpool(source_reviews.purge_expired)
+                    await run_in_threadpool(publication_reviews.purge_expired)
                 except psycopg.Error:
-                    logging.getLogger(__name__).warning("Archive retention sweep failed")
+                    logging.getLogger(__name__).warning("Workspace retention sweep failed")
                 await asyncio.sleep(3600)
 
         task = asyncio.create_task(retention())
@@ -160,7 +164,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("앱 연결 준비 필요", '<p>로컬 신분 확인 설정이 필요합니다.</p><a href="/">프로젝트 목록</a>', status=503)
         if error.code == "observation_source_unregistered":
             return _page("출처 설정 확인", '<p class="error" role="alert">독립 정책에 등록된 문서와 버전을 사용하세요.</p><a href="/">프로젝트 목록</a>', status=400)
-        if error.code == "source_review_closed":
+        if error.code in {"source_review_closed", "publication_review_closed"}:
             return _page("제출 종료", '<p class="error" role="alert">이미 증거를 제출했거나 제출 기한이 지났습니다.</p><a href="/">프로젝트 목록</a>', status=409)
         if error.code == "source_review_key_required":
             return _page("관측 키 등록 필요", '<p>이 출처 프로필의 관측 키를 먼저 등록합니다.</p><a href="/">프로젝트 목록</a>', status=409)
@@ -168,6 +172,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("허용 문서 선택", '<p class="error" role="alert">선택한 계정에 전달과 모델 사용이 모두 허용된 문서를 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code == "invalid_source_review":
             return _page("요청 검증 입력 오류", '<p class="error" role="alert">등록 설정이나 서명 증거의 범위와 형식을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "publication_key_required":
+            return _page("원문·인용 관측 키 등록 필요", '<p>이 앱의 원문·인용 관측 키를 먼저 등록합니다.</p><a href="/">프로젝트 목록</a>', status=409)
+        if error.code == "invalid_publication_review":
+            return _page("원문·인용 계획 확인", '<p class="error" role="alert">같은 정책 개정에서 확인된 계정, 각 경계의 기대 권한과 등록된 문서 버전을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "invalid_publication_evidence":
+            return _page("원문·인용 증거 확인", '<p class="error" role="alert">현재 계획의 서명과 증거 형식을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy", "invalid_observation_profile"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
@@ -291,6 +301,34 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     def verify_connection_account(project_id: str, target_id: str, account_id: str, registered: WebIdentity = Depends(identity_workspace)):
         registered.check_account(project_id, target_id, account_id)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}", status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/publication")
+    def publication_reviews_page(project_id: str, target_id: str, page: int = Query(0, ge=0, le=1000000), registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+        accounts = [row for row in registered.target(project_id, target_id)["accounts"] if row["check_status"] == "verified"]
+        reviews, key_ready = publication_reviews.listing(project_id, target_id, page)
+        app_path = f"/projects/{show(project_id)}/connections/{show(target_id)}"
+        return _page("원문·인용 검토", publication_list(f"{app_path}/publication", app_path, accounts, reviews, key_ready, page), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/publication")
+    async def prepare_publication(project_id: str, target_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request, {"doc_id", "version", "app_revision", "dataset_revision", *CONTROL_FIELDS.values()})
+        review_id = await run_in_threadpool(publication_reviews.prepare, project_id, target_id, registered.endpoint_fingerprint, fields)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{review_id}", status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/publication/{review_id}")
+    def publication_review(project_id: str, target_id: str, review_id: str, _registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+        saved = publication_reviews.get(project_id, target_id, review_id)
+        base = f"/projects/{show(project_id)}/connections/{show(target_id)}/publication"
+        return _page("원문·인용 검토 기록", publication_detail(base, saved), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/publication/{review_id}")
+    async def submit_publication(project_id: str, target_id: str, review_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request, {"evidence"}, limit=FILE_LIMIT * 3 + 64)
+        await run_in_threadpool(
+            publication_reviews.submit, registered.vault, project_id, target_id, review_id, fields["evidence"],
+            forbidden=request.cookies.get(_COOKIE),
+        )
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{review_id}", status_code=303)
 
     @app.get("/projects/{project_id}/connections/{target_id}/observations")
     def observation_profiles(project_id: str, target_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
@@ -438,6 +476,9 @@ def main():
     key_parser = subcommands.add_parser("register-observation-key")
     for name in ("project", "target", "fingerprint", "key_file"):
         key_parser.add_argument(name)
+    publication_key_parser = subcommands.add_parser("register-publication-key")
+    for name in ("project", "target", "key_file"):
+        publication_key_parser.add_argument(name)
     review_parser = subcommands.add_parser("review-worker")
     review_parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
@@ -460,6 +501,9 @@ def main():
         elif args.command == "register-observation-key":
             WebSourceReviews(store).register_key(_local_vault(store), args.project, args.target, args.fingerprint, _load_key_file(args.key_file))
             print("Observation key registered")
+        elif args.command == "register-publication-key":
+            WebPublicationReviews(store).register_key(_local_vault(store), args.project, args.target, _load_key_file(args.key_file))
+            print("Publication observation key registered")
         elif args.command == "review-worker":
             reviews, vault = WebSourceReviews(store), _local_vault(store)
             if args.once:
