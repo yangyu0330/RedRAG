@@ -12,6 +12,7 @@
 | [#52](https://github.com/yangyu0330/RedRAG/issues/52) | 웹에서 대상 앱·독립 정책에 바인딩된 v3 출처 프로필 등록·조회 | #25, #31, #44 |
 | [#56](https://github.com/yangyu0330/RedRAG/issues/56) | 등록된 정상 앱 요청의 서명 증거를 새 워커가 검증하고 웹에서 조회 | #25, #44, #52 |
 | [#64](https://github.com/yangyu0330/RedRAG/issues/64) | 브라우저에서 등록 앱이 제공하는 정상 요청 시작, 실제 모델·서명 증거·새 워커 검증 | #44, #46, #52, #56 |
+| [#66](https://github.com/yangyu0330/RedRAG/issues/66) | 저장된 조건의 새 검증 범위, 실제 앱 응답 직렬화 변경 전후의 정상 관측 비교 | #52, #56, #64 |
 | [#46](https://github.com/yangyu0330/RedRAG/issues/46) | 기존 정상 앱의 실제 모델 응답, 두 인증 계정의 현재 버전 및 v3 출처 검증 | #28, #44 |
 | [#30](https://github.com/yangyu0330/RedRAG/issues/30) | 소유자 결과·증거 조회, 최초/후속 시도 표기, 저장된 조건 비교 | #28, #29 |
 | [#42](https://github.com/yangyu0330/RedRAG/issues/42) | 저장된 기대 정책 완화와 등록 문서·필수 관측 범위 축소의 구분 | #30 |

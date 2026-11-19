@@ -171,6 +171,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("관측 키 등록 필요", '<p>이 출처 프로필의 관측 키를 먼저 등록합니다.</p><a href="/">프로젝트 목록</a>', status=409)
         if error.code == "source_review_requires_allowed_source":
             return _page("허용 문서 선택", '<p class="error" role="alert">선택한 계정에 전달과 모델 사용이 모두 허용된 문서를 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "source_recheck_unavailable":
+            return _page("재검사 범위 확인", '<p role="alert">판정이 보관된 검증과 신분이 확인된 계정이 필요합니다.</p>', status=409)
         if error.code == "normal_observation_closed":
             return _page("정상 요청 시작 종료", '<p role="alert">이미 시작되었거나 시작 기한이 끝난 검증입니다.</p>', status=409)
         if error.code == "normal_observation_unavailable":
@@ -389,6 +391,14 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
         available = identity is not None and identity.normal_available(saved["settings"], saved["control_fingerprint"])
         return _page("요청 검증 기록", source_review_view(base, saved, normal_available=available), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/recheck")
+    async def prepare_source_recheck(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request,
+                                    user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"app"})
+        new_id = await run_in_threadpool(source_reviews.prepare_recheck, project_id, target_id, fingerprint, review_id, fields["app"])
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{new_id}", status_code=303)
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/start-normal")
     async def start_normal_observation(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request,

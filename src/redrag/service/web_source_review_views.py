@@ -55,6 +55,30 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
     </form>"""
 
 
+def _recheck_comparison(base: str, review: dict) -> str:
+    before, after = review["prior_plan"], review["plan"]
+    current = review["result"]["status"] if review["result"] is not None else _STATUS[review["status"]]
+    rows = [
+        ("정책 결과", review["prior_result"] or "보관 종료", current),
+        ("앱 버전", before["versions"][0], after["versions"][0]),
+        ("자료 버전", before["versions"][1], after["versions"][1]),
+        ("관측기 버전", before["versions"][3], after["versions"][3]),
+        ("계정", before["identity_id"], after["identity_id"]),
+        ("문서·버전", " / ".join(before["required_resources"][0]), " / ".join(after["required_resources"][0])),
+        ("정책 지문", before["policy_fingerprint"], after["policy_fingerprint"]),
+        ("질문 지문", before["question_fingerprint"], after["question_fingerprint"]),
+        ("조건 지문", before["conditions_fingerprint"], after["conditions_fingerprint"]),
+        ("출처 프로필", before["observation_profile"], after["observation_profile"]),
+    ]
+    return f"""
+       <p><a href="{base}/{show(review["prior_review_id"])}">이전 검증 기록</a></p>
+       <details open>
+         <summary>이전 검증과 비교</summary>
+         {table(("기록 항목", "이전", "새 검증"), [tuple(show(value) for value in row) for row in rows])}
+       </details>
+    """
+
+
 def source_review_view(base: str, review: dict, *, normal_available: bool = False) -> str:
     plan, result = review["plan"], review["result"]
     status = _STATUS[review["status"]]
@@ -65,6 +89,8 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
         f'<p>독립 정책 {show(plan["policy_id"])} · 개정 {show(plan["policy_revision"])}</p>'
     )
     action = f'{base}/{show(review["review_id"])}'
+    if review["prior_plan"] is not None:
+        intro += _recheck_comparison(base, review)
     if review["launch_started_at"] is not None:
         intro += f'<p>앱 정상 요청 시작 {show(review["launch_started_at"])}</p>'
     if review["launch_error"] == "invalid_evidence":
@@ -114,4 +140,9 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
             (tuple(show(reason[field]) for field in ("boundary", "doc_id", "version", "code"))
              for reason in result["uncertainties"]),
         )
+    verdict += f"""
+      <form action="{action}/recheck" method="post">
+        <label>재검사 앱 버전<input name="app" value="{show(plan['versions'][0])}" maxlength="128" required></label>
+        <button>동일 조건 재검사 준비</button>
+      </form>"""
     return intro + verdict

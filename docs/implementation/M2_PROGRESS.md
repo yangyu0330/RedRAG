@@ -65,10 +65,10 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 ## 남은 M2 수용 조건
 
-- #44에서 승인된 로컬 앱과 계정을 등록하고 #52에서 독립 정책에 v3 출처 프로필을 연결했다. #56은 기존 정상 요청의 증거를 새 검증 워커가 처리했다. #64는 브라우저에서 앱의 정상 요청을 시작하고 실제 모델 입력의 서명 증거를 확인했다. 실제 결함의 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
+- #44에서 승인된 로컬 앱과 계정을 등록하고 #52에서 독립 정책에 v3 출처 프로필을 연결했다. #56은 기존 정상 요청의 증거를 새 검증 워커가 처리했다. #64는 브라우저에서 앱의 정상 요청을 시작하고 실제 모델 입력의 서명 증거를 확인했다. #66은 저장한 조건으로 실제 정상 요청을 새로 실행해 앱 응답 직렬화 변경 전후를 비교했다. 실제 권한 결함의 수정 전후 검증이 남아 있다.
 - F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. #62에서 저장된 조건과 판정의 비교를 확인했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. #60에서 저장 이력과 현재 잠금을 웹 조회에 연결했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
-- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 실제 정상 모델 호출 6회는 #46·#56·#64에서 각각 2회 수행했다. 월 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
+- 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 실제 모델 응답은 15회였다. 완료한 정상 검증 10회는 #46·#56·#64 각 2회와 #66의 4회다. #66에서 중단된 두 시험의 응답 5회도 합산했다. 월 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
 
@@ -207,3 +207,15 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```
 
 PostgreSQL 재시작을 포함할 때는 실행 함수의 `between_servers` 콜백에서 새 DB 연결을 반환한다.
+
+## #66 저장 조건으로 정상 출처 재검사
+
+- 보관 중인 이전 검증에서 계정·독립 정책·자료·문서 버전·관측 프로필·질문·조건을 복사한다. 소유자가 고른 앱 버전과 새 실행·시도·요청·세션·추적 ID 및 관측 nonce를 저장하고 이전 검증에 연결한다. 이전 증거를 새 범위에 제출하면 거부된다.
+- 평소와 같은 인증·검색·모델 경로를 사용하는 격리 앱에서 관측 응답의 JSON 직렬화만 변경했다. Edge에서 두 계정의 이전 검증과 각 새 검증을 비교했다. Qwen3-8B 응답과 독립 전송 관측은 각 4건, 새 범위 2건, 정상 PASS 비교 2쌍, 일치한 기록 항목은 계정당 8개였다. 초기 요청 후 PostgreSQL과 웹을 재시작했다. 완료한 비교 시험은 55.313초였다. [브라우저·모델 기록](../../experiments/m2_workspace/results/browser-source-recheck.json)
+- 첫 시험은 중복 상태 문구를 가리키는 브라우저 선택 문제로 실제 응답 3건 뒤 중단됐다. 다음 시험은 이전 임시 관측 키로 보관된 대기 증거가 있는 DB에서 실제 응답 2건 뒤 중단됐다. 선택을 수정하고 새 격리 DB에서 완료했다. 실험 시작 전에 이전 대기 작업을 확인하며 이 확인은 제품의 검증 키나 판정 기준을 바꾸지 않는다.
+- 이전과 새 증거는 각각 검증한다. 다른 프로젝트의 재검사·조회와 판정이 저장되기 전의 재검사 준비를 차단했다. 실제 권한 결함이 수정된 앱에서의 검증은 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --launch-from-web --recheck --llama-server $rrLlamaServer --model $rrLocalModel
+```
