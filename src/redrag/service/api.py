@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
+from redrag.service.state_readbacks import list_readbacks, receive_readback, request_readback
 from redrag.service.store import Store, StoreError
 
 
@@ -147,6 +148,22 @@ def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> Fas
         evidence, failure = await _call(store.get_attempt_evidence, project_id, run_id, attempt_id)
         return failure or _reply(evidence)
 
+    @app.get("/v1/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/state-readbacks")
+    async def get_readback_history(project_id: str, run_id: str, attempt_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        history, failure = await _call(list_readbacks, store, project_id, run_id, attempt_id)
+        return failure or _reply({"readbacks": history})
+
+    @app.post("/v1/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/state-readbacks")
+    async def start_state_readback(project_id: str, run_id: str, attempt_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        failure = await authorize(project_id, auth)
+        if failure is not None:
+            return failure
+        readback, failure = await _call(request_readback, store, project_id, run_id, attempt_id)
+        return failure or _reply(readback, 202)
+
     @app.get("/v1/projects/{project_id}/runs/{run_id}/control")
     async def get_control(project_id: str, run_id: str, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
         failure = await authorize(project_id, auth)
@@ -204,6 +221,16 @@ def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> Fas
         if payload is None:
             return _reply({"error": "invalid_evidence"}, 400)
         _, failure = await _call(store.receive_evidence, auth.credentials, payload)
+        return failure or _reply({"status": "accepted"}, 202)
+
+    @app.post("/v1/state-readbacks")
+    async def collect_state_readback(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        if auth is None or auth.scheme.lower() != "bearer":
+            return _reply({"error": "unauthorized"}, 401)
+        payload = await _json_body(request, 2048)
+        if payload is None:
+            return _reply({"error": "invalid_evidence"}, 400)
+        _, failure = await _call(receive_readback, store, auth.credentials, payload)
         return failure or _reply({"status": "accepted"}, 202)
 
     return app

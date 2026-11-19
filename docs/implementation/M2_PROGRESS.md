@@ -67,7 +67,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 - 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44에서 검증했다. 등록 세션과 관측기로 실제 질의·증거를 연결하는 워커 실행, 검사→실제 앱 수정→같은 조건의 새 실행 및 F1/F2 대표 실제 모델 검증이 남아 있다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
 - F4의 실제 원문·인용 경계 요청 검증이 남아 있다. 저장 증거의 정책 검토는 자체 완료 조건을 별도로 기록한다.
-- [#23](https://github.com/yangyu0330/RedRAG/issues/23)은 응답 유실 후 대상 상태 readback, 제한 복구와 명시적 재시도까지 실증해야 한다. #40의 전송 차단은 이 조건의 일부다. 상태 확인과 복구 실증 전에는 이슈를 열어 둔다.
+- [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 응답 유실 후 원장 상태 확인은 #48에서 시험했다. 원상 복구와 명시적 재시도 검증까지 이슈를 열어 둔다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
 ## #44 승인된 로컬 앱 등록과 실제 신분 확인
@@ -86,4 +86,18 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 ```powershell
 uv run --locked python -m experiments.m2_workspace.model_controls --llama-server $llamaServer --model $modelPath --output $newResultPath
+```
+
+## #48 전송 불명 작업의 인증된 원장 확인
+
+- 기존 범위 지정 시도의 요청 ID를 작업 ID로 사용한다. 앱에서 해당 ID와 세션을 업무 상태 변경과 같은 트랜잭션에 기록해야 한다. 소유자는 시도별 상태 조회 ID를 발급받고, 등록 대상의 읽기 전용 경로에 전달한다. 앱은 새 ID를 받은 뒤 원장과 현재 개정을 같은 스냅샷에서 읽는다.
+- 기존 대상의 상태 서명 공개 키를 확보한 운영자는 마이그레이션 뒤 `provision_readback_verifier(store, project_id, target_id, public_key_bytes)`로 raw Ed25519 32바이트를 등록한다. 서명 개인 키는 앱에 둔다. 대상마다 공개 키 하나를 지원한다. 키 교체 경로와 확인되지 않은 과거 작업의 복구는 미지원이다.
+- 소유자 권한으로 `POST /v1/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/state-readbacks`를 호출한다. 조회 ID의 유효 시간은 5분이고 동시에 하나를 유지한다. 한 시도에서 만료·수신된 건을 포함해 최대 8건을 보관한다. 원본 세션과 작업 ID를 연결할 수 없는 시도는 수신할 수 없다.
+- 수집기는 대상 증거 토큰으로 `POST /v1/state-readbacks`에 `body`와 `signature`를 보낸다. `body`는 `project_id`, `target_id`, `run_id`, `attempt_id`, `operation_id`, `session_id`, `readback_id`, `journal_status`, `operation_revision`, `current_revision`으로 고정한다. 서명 입력은 ASCII `redrag-attempt-state-readback-1` 뒤에 NUL 및 제품의 키 정렬 canonical JSON을 붙인 바이트다. 서명은 소문자 16진수로 보낸다. 원장 상태는 `applied`, `rejected`, `in_progress`, `unknown` 중 하나다. 개정은 0 이상의 정수 또는 null이며 `applied`는 적용·현재 개정이 모두 필요하다.
+- 소유자는 동일 경로의 GET으로 조회 이력과 대상이 확인한 개정을 읽는다. 현재 개정은 조회 시점의 보고값이다. DB는 수신 시 검증한 상태를 보관한다. 서명 원본의 재검증과 업무 상태의 원상 복구는 별도 범위다. 확인 이후에도 원래 전송 차단과 호출 예산이 유지된다.
+- 격리 앱의 정상 화면 설정을 실제 루프백 HTTP로 한 번 갱신했다. 앱은 상태 개정 1→2를 원장에 저장한 뒤 응답 연결을 닫았다. 시험 대상에 앱의 서명 키를 등록하고 앱 재시작 후 읽기 전용 요청으로 두 개정값과 서명 일치를 확인했다. 다른 소유자·대상·작업·세션, 다른 서명 키, 이전 서명의 새 ID 사용, 중복과 만료를 검증했다. 재전송 및 모델 호출은 0회였다.
+- 실제 PostgreSQL 17.11의 아래 회귀 36개가 통과했다. PostgreSQL을 재시작한 뒤 확인 1건, 작업 미기록 보고 1건, 만료 1건과 잠금이 보존됐다. 정상 앱 작업의 사용 호출 수는 1회, 한도는 3회였다. [DB 재시작 기록](../../experiments/m2_workspace/results/readback-postgres-restart.json) · 공개 전 [외부 개발자 연동 #10](https://github.com/yangyu0330/RedRAG/issues/10)과 [HTTPS 검증 #21](https://github.com/yangyu0330/RedRAG/issues/21)이 남아 있다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -v
 ```
