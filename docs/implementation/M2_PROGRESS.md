@@ -65,7 +65,15 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 ## 남은 M2 수용 조건
 
-- 일반 웹 설정에서 대상 앱 URL·매핑·실제 계정·세션·관측기를 등록하고 워커가 실행하는 연결은 미완료다. 검사→실제 앱 수정→같은 조건의 새 실행과 F1/F2 대표 실제 모델 검증이 남아 있다. 자동으로 권한 우회나 문서 노출을 재현하는 경로는 진행할 수 없다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
+- 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44에서 검증했다. 등록 세션과 관측기로 실제 질의·증거를 연결하는 워커 실행, 검사→실제 앱 수정→같은 조건의 새 실행 및 F1/F2 대표 실제 모델 검증이 남아 있다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
 - F4의 실제 원문·인용 경계 요청 검증이 남아 있다. 저장 증거의 정책 검토는 자체 완료 조건을 별도로 기록한다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)은 응답 유실 후 대상 상태 readback, 제한 복구와 명시적 재시도까지 실증해야 한다. #40의 전송 차단은 이 조건의 일부다. 상태 확인과 복구 실증 전에는 이슈를 열어 둔다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 위 새 검증의 실제 모델 호출은 0회다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
+
+## #44 승인된 로컬 앱 등록과 실제 신분 확인
+
+- 웹 서비스 환경에 `REDRAG_WEB_APP_IDENTITY_URL`, `REDRAG_WEB_APP_CERT_FILE`, `REDRAG_WEB_VAULT_KEY_FILE`을 설정한 뒤 기존 `uv run --locked python -m redrag.service.web serve`로 시작한다. 승인 URL은 `https://127.0.0.1:<port>/whoami` 형식의 고정 루프백 신분 경로다. 자체 서명 인증서의 공개 PEM과 IP SAN을 사용하고 vault에는 별도의 보호된 32바이트 파일을 지정한다.
+- 새 프로젝트의 앱 연결에서 질문 URL, 요청·응답 및 세션 필드 매핑을 등록한다. 웹에 저장한 독립 정책의 같은 대상·개정·계정 ID로 기대 신분을 고정한다. 계정 토큰은 프로젝트·대상 범위의 기존 vault에서 암호화하고 입력 이후 화면에 표시하지 않는다.
+- 신분 확인은 명시적으로 누른 계정에 대해 승인된 경로의 GET만 사용한다. 각 TLS 연결에서 인증서와 주소를 확인한다. 무인증 401/403 뒤 Bearer를 사용한 응답의 subject·tenant가 기대값과 일치할 때 최근 신분 확인을 기록한다. 동시 확인은 가장 최근에 시작된 시도만 결과를 갱신한다.
+- 로컬 PostgreSQL·TLS 시험 2개가 통과했다. 승인 밖 URL과 인증서, 무인증 신분 응답, 계정·프로젝트 충돌, 설정 변경, 동시 응답 순서, 재시작 후 조회·재확인을 확인했다. `uv run --locked python -m unittest discover -s tests -p test_web_identity.py -v`로 재현한다.
+- `uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_identity_check`로 실제 Edge에서 프로젝트 두 개를 만들고 기존 RAG 기준 앱의 정상 인증 핸들러로 두 계정을 확인했다. 다른 소유자 조회는 404였고 웹 프로세스 재시작 후 보관값을 읽어 다시 확인했다. 합성 계정과 로컬 TLS 인증서를 준비한 상태에서 21.266초가 걸렸다. 신분 GET 6회, 대상 POST 및 모델 호출 0회였다. 상태는 신분 확인에 한정된다. 세션·모델·문서 사용 검증은 별도 수용 조건이다.
