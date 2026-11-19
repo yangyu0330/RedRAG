@@ -23,6 +23,7 @@ _STATUS = """
          ELSE 'awaiting'
     END
 """
+_DETAIL_COLUMNS = f"r.review_id,r.plan,r.policy_id,r.policy_revision,r.created_at,r.expires_at,r.result,{_STATUS} AS status"
 
 
 class WebPublicationReviews:
@@ -113,7 +114,7 @@ class WebPublicationReviews:
         with self._store._connect() as db:
             saved = db.execute(
                 f"""
-                SELECT r.review_id,r.plan,r.policy_id,r.policy_revision,r.expires_at,r.result,{_STATUS} AS status
+                SELECT {_DETAIL_COLUMNS}
                 FROM redrag.web_publication_reviews r WHERE (r.project_id,r.target_id,r.review_id)=(%s,%s,%s) AND {_RECENT}
                 """,
                 (project_id, target_id, _id(review_id)),
@@ -121,6 +122,27 @@ class WebPublicationReviews:
         if saved is None:
             raise StoreError("not_found")
         return saved
+
+    def compare(self, project_id: str, target_id: str, before: str, after: str) -> tuple[dict, dict]:
+        before, after = _id(before), _id(after)
+        if before == after:
+            raise StoreError("invalid_publication_comparison")
+        with self._store._connect() as db:
+            rows = db.execute(
+                f"""
+                SELECT {_DETAIL_COLUMNS}
+                FROM redrag.web_publication_reviews r WHERE (r.project_id,r.target_id)=(%s,%s)
+                    AND r.review_id=ANY(%s) AND {_RECENT}
+                """,
+                (project_id, target_id, [before, after]),
+            ).fetchall()
+        if len(rows) != 2:
+            raise StoreError("not_found")
+        by_id = {row["review_id"]: row for row in rows}
+        earlier, later = by_id[before], by_id[after]
+        if earlier["created_at"] > later["created_at"] or earlier["result"] is None or later["result"] is None:
+            raise StoreError("invalid_publication_comparison")
+        return earlier, later
 
     def submit(self, vault: SecretVault, project_id: str, target_id: str, review_id: str, raw: str, *, forbidden: str | None) -> None:
         scope = (project_id, target_id, _id(review_id))

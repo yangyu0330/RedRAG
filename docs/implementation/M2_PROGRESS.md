@@ -66,7 +66,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 ## 남은 M2 수용 조건
 
 - 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. #56에서는 등록된 두 계정의 정상 앱 요청을 먼저 수행하고, 새 검증 워커가 저장된 정책·프로필·관측 키로 두 요청의 서명 증거를 확인했다. 브라우저에서 앱 질의를 시작하는 흐름과 실제 앱 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
-- F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
+- F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. #62에서 저장된 조건과 판정의 비교를 확인했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. #60에서 저장 이력과 현재 잠금을 웹 조회에 연결했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
@@ -182,3 +182,14 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```
 
 PostgreSQL 재시작 검증은 브라우저 함수의 `between_servers` 콜백에 격리 DB 재시작을 전달한다. 콜백이 반환한 연결에서 시작 시각이 증가했는지 확인한다.
+
+## #62 저장 F4 관측 비교
+
+- 같은 소유자와 등록 앱에서 제출한 두 검토를 열어 원문·인용의 허용·거부 판정, 정상 기능과 근거를 대조한다. 독립 정책·앱·자료·문서·계정 조건의 변경을 확인하고 원래 검토에 연결할 수 있다.
+- Edge 157.0.4341.60과 PostgreSQL 17.11에서 같은 정상 HTTPS 기능에 대해 독립 요청 8건을 수행했다. 웹·DB 재시작 뒤 두 검토의 판정 8건과 기록 조건 10개의 일치를 비교 화면에서 확인했고 다른 소유자의 접근은 404였다. 15.156초가 걸렸으며 실제 모델 호출은 0회였다. [브라우저 비교 기록](../../experiments/m2_workspace/results/browser-publication-comparison.json)
+- PostgreSQL 연동 시험에서 서명을 검증한 **합성 과거 위반**과 실제 정상 관측, 자료 개정 변경과 관측 누락을 대조했다. 이어서 다른 소유자·미제출 검토·순서를 뒤집은 선택을 시험했다. 비교 결과는 원래 판정과 기록을 보존한다. 지원 RAG 앱의 실제 결함 수정 전후는 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_publication_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_publication_review --compare
+```

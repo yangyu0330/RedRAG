@@ -63,7 +63,7 @@ def prepare(page, publication_url):
     return page.url, json.loads(page.locator("#f4-plan").text_content())
 
 
-def run(*, between_servers=None):
+def run(*, between_servers=None, compare=False):
     if not __debug__:
         raise RuntimeError("Browser checks require assertions")
     conninfo = os.environ["REDRAG_TEST_DATABASE_URL"]
@@ -125,6 +125,11 @@ def run(*, between_servers=None):
             a.goto(second_url)
             expect(a.get_by_label("서명 증거 JSON")).to_be_visible()
             expect(a.get_by_role("cell", name="PASS", exact=True)).to_have_count(0)
+            if compare:
+                second_capture = observe_normal_publication(target, credentials, second_plan, signing_key)
+                a.get_by_label("서명 증거 JSON").fill(json.dumps(second_capture))
+                a.get_by_role("button", name="증거 검토").click()
+                expect(a.get_by_role("cell", name="PASS", exact=True)).to_have_count(4)
 
         if between_servers is not None:
             conninfo = between_servers(conninfo)
@@ -149,6 +154,15 @@ def run(*, between_servers=None):
             for content in (a.content(), json.dumps(row["result"]), raw):
                 assert "F4 sandbox guide" not in content and '"overview"' not in content
                 assert all(value.removeprefix("Bearer ") not in content for value in credentials.values())
+            if compare:
+                a.goto(publication_url)
+                a.get_by_label("이전 검토").select_option(first_url.rsplit("/", 1)[-1])
+                a.get_by_label("이후 검토").select_option(second_url.rsplit("/", 1)[-1])
+                a.get_by_role("button", name="검토 비교").click()
+                expect(a.get_by_role("heading", name="원문·인용 검토 비교", exact=True)).to_be_visible()
+                expect(a.get_by_role("cell", name="PASS", exact=True)).to_have_count(8)
+                expect(a.get_by_role("cell", name="일치", exact=True)).to_have_count(10)
+                assert b.goto(a.url).status == 404
         version = browser.version
         browser.close()
 
@@ -159,6 +173,7 @@ def run(*, between_servers=None):
         "web_process_restarted": True, "postgresql_restarted": restarted,
         "cross_owner_http_status": 404, "completed_review_replay_status": 409,
         "prior_plan_replay_status": 400, "prior_plan_replay_left_new_review_awaiting": True,
+        **({"compared_completed_reviews": 2, "comparison_scoped_passes": 8} if compare else {}),
         "elapsed_seconds": round(time.monotonic() - started, 3),
     }
 
@@ -166,8 +181,9 @@ def run(*, between_servers=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--compare", action="store_true")
     args = parser.parse_args()
-    result = json.dumps(run(), indent=2) + "\n"
+    result = json.dumps(run(compare=args.compare), indent=2) + "\n"
     if args.output:
         args.output.write_text(result, encoding="utf-8")
     print(result, end="")
