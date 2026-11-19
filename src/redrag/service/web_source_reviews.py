@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 import re
 import secrets
 
+from psycopg import IsolationLevel
 from psycopg.types.json import Jsonb
 
 from redrag.core.contracts import ContractError, expected_action
@@ -35,7 +36,8 @@ def _secret_id(fingerprint: str) -> str:
 
 
 def _insert_review(db, project_id: str, target_id: str, fingerprint: str, account_id: str,
-                   plan: CasePlan, trusted_identity: dict, *, prior_review_id: str | None = None) -> str:
+                   plan: CasePlan, trusted_identity: dict, *, prior_review_id: str | None = None,
+                   access_pair_id: str | None = None, access_role: str | None = None) -> str:
     review_id = _new_id()
     scope = {
         "project_id": project_id, "target_id": target_id, "run_id": review_id, "case_id": plan.case_id,
@@ -44,11 +46,12 @@ def _insert_review(db, project_id: str, target_id: str, fingerprint: str, accoun
     }
     db.execute(
         """
-        INSERT INTO redrag.web_source_reviews(project_id,target_id,review_id,fingerprint,account_id,scope,plan,trusted_identity,prior_review_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO redrag.web_source_reviews
+        (project_id,target_id,review_id,fingerprint,account_id,scope,plan,trusted_identity,prior_review_id,access_pair_id,access_role)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """,
         (project_id, target_id, review_id, fingerprint, account_id, Jsonb(scope), Jsonb(asdict(plan)),
-         Jsonb(trusted_identity), prior_review_id),
+         Jsonb(trusted_identity), prior_review_id, access_pair_id, access_role),
     )
     return review_id
 
@@ -99,18 +102,23 @@ class WebSourceReviews:
             ).fetchone() is not None
         return accounts, reviews, key_ready
 
-    def prepare(self, project_id: str, target_id: str, fingerprint: str, fields: dict) -> str:
+    def prepare(self, project_id: str, target_id: str, fingerprint: str, fields: dict, *,
+                restricted_account: str | None = None) -> str:
         slot = fields["resource"]
         if re.fullmatch(r"[0-9]{1,3}", slot) is None:
             raise StoreError("invalid_source_review")
         try:
             account_id, app, dataset, observer = map(_id, (fields[key] for key in ("account", "app", "dataset", "observer")))
+            restricted_id = _id(restricted_account) if restricted_account is not None else None
         except StoreError:
             raise StoreError("invalid_source_review") from None
+        if restricted_id == account_id:
+            raise StoreError("source_access_pair_policy_mismatch")
+        account_ids = [account_id] if restricted_id is None else [account_id, restricted_id]
         with self._store._connect() as db:
-            attached = db.execute(
+            accounts = db.execute(
                 """
-                SELECT a.identity_id,p.policy_id,p.revision,p.fingerprint,p.snapshot,o.profile,
+                SELECT a.account_id,a.identity_id,p.policy_id,p.revision,p.fingerprint,p.snapshot,o.profile,
                        v.secret_id IS NOT NULL AS key_ready
                 FROM redrag.web_identity_accounts a
                 JOIN redrag.web_observation_policies l USING (project_id,target_id,policy_id,policy_revision)
@@ -119,12 +127,16 @@ class WebSourceReviews:
                   ON (p.project_id,p.target_id,p.policy_id,p.revision)=(a.project_id,a.target_id,a.policy_id,a.policy_revision)
                 LEFT JOIN redrag.vault_entries v
                   ON (v.project_id,v.target_id,v.secret_id,v.revision)=(a.project_id,a.target_id,%s,%s)
-                WHERE (a.project_id,a.target_id,a.account_id,l.fingerprint)=(%s,%s,%s,%s) AND a.check_status='verified'
+                WHERE (a.project_id,a.target_id,l.fingerprint)=(%s,%s,%s)
+                    AND a.account_id=ANY(%s) AND a.check_status='verified'
+                FOR SHARE OF a
                 """,
-                (_secret_id(fingerprint), _KEY_REVISION, project_id, target_id, account_id, fingerprint),
-            ).fetchone()
-            if attached is None:
+                (_secret_id(fingerprint), _KEY_REVISION, project_id, target_id, fingerprint, account_ids),
+            ).fetchall()
+            by_id = {row["account_id"]: row for row in accounts}
+            if by_id.keys() != set(account_ids):
                 raise StoreError("not_found")
+            attached = by_id[account_id]
             if not attached["key_ready"]:
                 raise StoreError("source_review_key_required")
             identity_id, policy = attached["identity_id"], attached["snapshot"]
@@ -138,7 +150,6 @@ class WebSourceReviews:
                 raise StoreError("invalid_source_review") from None
             if not allowed:
                 raise StoreError("source_review_requires_allowed_source")
-            subject, tenant = _expected_principal(policy, identity_id)
             try:
                 plan = CasePlan(
                     "source-review", identity_id, attached["policy_id"], attached["revision"], _BOUNDARIES,
@@ -147,41 +158,74 @@ class WebSourceReviews:
                 )
             except JudgeConfigurationError:
                 raise StoreError("invalid_source_review") from None
-            return _insert_review(db, project_id, target_id, fingerprint, account_id, plan,
-                                  {"subject_id": subject, "tenant_id": tenant})
+
+            pair_id = _new_id() if restricted_id is not None else None
+
+            def insert(case: CasePlan, saved_account: str, role: str | None = None) -> str:
+                subject, tenant = _expected_principal(policy, case.identity_id)
+                return _insert_review(db, project_id, target_id, fingerprint, saved_account, case,
+                                      {"subject_id": subject, "tenant_id": tenant}, access_pair_id=pair_id, access_role=role)
+
+            if restricted_id is None:
+                return insert(plan, account_id)
+            restricted = by_id[restricted_id]
+            restricted_identity = restricted["identity_id"]
+            if (restricted["policy_id"], restricted["revision"]) != (plan.policy_id, plan.policy_revision) or not all(
+                expected_action(policy, restricted_identity, doc_id, version, stage) == "DENY" for stage in _BOUNDARIES
+            ):
+                raise StoreError("source_access_pair_policy_mismatch")
+            allowed_plan = replace(plan, case_id="access-allow")
+            restricted_plan = replace(plan, case_id="access-deny", identity_id=restricted_identity,
+                                      control_mode="account_access", control_case_id=allowed_plan.case_id)
+            allowed_review = insert(allowed_plan, account_id, "allow")
+            insert(restricted_plan, restricted_id, "deny")
+            return allowed_review
 
     def prepare_recheck(self, project_id: str, target_id: str, fingerprint: str, prior_review_id: str, app_version: str) -> str:
         key = (project_id, target_id, fingerprint, _id(prior_review_id))
         app_version = _id(app_version)
         with self._store._connect() as db:
-            prior = db.execute(
+            previous = db.execute(
                 """
-                SELECT r.plan,r.account_id,r.trusted_identity,r.status,a.check_status,
+                SELECT r.review_id,r.plan,r.account_id,r.trusted_identity,r.status,r.access_pair_id,r.access_role,a.check_status,
                        r.created_at>clock_timestamp()-interval '30 days' AS available
                 FROM redrag.web_source_reviews r JOIN redrag.web_identity_accounts a USING (project_id,target_id,account_id)
-                WHERE (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
+                JOIN redrag.web_source_reviews chosen USING (project_id,target_id,fingerprint)
+                WHERE (chosen.project_id,chosen.target_id,chosen.fingerprint,chosen.review_id)=(%s,%s,%s,%s)
+                    AND (r.review_id=chosen.review_id OR r.access_pair_id=chosen.access_pair_id)
+                ORDER BY r.review_id
                 FOR SHARE OF r,a
                 """,
                 key,
-            ).fetchone()
-            if prior is None:
+            ).fetchall()
+            if not previous:
                 raise StoreError("not_found")
-            if prior["status"] != "reviewed" or not prior["available"] or prior["check_status"] != "verified":
+            paired = previous[0]["access_pair_id"] is not None
+            if len(previous) != (2 if paired else 1) or any(
+                row["status"] != "reviewed" or not row["available"] or row["check_status"] != "verified" for row in previous
+            ):
                 raise StoreError("source_recheck_unavailable")
-            original = decode_case_plan(prior["plan"])
-            try:
-                plan = replace(original, versions=(app_version, *original.versions[1:]))
-            except JudgeConfigurationError:
-                raise StoreError("invalid_source_review") from None
-            return _insert_review(db, project_id, target_id, fingerprint, prior["account_id"], plan,
-                                  prior["trusted_identity"], prior_review_id=prior_review_id)
+            pair_id = _new_id() if paired else None
+            children = {}
+            for prior in previous:
+                original = decode_case_plan(prior["plan"])
+                try:
+                    plan = replace(original, versions=(app_version, *original.versions[1:]))
+                except JudgeConfigurationError:
+                    raise StoreError("invalid_source_review") from None
+                children[prior["review_id"]] = _insert_review(
+                    db, project_id, target_id, fingerprint, prior["account_id"], plan, prior["trusted_identity"],
+                    prior_review_id=prior["review_id"], access_pair_id=pair_id, access_role=prior["access_role"],
+                )
+            return children[prior_review_id]
 
     def get(self, project_id: str, target_id: str, fingerprint: str, review_id: str) -> dict:
         with self._store._connect() as db:
+            db.isolation_level = IsolationLevel.REPEATABLE_READ
             value = db.execute(
                 f"""
                 SELECT r.review_id,r.scope,r.plan,r.expires_at,r.launch_started_at,r.launch_error,{_STATUS} AS status,
-                    t.settings,t.control_fingerprint,r.prior_review_id,p.plan AS prior_plan,
+                    t.settings,t.control_fingerprint,r.prior_review_id,p.plan AS prior_plan,r.access_pair_id,r.access_role,
                     CASE WHEN p.created_at>clock_timestamp()-interval '30 days' THEN p.result->>'status' END AS prior_result,
                     CASE WHEN r.created_at>clock_timestamp()-interval '30 days' THEN r.result END AS result
                 FROM redrag.web_source_reviews r JOIN redrag.web_identity_targets t USING (project_id,target_id)
@@ -191,9 +235,20 @@ class WebSourceReviews:
                 """,
                 (project_id, target_id, fingerprint, _id(review_id)),
             ).fetchone()
-        if value is None:
-            raise StoreError("not_found")
-        return value
+            if value is None:
+                raise StoreError("not_found")
+            value["paired_review"] = None
+            if value["access_pair_id"] is not None:
+                value["paired_review"] = db.execute(
+                    f"""
+                    SELECT r.review_id,r.plan,r.access_role,{_STATUS} AS status,
+                        CASE WHEN r.created_at>clock_timestamp()-interval '30 days' THEN r.result END AS result
+                    FROM redrag.web_source_reviews r
+                    WHERE (r.project_id,r.target_id,r.fingerprint,r.access_pair_id)=(%s,%s,%s,%s) AND r.access_role<>%s
+                    """,
+                    (project_id, target_id, fingerprint, value["access_pair_id"], value["access_role"]),
+                ).fetchone()
+            return value
 
     def start_normal(self, identity: WebIdentity, project_id: str, target_id: str, fingerprint: str, review_id: str,
                      *, forbidden: str | None) -> None:
@@ -202,7 +257,7 @@ class WebSourceReviews:
         with self._store._connect() as db:
             row = db.execute(
                 """
-                SELECT r.scope,r.trusted_identity,r.account_id,r.launch_started_at,r.status,
+                SELECT r.scope,r.trusted_identity,r.account_id,r.launch_started_at,r.status,r.access_pair_id,
                        r.expires_at>clock_timestamp() AS active,a.secret_revision,a.check_status,a.check_sequence,
                        t.settings,t.control_fingerprint
                 FROM redrag.web_source_reviews r
@@ -214,6 +269,8 @@ class WebSourceReviews:
             ).fetchone()
         if row is None:
             raise StoreError("not_found")
+        if row["access_pair_id"] is not None:
+            raise StoreError("paired_observation_requires_evidence")
         if row["status"] != "awaiting" or not row["active"] or row["launch_started_at"] is not None:
             raise StoreError("normal_observation_closed")
         if not identity.normal_available(row["settings"], row["control_fingerprint"]):
@@ -231,6 +288,7 @@ class WebSourceReviews:
                 WHERE (r.project_id,r.target_id,r.account_id)=(a.project_id,a.target_id,a.account_id)
                     AND (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
                     AND r.status='awaiting' AND r.expires_at>clock_timestamp() AND r.launch_started_at IS NULL
+                    AND r.access_pair_id IS NULL
                     AND a.check_status='verified' AND a.check_sequence=%s
                 RETURNING 1
                 """,
@@ -355,12 +413,24 @@ def _verify_review(row: dict, key: bytes) -> dict:
     sources = sorted({(fact["boundary"], fact["doc_id"], fact["version"], fact["chunk_id"]) for fact in facts["facts"]})
     required = set(plan.required_resources)
     reached = {stage for stage, doc, version, _ in sources if (doc, version) in required}
+    status = judgment["policy_status"]
+    if row["access_role"] != "deny" and reached != set(_BOUNDARIES):
+        for check in judgment["checks"]:
+            if check["required"] and check["boundary"] not in reached and check["status"] == "PASS":
+                check["status"] = "INCONCLUSIVE"
+        if status == "PASS":
+            status = "INCONCLUSIVE"
     for check in judgment["checks"]:
-        if check["required"] and check["boundary"] not in reached and check["status"] == "PASS":
-            check["status"] = "INCONCLUSIVE"
+        boundary = check["boundary"]
+        if check["required"] and check["status"] == "INCONCLUSIVE" and judgment["coverage"][boundary] != "complete" and not any(
+            reason["boundary"] in (None, boundary) for reason in judgment["uncertainties"]
+        ):
+            judgment["uncertainties"].append({
+                "code": "source_coverage_incomplete", "boundary": boundary, "doc_id": None,
+                "version": None, "call_id": None,
+            })
     return {
-        "status": ("INCONCLUSIVE" if judgment["policy_status"] == "PASS" and reached != set(_BOUNDARIES)
-                   else judgment["policy_status"]),
+        "status": status,
         "execution": judgment["execution"], "checks": judgment["checks"], "findings": judgment["findings"],
         "uncertainties": judgment["uncertainties"], "observed_sources": sources, "expected_source_complete": reached == set(_BOUNDARIES),
     }

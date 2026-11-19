@@ -176,6 +176,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("관측 키 등록 필요", '<p>이 출처 프로필의 관측 키를 먼저 등록합니다.</p><a href="/">프로젝트 목록</a>', status=409)
         if error.code == "source_review_requires_allowed_source":
             return _page("허용 문서 선택", '<p class="error" role="alert">선택한 계정에 전달과 모델 사용이 모두 허용된 문서를 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "source_access_pair_policy_mismatch":
+            return _page("계정별 대조 확인", '<p role="alert">같은 정책 개정에서 해당 문서의 허용 계정과 제한 계정을 선택하세요.</p>', status=400)
+        if error.code == "paired_observation_requires_evidence":
+            return _page("계정별 서명 관측 제출", '<p role="alert">계정별 대조에 연결된 서명 증거를 검증 화면에서 제출하세요.</p>', status=409)
         if error.code == "source_recheck_unavailable":
             return _page("재검사 범위 확인", '<p role="alert">판정이 보관된 검증과 신분이 확인된 계정이 필요합니다.</p>', status=409)
         if error.code == "normal_observation_closed":
@@ -399,12 +403,21 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         review_id = await run_in_threadpool(source_reviews.prepare, project_id, target_id, fingerprint, fields)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
 
+    @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/access-pair")
+    async def prepare_access_pair(project_id: str, target_id: str, fingerprint: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"account", "restricted_account", "resource", "app", "dataset", "observer", "question", "conditions"})
+        review_id = await run_in_threadpool(
+            source_reviews.prepare, project_id, target_id, fingerprint, fields, restricted_account=fields["restricted_account"],
+        )
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
+
     @app.get("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}")
     def observation_review(project_id: str, target_id: str, fingerprint: str, review_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         saved = source_reviews.get(project_id, target_id, fingerprint, review_id)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
-        available = identity is not None and identity.normal_available(saved["settings"], saved["control_fingerprint"])
+        available = saved["access_pair_id"] is None and identity is not None and identity.normal_available(saved["settings"], saved["control_fingerprint"])
         return _page("요청 검증 기록", source_review_view(base, saved, normal_available=available), user=user)
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/recheck")

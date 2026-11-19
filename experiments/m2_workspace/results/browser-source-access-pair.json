@@ -1,0 +1,20 @@
+{
+  "browser": "157.0.4341.60",
+  "postgresql": "17.11",
+  "synthetic_observations": 4,
+  "initial_policy_results": [
+    "PASS",
+    "INCONCLUSIVE"
+  ],
+  "recheck_policy_results": [
+    "PASS",
+    "PASS"
+  ],
+  "prior_scope_reuse_status": 400,
+  "peer_access_status": 404,
+  "paired_normal_launch_status": 409,
+  "app_identity_checks_only": true,
+  "model_calls": 0,
+  "web_restarted": true,
+  "elapsed_seconds": 18.094
+}
