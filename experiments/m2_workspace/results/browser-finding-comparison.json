@@ -1,0 +1,15 @@
+{
+  "browser_version": "157.0.4341.60",
+  "passed": [
+    "browser_login_and_project_creation",
+    "two_owner_isolation",
+    "saved_finding_scope_and_owner_comparison",
+    "stored_run_partial_summary_in_browser",
+    "conditions_diff_and_evidence_owner_scope",
+    "historical_file_import_and_scope",
+    "api_restart_preserves_sessions_and_ownership",
+    "archive_survives_restart",
+    "logout_revokes_only_own_session"
+  ],
+  "seconds": 9.609
+}

@@ -9,10 +9,11 @@ import unittest
 from fastapi.testclient import TestClient
 
 from experiments.m2_workspace.saved_runs import FIXTURES, seed_saved_runs
+from redrag.core.provenance import REVISION
 from redrag.service.store import Store, _token_hash
 from redrag.service.web import create_web
 from redrag.service.web_archive import ArchiveStore
-from redrag.service.web_runs import _policy_scope_changes
+from redrag.service.web_runs import _policy_scope_changes, comparison
 from redrag.service.web_store import WebStore
 
 
@@ -36,6 +37,63 @@ class SavedRunPolicyComparisonTests(unittest.TestCase):
         self.assertEqual(_policy_scope_changes(before, reordered, plans), [
             ("기대 신분 대조 불가", "member-a", "등록 신분 변경 또는 정보 부족"),
         ])
+
+
+class SavedFindingComparisonTests(unittest.TestCase):
+    def setUp(self):
+        plan = dict(identity_id="viewer", required=True, required_resources=[["doc", "v1"]],
+                    required_boundaries=["model_use"], output_markers=[], versions=["app-1", "data-1", "1", "observer-1"])
+        self.finding = dict(identity_id="viewer", policy_rule_id="example-rule", doc_id="doc", version="v1",
+                            boundary="model_use", call_id="previous-call")
+        self.judgment = dict(schema_version="1.1", verification={"revision": REVISION, "status": "verified"},
+                             policy_status="FAIL", findings=[self.finding], coverage={"model_use": "complete"},
+                             checks=[{"boundary": "model_use", "status": "FAIL"}])
+        self.attempt = dict(case_id="case-1", status="completed", purged_at=None)
+        self.before = dict(run_id="before", project_id="project", target_id="target", status="interrupted",
+                           policy_fingerprint="example-policy", manifest={"case-1": plan}, policy_snapshot=None,
+                           attempts=[dict(self.attempt, attempt_id="before-attempt", result=self.judgment)],
+                           summary=None, summary_verification=REVISION)
+        self.after = deepcopy(self.before)
+        self.after.update(run_id="after", status="completed", attempts=[],
+                          summary={"controls": {"satisfied": 1, "required_cases": 1}})
+
+    def test_matches_recorded_violation_across_attempts_without_using_call_id(self):
+        repeated = deepcopy(self.judgment)
+        repeated["findings"][0]["call_id"] = "later-call"
+        repeated["findings"].append(dict(repeated["findings"][0], call_id="duplicate-call"))
+        self.after["attempts"] = [
+            dict(self.attempt, attempt_id="later-1", result=repeated),
+            dict(self.attempt, attempt_id="later-2", result=repeated),
+        ]
+        report = comparison(self.before, self.after)
+        self.assertIn("이후 동일 위반 관측 · 시도 2건", report)
+        self.assertIn("example-rule", report)
+        self.assertNotIn("later-call", report)
+        self.after["target_id"] = "different-target"
+        self.assertNotIn("저장된 위반 비교", comparison(self.before, self.after))
+
+    def test_unverified_later_results_keep_prior_finding(self):
+        passed = dict(self.judgment, policy_status="PASS", findings=[], checks=[{"boundary": "model_use", "status": "PASS"}])
+        inconclusive = dict(passed, policy_status="INCONCLUSIVE", coverage={"model_use": "missing"},
+                            checks=[{"boundary": "model_use", "status": "INCONCLUSIVE"}])
+        historical = dict(self.judgment, schema_version="1.0")
+        for change, expected in (
+            (None, "이후 미실행"),
+            ({"status": "interrupted", "result": None}, "이후 실행 중단"),
+            ({"result": None, "purged_at": "expired"}, "이후 판정 보관 기간 만료"),
+            ({"result": historical}, "이후 판정은 과거 출처 계약"),
+            ({"result": inconclusive}, "이후 해당 단계의 판정 근거 부족"),
+            ({"result": passed}, "이후 해당 단계 PASS · 동일 조건 판단 보류"),
+        ):
+            with self.subTest(expected=expected):
+                self.after["attempts"] = [self.attempt | {"attempt_id": "later"} | change] if change else []
+                report = comparison(self.before, self.after)
+                self.assertIn(expected, report)
+                self.assertIn("example-rule", report)
+                self.assertNotIn("이후 동일 위반 관측", report)
+                self.assertNotIn("재현되지 않음", report)
+        self.assertIn("필수 정상 대조 1건 중 1건 충족", report)
+        self.assertIn("초기 상태의 동등성은 미확인", report)
 
 
 @unittest.skipUnless(DB, "Set REDRAG_TEST_DATABASE_URL to an isolated disposable PostgreSQL database")
@@ -140,6 +198,9 @@ class WebPostgresTests(unittest.TestCase):
             self.assertIn("정책 카탈로그 제외", text)
             self.assertIn("계획 문서·버전 제외", text)
             self.assertIn("필수 관측 범위 축소", text)
+            self.assertIn("저장된 위반 비교", text)
+            self.assertIn("이후 필수 관측 단계에서 제외", text)
+            self.assertIn("필수 정상 대조 3건 중 0건 충족", text)
             self.assertNotIn("subject-a", text)
             self.assertIn("동등성은 미확인", text)
             self.assertNotIn("재현되지 않음", text)

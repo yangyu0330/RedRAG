@@ -5,6 +5,7 @@ from html import escape
 
 from redrag.core.contracts import ACTIONS, ContractError, _expected, _index_policy
 from redrag.core.evidence import VERSION_KEYS
+from redrag.core.provenance import REVISION
 from redrag.service.store import StoreError
 
 
@@ -284,6 +285,98 @@ def _evaluation_scope(before: dict, after: dict) -> str:
     return "<h2>등록 범위 비교</h2>" + policy_note + detail + more + "<p>문서 제외와 관측 축소는 저장된 카탈로그와 계획의 변경입니다. 실제 자료 상태와 실행에서 확보한 증거는 별도로 확인해야 합니다.</p>"
 
 
+def _current_judgment(result: dict) -> bool:
+    return result.get("schema_version") == "1.1" and result.get("verification", {}).get("revision") == REVISION
+
+
+def _finding_occurrences(run: dict, *, current_only: bool = False) -> dict:
+    """Group persisted findings across attempts by their policy decision and scope."""
+    occurrences = {}
+    for attempt in run["attempts"]:
+        result = attempt["result"]
+        if result is None or result["policy_status"] != "FAIL":
+            continue
+        current = _current_judgment(result)
+        if current_only and not current:
+            continue
+        for finding in result["findings"]:
+            key = (
+                attempt["case_id"], finding["identity_id"], finding["policy_rule_id"], finding["doc_id"],
+                finding["version"], finding["boundary"], finding.get("marker_id"), current,
+            )
+            occurrences.setdefault(key, set()).add(attempt["attempt_id"])
+    return occurrences
+
+
+def _later_boundary(plan: dict | None, attempt: dict | None, identity: str, source: tuple[str, str], boundary: str, marker: str | None) -> str:
+    if plan is None:
+        return "이후 사례 계획 없음"
+    if plan["identity_id"] != identity:
+        return "이후 계획의 계정 변경"
+    if not plan["required"]:
+        return "이후 필수 사례에서 제외"
+    if source not in {tuple(resource) for resource in plan["required_resources"]}:
+        return "이후 계획에 해당 문서 버전 없음"
+    if boundary not in plan["required_boundaries"]:
+        return "이후 필수 관측 단계에서 제외"
+    if marker is not None and (marker, *source) not in {tuple(entry) for entry in plan["output_markers"]}:
+        return "이후 계획에 해당 출력 표식 없음"
+    if attempt is None:
+        return "이후 미실행"
+    if attempt["status"] != "completed":
+        return f'이후 {show(_RUN_STATES.get(attempt["status"], attempt["status"]))}'
+    if attempt["purged_at"] is not None:
+        return "이후 판정 보관 기간 만료"
+    result = attempt["result"]
+    if result is None:
+        return "이후 저장 판정 없음"
+    if not _current_judgment(result):
+        return "이후 판정은 과거 출처 계약"
+    check = next((item for item in result["checks"] if item["boundary"] == boundary), None)
+    if check is not None and check["status"] == "PASS" and result["coverage"].get(boundary) == "complete":
+        return "이후 해당 단계 PASS · 동일 조건 판단 보류"
+    if check is not None and check["status"] == "FAIL":
+        return "이후 해당 단계에 별도 위반 있음"
+    return "이후 해당 단계의 판정 근거 부족"
+
+
+def _normal_control_summary(run: dict) -> str:
+    summary = run["summary"]
+    controls = summary.get("controls") if summary and run["summary_verification"] != "historical_claimed_only" else None
+    if controls is None:
+        return "정상 대조 집계 미확인"
+    return f'필수 정상 대조 {show(controls["required_cases"])}건 중 {show(controls["satisfied"])}건 충족'
+
+
+def _finding_comparison(before: dict, after: dict) -> str:
+    if (before["project_id"], before["target_id"]) != (after["project_id"], after["target_id"]):
+        return ""
+    prior = _finding_occurrences(before)
+    if not prior:
+        return ""
+    later = _finding_occurrences(after, current_only=True)
+    latest = {attempt["case_id"]: attempt for attempt in after["attempts"]}
+    rows = []
+    limit = 25
+    for key in list(prior)[:limit]:
+        case, identity, rule, doc_id, version, boundary, marker, current = key
+        if not current:
+            outcome = "이전 판정은 과거 출처 계약"
+        elif key in later:
+            outcome = f"이후 동일 위반 관측 · 시도 {len(later[key])}건"
+        else:
+            outcome = _later_boundary(after["manifest"].get(case), latest.get(case), identity, (doc_id, version), boundary, marker)
+        rows.append((*map(show, (case, identity, doc_id, version, boundary, marker, rule)), str(len(prior[key])), outcome))
+    more = f"<p>이전 위반 {len(prior)}개 중 처음 {limit}개를 표시합니다.</p>" if len(prior) > limit else ""
+    return (
+        '<h2>저장된 위반 비교</h2>'
+        '<p>사례, 계정, 규칙, 문서 버전, 사용 단계와 출력 표식으로 대조합니다. 시도별 증거는 각 실행에서 확인할 수 있습니다.</p>'
+        + table(("사례", "계정", "문서", "버전", "사용 단계", "출력 표식", "규칙 ID", "이전 관측 시도", "이후 기록"), rows)
+        + more
+        + f'<p>이전 실행 전체 {_normal_control_summary(before)} · 이후 실행 전체 {_normal_control_summary(after)}</p>'
+    )
+
+
 def comparison(before: dict, after: dict) -> str:
     if before["run_id"] == after["run_id"]:
         raise StoreError("invalid_comparison")
@@ -311,7 +404,7 @@ def comparison(before: dict, after: dict) -> str:
     if not case_ids:
         details = "<p>비교할 사례 계획이 없습니다.</p>"
     return (
-        f"<p>{links}</p>{_evaluation_scope(before, after)}{details}"
+        f"<p>{links}</p>{_finding_comparison(before, after)}{_evaluation_scope(before, after)}{details}"
         "<p>실행 환경 지문은 모델·검색·캐시 설정을 포함합니다. 이 비교는 기록된 조건과 버전을 표시합니다. "
         "실제 소스 변경과 초기 상태의 동등성은 미확인입니다.</p>"
     )
