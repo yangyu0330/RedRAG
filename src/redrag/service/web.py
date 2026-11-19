@@ -26,6 +26,8 @@ from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
 from redrag.service.web_identity_views import identity_target, identity_targets
 from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
+from redrag.service.web_observation_views import profile_detail, profiles_view
+from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
 from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
 from redrag.service.web_store import SESSION_SECONDS, WebStore
 
@@ -105,6 +107,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     origin = f"http://{host}"
     workspace = WebStore(store)
     archives = ArchiveStore(store)
+    observations = WebObservations(store)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -146,11 +149,13 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     async def store_error(_request: Request, error: StoreError):
         if error.code == "not_found":
             return _page("찾을 수 없음", '<a href="/">프로젝트 목록</a>', status=404)
-        if error.code in {"archive_conflict", "policy_revision_conflict", "identity_conflict"}:
+        if error.code in {"archive_conflict", "policy_revision_conflict", "identity_conflict", "observation_profile_conflict"}:
             return _page("기록 충돌", '<p class="error" role="alert">같은 식별자의 다른 내용이 이미 등록되었습니다.</p><a href="/">프로젝트 목록</a>', status=409)
         if error.code == "identity_not_configured":
             return _page("앱 연결 준비 필요", '<p>로컬 신분 확인 설정이 필요합니다.</p><a href="/">프로젝트 목록</a>', status=503)
-        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy"}:
+        if error.code == "observation_source_unregistered":
+            return _page("출처 설정 확인", '<p class="error" role="alert">독립 정책에 등록된 문서와 버전을 사용하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy", "invalid_observation_profile"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
 
@@ -273,6 +278,28 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     def verify_connection_account(project_id: str, target_id: str, account_id: str, registered: WebIdentity = Depends(identity_workspace)):
         registered.check_account(project_id, target_id, account_id)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}", status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/observations")
+    def observation_profiles(project_id: str, target_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        policies, profiles = observations.list_for_target(project_id, target_id, page)
+        return _page("출처 관측 설정", profiles_view(project_id, target_id, page, policies, profiles), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/observations")
+    async def register_observation_profile(project_id: str, target_id: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"policy", "profile"}, limit=PROFILE_LIMIT * 3 + 4096)
+        fingerprint = await run_in_threadpool(
+            observations.register, project_id, target_id, fields["policy"], fields["profile"],
+            forbidden=request.cookies.get(_COOKIE),
+        )
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}", status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}")
+    def observation_profile(project_id: str, target_id: str, fingerprint: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        saved = observations.get(project_id, target_id, fingerprint)
+        return _page("등록된 출처 프로필", profile_detail(project_id, target_id, saved), user=user)
 
     @app.get("/projects/{project_id}/history")
     def history(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):

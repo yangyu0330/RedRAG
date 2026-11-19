@@ -1,0 +1,14 @@
+{
+  "browser": "157.0.4341.60",
+  "registered_accounts": 2,
+  "foreign_project_status": 404,
+  "source_profiles": 1,
+  "source_rows": 7,
+  "unregistered_version_status": 400,
+  "restarted_server_check": true,
+  "postgres_restart_observed": true,
+  "identity_gets": 6,
+  "target_posts": 0,
+  "model_calls": 0,
+  "elapsed_seconds": 11.469
+}

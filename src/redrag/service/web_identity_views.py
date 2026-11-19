@@ -57,6 +57,7 @@ def identity_target(project_id: str, target_id: str, target: dict) -> str:
       <p>질문 URL <code>{show(settings['query_url'])}</code></p>
       <p>신분 확인 URL <code>{show(settings['identity_url'])}</code></p>
       <p>대화 세션 설정 {session}</p>
+      <p><a href="{base}/observations">출처 관측 설정</a></p>
       <details><summary>필드 매핑</summary><pre>{show(json.dumps(mapping, ensure_ascii=False, indent=2))}</pre></details>
       <h2>테스트 계정</h2>
       {table(("계정 ID", "정책 ID", "개정", "최근 신분 확인", "확인 시각", "동작"), rows)}
