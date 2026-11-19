@@ -50,27 +50,29 @@ class SecretVault:
         return "<SecretVault>"
 
     def put(self, project_id: str, target_id: str, secret_id: str, revision: str, plaintext: bytes) -> None:
+        try:
+            with self._store._connect() as db:
+                self._put(db, project_id, target_id, secret_id, revision, plaintext)
+        except (errors.UniqueViolation, errors.ForeignKeyViolation):
+            raise StoreError("conflict") from None
+
+    def _put(self, db, project_id: str, target_id: str, secret_id: str, revision: str, plaintext: bytes) -> None:
+        """Insert a reference inside the caller's transaction."""
         project_id, target_id, secret_id, revision = map(_id, (project_id, target_id, secret_id, revision))
         if type(plaintext) is not bytes or not 1 <= len(plaintext) <= 8192:
             raise StoreError("invalid_configuration")
         key_revision = self._current
         key = self._keys[key_revision]
         fingerprint = hashlib.sha256(b"redrag-vault-key-v1\0" + key).digest()
-        try:
-            with self._store._connect() as db:
-                nonce = None
-                for _ in range(4):
-                    candidate = os.urandom(12)
-                    reserved = db.execute("INSERT INTO redrag.vault_nonces(key_fingerprint,nonce) VALUES (%s,%s) ON CONFLICT DO NOTHING RETURNING nonce", (fingerprint, candidate)).fetchone()
-                    if reserved is not None:
-                        nonce = candidate
-                        break
-                if nonce is None:
-                    raise StoreError("nonce_exhausted")
-                ciphertext = AESGCM(key).encrypt(nonce, plaintext, _aad(project_id, target_id, secret_id, revision, key_revision))
-                db.execute("INSERT INTO redrag.vault_entries(project_id,target_id,secret_id,revision,key_revision,key_fingerprint,nonce,ciphertext) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)", (project_id, target_id, secret_id, revision, key_revision, fingerprint, nonce, ciphertext))
-        except (errors.UniqueViolation, errors.ForeignKeyViolation):
-            raise StoreError("conflict") from None
+        for _ in range(4):
+            nonce = os.urandom(12)
+            reserved = db.execute("INSERT INTO redrag.vault_nonces(key_fingerprint,nonce) VALUES (%s,%s) ON CONFLICT DO NOTHING RETURNING nonce", (fingerprint, nonce)).fetchone()
+            if reserved is not None:
+                break
+        else:
+            raise StoreError("nonce_exhausted")
+        ciphertext = AESGCM(key).encrypt(nonce, plaintext, _aad(project_id, target_id, secret_id, revision, key_revision))
+        db.execute("INSERT INTO redrag.vault_entries(project_id,target_id,secret_id,revision,key_revision,key_fingerprint,nonce,ciphertext) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)", (project_id, target_id, secret_id, revision, key_revision, fingerprint, nonce, ciphertext))
 
     def read(self, project_id: str, target_id: str, secret_id: str, revision: str) -> bytes:
         project_id, target_id, secret_id, revision = map(_id, (project_id, target_id, secret_id, revision))

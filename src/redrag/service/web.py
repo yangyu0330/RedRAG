@@ -20,8 +20,11 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 import uvicorn
 
+from redrag.service.secrets import SecretVault, read_vault_key
 from redrag.service.store import Store, StoreError
 from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
+from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
+from redrag.service.web_identity_views import identity_target, identity_targets
 from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
 from redrag.service.web_runs import activity, comparison, evidence_detail, run_detail, show
 from redrag.service.web_store import SESSION_SECONDS, WebStore
@@ -95,7 +98,7 @@ async def _form(request: Request, expected: set[str], *, limit: int = 8192) -> d
     raise StoreError("invalid_form")
 
 
-def create_web(store: Store, *, port: int) -> FastAPI:
+def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) -> FastAPI:
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ValueError("Invalid local web port")
     host = f"127.0.0.1:{port}"
@@ -143,8 +146,10 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     async def store_error(_request: Request, error: StoreError):
         if error.code == "not_found":
             return _page("찾을 수 없음", '<a href="/">프로젝트 목록</a>', status=404)
-        if error.code in {"archive_conflict", "policy_revision_conflict"}:
+        if error.code in {"archive_conflict", "policy_revision_conflict", "identity_conflict"}:
             return _page("기록 충돌", '<p class="error" role="alert">같은 식별자의 다른 내용이 이미 등록되었습니다.</p><a href="/">프로젝트 목록</a>', status=409)
+        if error.code == "identity_not_configured":
+            return _page("앱 연결 준비 필요", '<p>로컬 신분 확인 설정이 필요합니다.</p><a href="/">프로젝트 목록</a>', status=503)
         if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
@@ -158,6 +163,12 @@ def create_web(store: Store, *, port: int) -> FastAPI:
         if user is None:
             raise HTTPException(status_code=303, headers={"Location": "/login"})
         return user
+
+    def identity_workspace(project_id: str, user: str = Depends(require_user)) -> WebIdentity:
+        workspace.project(user, project_id)
+        if identity is None:
+            raise StoreError("identity_not_configured")
+        return identity
 
     @app.get("/workspace.css")
     def css():
@@ -228,9 +239,40 @@ def create_web(store: Store, *, port: int) -> FastAPI:
         root = f"/projects/{show(project_id)}"
         details = (
             f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>'
-            f'<p><a href="{root}/history">과거 기록</a> · <a href="{root}/review-policies">독립 정책</a></p>'
+            f'<p><a href="{root}/connections">앱 연결</a> · <a href="{root}/history">과거 기록</a> · '
+            f'<a href="{root}/review-policies">독립 정책</a></p>'
         )
         return _page(row["display_name"], details + activity(project_id, workspace.runs(user, project_id, page), page), user=user)
+
+    @app.get("/projects/{project_id}/connections")
+    def connections(project_id: str, registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+        return _page("앱 연결", identity_targets(project_id, registered.identity_url, registered.targets(project_id)), user=user)
+
+    @app.post("/projects/{project_id}/connections")
+    async def register_connection(project_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request, {"target_id", "query_url", "identity_url", "mapping"})
+        await run_in_threadpool(
+            registered.register_target, project_id, fields["target_id"], fields["query_url"], fields["identity_url"], fields["mapping"],
+        )
+        return RedirectResponse(f'/projects/{project_id}/connections/{fields["target_id"]}', status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}")
+    def connection(project_id: str, target_id: str, registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+        return _page("앱과 테스트 계정", identity_target(project_id, target_id, registered.target(project_id, target_id)), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/accounts")
+    async def register_connection_account(project_id: str, target_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request, {"policy_id", "policy_revision", "identity_id", "credential"}, limit=16384)
+        credential = fields.pop("credential")
+        if credential == request.cookies.get(_COOKIE):
+            raise StoreError("invalid_configuration")
+        await run_in_threadpool(registered.register_account, project_id, target_id, credential=credential, **fields)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}", status_code=303)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/accounts/{account_id}/check")
+    def verify_connection_account(project_id: str, target_id: str, account_id: str, registered: WebIdentity = Depends(identity_workspace)):
+        registered.check_account(project_id, target_id, account_id)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}", status_code=303)
 
     @app.get("/projects/{project_id}/history")
     def history(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
@@ -284,6 +326,26 @@ def create_web(store: Store, *, port: int) -> FastAPI:
     return app
 
 
+def _local_identity(store: Store) -> WebIdentity | None:
+    identity_url = os.environ.get("REDRAG_WEB_APP_IDENTITY_URL")
+    cert_path = os.environ.get("REDRAG_WEB_APP_CERT_FILE")
+    key_path = os.environ.get("REDRAG_WEB_VAULT_KEY_FILE")
+    if all(value is None for value in (identity_url, cert_path, key_path)):
+        return None
+    if not all((identity_url, cert_path, key_path)):
+        raise StoreError("invalid_configuration")
+    with open(cert_path, "rb") as stream:
+        certificate = stream.read(16385)
+    if len(certificate) > 16384:
+        raise StoreError("invalid_configuration")
+    with open(key_path, "rb") as stream:
+        key = read_vault_key(stream)
+        if stream.read(1):
+            raise StoreError("invalid_configuration")
+    vault = SecretVault(store, {"local-1": key}, current_revision="local-1")
+    return WebIdentity(store, vault, LocalIdentityEndpoint(identity_url, certificate))
+
+
 def main():
     parser = argparse.ArgumentParser(description="RedRAG local web workspace")
     subcommands = parser.add_subparsers(dest="command", required=True)
@@ -309,11 +371,11 @@ def main():
             WebStore(store).provision_user(args.username, password)
             print("Local user created")
         else:
-            app = create_web(store, port=args.port)
+            app = create_web(store, port=args.port, identity=_local_identity(store))
             uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)
     except StoreError as error:
         raise SystemExit(error.code) from None
-    except (psycopg.Error, ValueError, getpass.GetPassWarning, EOFError):
+    except (psycopg.Error, OSError, ValueError, getpass.GetPassWarning, EOFError):
         raise SystemExit("Local workspace could not start") from None
 
 

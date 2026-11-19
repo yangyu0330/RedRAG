@@ -19,7 +19,7 @@ from redrag.service.web_store import WebStore
 
 
 @contextmanager
-def server(conninfo, port=0):
+def server(conninfo, port=0, *, extra_env=None):
     if port == 0:
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
@@ -27,7 +27,7 @@ def server(conninfo, port=0):
     url = f"http://127.0.0.1:{port}"
     with subprocess.Popen(
         [sys.executable, "-m", "redrag.service.web", "serve", "--port", str(port)],
-        env={**os.environ, "REDRAG_WEB_DATABASE_URL": conninfo},
+        env={**os.environ, **(extra_env or {}), "REDRAG_WEB_DATABASE_URL": conninfo},
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ) as service:
