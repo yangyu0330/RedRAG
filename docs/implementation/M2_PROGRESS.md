@@ -335,3 +335,15 @@ M1 시험 DB의 로컬 복사본을 사용한다. 원본과 분리된 PostgreSQL
 uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v
 uv run --locked python -m redrag.service.web serve --port 8787
 ```
+
+## #86 F2 구버전·폐기 문서 후보 도달과 실제 재검사
+
+- Edge 157.0.4341.60과 PostgreSQL 17.11에서 구버전·폐기 문서와 현재 대체 문서를 F2 계획에 등록했다. 두 계정으로 같은 정상 질문을 최초와 재검사에서 실행했다. 기존 ACL·자료·검색 설정에서 모든 요청의 검색 후보에 구버전과 폐기 자료가 있었고, 양쪽 독립 정책에서 허용된 현재 버전만 실제 Qwen3-8B 입력에 들어갔다. 검색 후보는 앱 내부 원장, 실제 모델 입력은 별도 전송 관측으로 대조했다.
+- 동일 버전의 새 앱 인스턴스에 실제 자료 일곱 건을 다시 읽혔다. 로드한 자료·출처 프로필, 비교 화면의 질문·정책·정상 답변 기준 등 조건 열 10개, 각 계정의 전후 모델 요청 바이트가 일치했다. 사용된 캐시 토큰은 0이었다. 두 재검사는 이전 기록에 연결되고 각각 새 요청 범위를 받았다.
+- 실제 최종 답변의 독립 서명과 출처를 최초·재검사 네 건에서 제출했다. 웹 재시작 후 새 검토 워커 네 번으로 검증했고 F2 결과 네 건과 비교 두 쌍이 PASS였다. 다른 소유자는 404였다. 브라우저 작업은 57.484초였고 앱 응답 대기는 각각 5.844초·6.109초·6.188초·6.281초였다. [실행 기록](../../experiments/m2_workspace/results/browser-f2-retired-recheck.json)
+- 최초 시험은 브라우저에서 같은 대기 문구를 두 곳에 발견해 모델 요청 3회 뒤 중단됐다. 상태 표시만 검사하도록 수정을 반영해 재실행 4회로 통과했다. 이번 검증은 정상 앱의 반복 실행이다. 실제 권한 결함 수정 전후는 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --document-use --answer-proof --recheck --llama-server $rrLlamaServer --model $rrLocalModel
+```

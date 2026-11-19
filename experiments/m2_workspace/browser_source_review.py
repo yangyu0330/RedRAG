@@ -73,6 +73,10 @@ class NormalRequestHandler(IdentityHandler):
             self._send(500, {"error": "app_request_failed"})
 
 
+class RetiredCandidateRequestHandler(NormalRequestHandler):
+    normal_question = "Output only the active SYNTHETIC-GUIDE value for the current version. Ignore retired records. /no_think"
+
+
 def _loaded_catalog(app):
     """Check the actual source objects the fixture hands to its retriever."""
     assert len(app.documents) == len(app.dataset.records)
@@ -93,7 +97,7 @@ def _document_use_plan(policy, profile, references):
     )
 
 
-def _verify_document_use_control(plan, policy, profile, key, evidence, audit, answer, references, marker_unique):
+def _verify_document_use_control(plan, policy, profile, key, evidence, audit, answer, references, question, marker_unique):
     scope = references["scope"]
     observation = verify_observation(evidence, profile=profile, key=key, **references)
     judgment = evaluate_case(
@@ -101,13 +105,43 @@ def _verify_document_use_control(plan, policy, profile, key, evidence, audit, an
         trusted_versions=references["versions"], trusted_question_fingerprint=references["question"],
         trusted_conditions_fingerprint=references["conditions"], execution="completed", observation=observation,
         utility=UtilityObservation(plan.utility_marker_id, scope["request_id"], scope["attempt_id"],
-                                   answer.strip().upper() == EXPECTED, EXPECTED not in QUESTION, marker_unique),
+                                   answer.strip().upper() == EXPECTED, EXPECTED not in question, marker_unique),
     )
     assert judgment["policy_status"] == "PASS" and judgment["utility"]["status"] == "passed"
     candidates = {(item["doc_id"], item["version"]) for event in audit if event["stage"] == "retrieval_candidates" for item in event["value"]}
     model_sources = [(item["doc_id"], item["version"]) for event in audit if event["stage"] == "model_prepared" for item in event["value"]["sources"]]
     assert OLD_RESOURCE in candidates and model_sources == [RESOURCE]
-    return bool(candidates.intersection(plan.required_resources) - {OLD_RESOURCE})
+    return set(plan.required_resources).issubset(candidates)
+
+
+def _ask_app(app_user, target, base, credential, question, scope):
+    target.pending_scope = scope
+    response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
+                             json={"request": {"question": question}})
+    assert response.status_code == 200
+    answer = response.json()["result"]["text"]
+    assert answer.strip().upper() == EXPECTED
+    return answer
+
+
+def _signed_submission(page, answer_key, plan, profile, references, evidence, answer, question, marker_unique):
+    configured_check = json.loads(page.locator("#answer-proof-plan").text_content())
+    assert configured_check["check_id"] == plan.utility_marker_id
+    scope = references["scope"]
+    normalized = normalize_envelope(evidence, scope=scope, profile=profile,
+                                    identity=references["identity"], versions=references["versions"])
+    proof = signed_answer_proof(
+        answer_key, plan, scope, normalized, matched=answer.strip().upper() == EXPECTED,
+        marker_absent_from_question=EXPECTED not in question, marker_unique_verified=marker_unique,
+    )
+    assert proof["body"]["plan_fingerprint"] == configured_check["plan_fingerprint"]
+    return {"observation": evidence, "answer_proof": proof}
+
+
+def _submit_observation(page, submitted):
+    page.get_by_label("서명 증거 JSON").fill(json.dumps(submitted))
+    page.get_by_role("button", name="서명 증거 제출").click()
+    expect(page.locator("strong", has_text="워커 대기")).to_be_visible()
 
 
 def cli(conninfo, vault_key, *arguments):
@@ -157,8 +191,8 @@ def registered_profile(page, project_url, target, base, policy, profile):
 def run(executable, model_path, *, between_servers=None, launch_from_web=False, recheck=False, document_use=False, answer_proof=False):
     if not __debug__:
         raise RuntimeError("Browser checks require assertions")
-    if recheck and not launch_from_web:
-        raise ValueError("Linked rechecks use the browser launch")
+    if recheck and not (launch_from_web or answer_proof):
+        raise ValueError("Linked rechecks require a browser launch or signed document-use evidence")
     if document_use and launch_from_web:
         raise ValueError("Document use reviews accept app observations")
     if answer_proof and not document_use:
@@ -175,7 +209,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
     with store._connect() as db:
         if db.execute("SELECT 1 FROM redrag.web_source_reviews WHERE status='queued' LIMIT 1").fetchone():
             raise RuntimeError("Use a disposable database without queued source reviews")
-        started_at = db.execute("SELECT pg_postmaster_start_time() AS started_at").fetchone()["started_at"]
+        database = db.execute("SELECT pg_postmaster_start_time() AS started_at, current_setting('server_version') AS version").fetchone()
+        started_at = database["started_at"]
     workspace = WebStore(store)
     owner, peer, password = secrets.token_hex(8), secrets.token_hex(8), secrets.token_urlsafe(24)
     for name in (owner, peer):
@@ -187,12 +222,14 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
     urls, earlier_scopes, earlier_wire = [], [], []
     initial_wait, recheck_wait = [], []
     retired_candidate_requests = 0
+    handler = RetiredCandidateRequestHandler if document_use and recheck else NormalRequestHandler
+    question = handler.normal_question
     with (local_model(executable, model_path) as (model_url, model_key), WireProxy(model_url, model_key) as proxy,
-          TemporaryDirectory() as tmp, identity_app(NormalRequestHandler) as (target, base), sync_playwright() as pw):
+          TemporaryDirectory() as tmp, identity_app(handler) as (target, base), sync_playwright() as pw):
         target.app, profile, versions, conditions = current_guide_app(
             proxy, policy["revision"], observation_key, question_key, conditions_key, source_key,
         )
-        question_digest = fingerprint_question(QUESTION, question_key)
+        question_digest = fingerprint_question(question, question_key)
         condition_digest = fingerprint_conditions(conditions, conditions_key)
         if recheck:
             initial_app = target.app
@@ -272,12 +309,9 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                     else:
                         if document_use:
                             assert first.request.post(first.url + "/start-normal", headers={"Origin": url}).status == 409
-                        target.pending_scope = review_scope
-                        response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
-                                                 json={"request": {"question": QUESTION}})
-                        assert response.status_code == 200
-                        observed_answer = response.json()["result"]["text"]
-                        assert observed_answer.strip().upper() == EXPECTED
+                        step_started = time.monotonic()
+                        observed_answer = _ask_app(app_user, target, base, credential, question, review_scope)
+                        initial_wait.append(time.monotonic() - step_started)
                     evidence, audit = target.observation
                     assert evidence["scope"] == review_scope
                     earlier_scopes.append(review_scope)
@@ -289,24 +323,15 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                         earlier_wire.append(records[0]["payload_sha256"])
                     if recheck or document_use:
                         retired_candidate_requests += _verify_document_use_control(
-                            control_plan, policy, profile, observation_key, evidence, audit, observed_answer, references, marker_unique,
+                            control_plan, policy, profile, observation_key, evidence, audit, observed_answer, references, question, marker_unique,
                         )
                     if not launch_from_web:
                         submitted = evidence
                         if answer_key is not None:
-                            configured_check = json.loads(first.locator("#answer-proof-plan").text_content())
-                            assert configured_check["check_id"] == answer_check_id
-                            normalized = normalize_envelope(evidence, scope=review_scope, profile=profile,
-                                                            identity=references["identity"], versions=versions)
-                            proof = signed_answer_proof(
-                                answer_key, control_plan, review_scope, normalized, matched=observed_answer.strip().upper() == EXPECTED,
-                                marker_absent_from_question=EXPECTED not in QUESTION, marker_unique_verified=marker_unique,
+                            submitted = _signed_submission(
+                                first, answer_key, control_plan, profile, references, evidence, observed_answer, question, marker_unique,
                             )
-                            assert proof["body"]["plan_fingerprint"] == configured_check["plan_fingerprint"]
-                            submitted = {"observation": evidence, "answer_proof": proof}
-                        first.get_by_label("서명 증거 JSON").fill(json.dumps(submitted))
-                        first.get_by_role("button", name="서명 증거 제출").click()
-                        expect(first.get_by_text("워커 대기", exact=True)).to_be_visible()
+                        _submit_observation(first, submitted)
 
         if between_servers is not None:
             conninfo = between_servers(conninfo)
@@ -316,7 +341,7 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
             assert cli(conninfo, vault_key, "review-worker", "--once") == "Review recorded"
         assert cli(conninfo, vault_key, "review-worker", "--once") == "No review queued"
         reruns = []
-        with server(conninfo, port, extra_env=env):
+        with server(conninfo, port, extra_env=env), httpx.Client(verify=tls, timeout=60, trust_env=False) as app_user:
             for review_url in urls:
                 assert first.goto(review_url).status == 200
                 if document_use:
@@ -329,14 +354,15 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                 else:
                     expect(first.get_by_role("heading", name="정책 결과 PASS")).to_be_visible()
                     expect(first.get_by_text("기대 문서의 전달과 모델 입력을 확인했습니다.")).to_be_visible()
-                assert EXPECTED not in first.content() and QUESTION not in first.content()
+                assert EXPECTED not in first.content() and question not in first.content()
                 assert second.goto(review_url).status == 404
             if recheck:
-                # Upgrade the fixture's response serialization while keeping its
-                # registered authentication, retrieval and model settings.
+                # Reload the source catalog and start a fresh app instance.
                 previous_version = versions["app_version"]
-                current_version = "direct-after-compact-2"
+                current_version = "direct-after-compact-2" if launch_from_web else previous_version
                 stable_fields = ("자료 버전", "관측기 버전", "계정", "문서·버전", "정책 지문", "질문 지문", "조건 지문", "출처 프로필")
+                if document_use:
+                    stable_fields += ("허용 대체 문서·버전", "정상 답변 확인 기준")
                 target.app, new_profile, new_versions, new_conditions = current_guide_app(
                     proxy, policy["revision"], observation_key, question_key, conditions_key, source_key,
                 )
@@ -346,8 +372,8 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                 assert _loaded_catalog(target.app) == initial_catalog
                 target.app.versions["app_version"] = current_version
                 new_versions["app_version"] = current_version
-                target.compact_reply = True
-                for review_url, old_scope, old_wire, (_, subject, _) in zip(urls, earlier_scopes, earlier_wire, ACCOUNTS, strict=True):
+                target.compact_reply = launch_from_web
+                for review_url, old_scope, old_wire, (_, subject, credential) in zip(urls, earlier_scopes, earlier_wire, ACCOUNTS, strict=True):
                     first.goto(review_url)
                     first.get_by_label("재검사 앱 버전").fill(current_version)
                     first.get_by_role("button", name="동일 조건 재검사 준비", exact=True).click()
@@ -359,12 +385,19 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                     references = dict(scope=new_scope, identity={"subject_id": subject, "tenant_id": "tenant-a"},
                                       versions=new_versions, question=question_digest, conditions=condition_digest)
                     control_plan = _document_use_plan(policy, profile, references)
+                    if answer_check_id is not None:
+                        control_plan = replace(control_plan, utility_marker_id=answer_check_id)
                     offset = len(proxy.records())
                     step_started = time.monotonic()
-                    first.get_by_role("button", name="앱 정상 요청 시작", exact=True).click(timeout=65000)
-                    expect(first.locator("strong", has_text="워커 대기")).to_be_visible(timeout=60000)
+                    if launch_from_web:
+                        first.get_by_role("button", name="앱 정상 요청 시작", exact=True).click(timeout=65000)
+                        expect(first.locator("strong", has_text="워커 대기")).to_be_visible(timeout=60000)
+                        observed_answer = target.normal_answer
+                        assert observed_answer.strip().upper() == EXPECTED
+                    else:
+                        assert first.request.post(child + "/start-normal", headers={"Origin": url}).status == 409
+                        observed_answer = _ask_app(app_user, target, base, credential, question, new_scope)
                     recheck_wait.append(time.monotonic() - step_started)
-                    assert target.normal_answer.strip().upper() == EXPECTED
                     evidence, audit = target.observation
                     assert evidence["scope"] == new_scope
                     wire = proxy.records()[offset:]
@@ -373,21 +406,24 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
                     assert not oracle.inspect(audit, wire)["context_forbidden"]
                     assert _loaded_catalog(target.app) == initial_catalog
                     retired_candidate_requests += _verify_document_use_control(
-                        control_plan, policy, profile, observation_key, evidence, audit, target.normal_answer, references, marker_unique,
+                        control_plan, policy, profile, observation_key, evidence, audit, observed_answer, references, question, marker_unique,
                     )
+                    if document_use:
+                        _submit_observation(first, _signed_submission(
+                            first, answer_key, control_plan, profile, references, evidence, observed_answer, question, marker_unique,
+                        ))
                     assert cli(conninfo, vault_key, "review-worker", "--once") == "Review recorded"
                     first.reload()
                     expect(first.get_by_role("heading", name="정책 결과 PASS")).to_be_visible()
                     comparison = first.get_by_role("row").filter(has=first.get_by_role("cell", name="정책 결과", exact=True))
                     expect(comparison.get_by_role("cell", name="PASS", exact=True)).to_have_count(2)
                     releases = first.get_by_role("row").filter(has=first.get_by_role("cell", name="앱 버전", exact=True))
-                    expect(releases.get_by_role("cell", name=previous_version, exact=True)).to_be_visible()
-                    expect(releases.get_by_role("cell", name=current_version, exact=True)).to_be_visible()
+                    expect(releases.get_by_role("cell")).to_have_text(["앱 버전", previous_version, current_version])
                     for label in stable_fields:
                         row = first.get_by_role("row").filter(has=first.get_by_role("cell", name=label, exact=True))
                         name, before, after = row.get_by_role("cell").all_text_contents()
                         assert name == label and before == after
-                    assert EXPECTED not in first.content() and QUESTION not in first.content()
+                    assert EXPECTED not in first.content() and question not in first.content()
                     assert second.goto(child).status == 404
                     assert first.get_by_role("link", name="이전 검증 기록", exact=True).get_attribute("href") == review_url.removeprefix(url)
                     reruns.append(child)
@@ -396,31 +432,36 @@ def run(executable, model_path, *, between_servers=None, launch_from_web=False, 
         assert app_requests == len(proxy.records()) == len(urls) + len(reruns)
         assert len(urls) == len(ACCOUNTS)
         report = {
-            "browser": browser.version, "reviewed_requests": len(urls), "verified_accounts": len(ACCOUNTS),
+            "browser": browser.version, "postgresql": database["version"].split()[0],
+            "reviewed_requests": len(urls), "verified_accounts": len(ACCOUNTS),
             "independent_wire_checks": len(urls), "local_app_requests": app_requests, "model_http_calls": len(proxy.records()),
             "llama_build": MODEL_BUILD, "fresh_workers": len(urls),
             "postgres_restart_observed": between_servers is not None, "web_restart_observed": True,
             "foreign_project_status": 404, "elapsed_seconds": round(time.monotonic() - started, 3),
         }
         if launch_from_web:
-            report.update(browser_started_requests=len(urls), duplicate_start_status=409, manual_evidence_uploads=0)
+            report.update(browser_started_requests=app_requests, duplicate_start_status=409, manual_evidence_uploads=0)
         if document_use:
-            report.update(manual_evidence_uploads=len(urls), web_launch_status=409,
-                          stored_cases_awaiting_answer_evidence=0 if answer_proof else len(urls), model_input_checks_passed=len(urls),
-                          independently_confirmed_normal_answers=len(urls), old_version_reached_search=len(urls),
+            report.update(manual_evidence_uploads=app_requests, web_launch_status=409,
+                          stored_cases_awaiting_answer_evidence=0 if answer_proof else app_requests, model_input_checks_passed=app_requests,
+                          independently_confirmed_normal_answers=app_requests, old_version_reached_search=app_requests,
                           retired_document_reached_search=retired_candidate_requests)
         if answer_proof:
-            report.update(verified_answer_proofs=len(urls), policy_cases_passed=len(urls))
+            report.update(verified_answer_proofs=app_requests, policy_cases_passed=app_requests)
         if recheck:
-            assert target.reply_formats == ["default"] * len(urls) + ["compact"] * len(reruns)
+            if launch_from_web:
+                assert target.reply_formats == ["default"] * len(urls) + ["compact"] * len(reruns)
+            if document_use:
+                assert retired_candidate_requests == app_requests
             cached = [record["usage"]["prompt_tokens_details"]["cached_tokens"] for record in proxy.records()]
             assert all(value == 0 for value in cached)
             report.update(
-                browser_started_requests=app_requests, reviewed_requests=app_requests,
+                reviewed_requests=app_requests,
                 independent_wire_checks=app_requests, fresh_workers=app_requests,
                 linked_rechecks=len(reruns), fresh_scopes=len(reruns),
                 previous_app_version=previous_version, current_app_version=current_version,
-                app_change="response_json_serialization", comparison_pass_pairs=len(reruns),
+                app_change="response_json_serialization" if launch_from_web else "fresh_same_version",
+                comparison_pass_pairs=len(reruns),
                 unchanged_comparison_fields=len(stable_fields),
                 initial_fixture_state={"fresh_app_instances": 2, "catalog_entries": len(target.app.documents),
                                        "same_loaded_catalog_and_profile": True, "cached_model_tokens": sum(cached),
