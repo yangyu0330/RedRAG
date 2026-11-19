@@ -131,6 +131,7 @@ class WebSourceReviewTests(unittest.TestCase):
                     return url, saved
 
                 url, saved = start()
+                self.assertEqual(post(owner, url + "/recheck", {"app": "app-2"}).status_code, 409)
                 self.assertEqual(peer.get(url).status_code, 404)
                 self.assertEqual(peer.get(url.replace(project, other, 1)).status_code, 404)
                 good = signed_fixture(saved["scope"], saved["plan"], key)
@@ -155,6 +156,32 @@ class WebSourceReviewTests(unittest.TestCase):
                 self.assertIn("정책 결과 PASS", result)
                 self.assertIn("shared:guide", result)
                 self.assertNotIn("fixture-a-token", result)
+
+                original = queue.get(project_id, "sample-app", observation, saved["review_id"])
+                self.assertEqual(post(peer, url + "/recheck", {"app": "app-2"}).status_code, 404)
+                self.assertEqual(post(owner, url + "/recheck", {"app": "app-2", "resource": "1"}).status_code, 400)
+                recheck = post(owner, url + "/recheck", {"app": "app-2"})
+                self.assertEqual(recheck.status_code, 303)
+                recheck_url = recheck.headers["location"]
+                child = queue.get(project_id, "sample-app", observation, recheck_url.rsplit("/", 1)[-1])
+                self.assertEqual(child["prior_review_id"], saved["review_id"])
+                expected_plan = deepcopy(original["plan"])
+                expected_plan["versions"][0] = "app-2"
+                self.assertEqual(child["plan"], expected_plan)
+                self.assertEqual(child["prior_plan"], original["plan"])
+                for field in ("run_id", "attempt_id", "request_id", "session_id", "trace_id", "observation_nonce"):
+                    self.assertNotEqual(child["scope"][field], saved["scope"][field])
+                self.assertEqual(post(owner, recheck_url, {"evidence": json.dumps(good)}).status_code, 400)
+                fresh_capture = signed_fixture(child["scope"], child["plan"], key)
+                self.assertEqual(post(owner, recheck_url, {"evidence": json.dumps(fresh_capture)}).status_code, 303)
+                self.assertTrue(worker.verify_next(fresh_vault))
+                compared = owner.get(recheck_url).text
+                self.assertIn("이전 검증과 비교", compared)
+                self.assertIn("<td>정책 결과</td><td>PASS</td><td>PASS</td>", compared)
+                self.assertIn("<td>앱 버전</td><td>app-1</td><td>app-2</td>", compared)
+                self.assertEqual(peer.get(recheck_url).status_code, 404)
+                self.assertEqual(queue.get(project_id, "sample-app", observation, saved["review_id"])["result"], original["result"])
+
                 for report_key, include, problem in (
                     (secrets.token_bytes(32), True, "receipt_authentication_failed"),
                     (key, False, "기대 문서의 전달 또는 모델 입력 근거가 부족합니다."),

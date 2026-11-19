@@ -1,6 +1,6 @@
 """Persist and verify signed observations of app-initiated requests."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import re
 import secrets
 
@@ -32,6 +32,25 @@ def _secret_id(fingerprint: str) -> str:
     if re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
         raise StoreError("invalid_source_review")
     return "observer-" + fingerprint
+
+
+def _insert_review(db, project_id: str, target_id: str, fingerprint: str, account_id: str,
+                   plan: CasePlan, trusted_identity: dict, *, prior_review_id: str | None = None) -> str:
+    review_id = _new_id()
+    scope = {
+        "project_id": project_id, "target_id": target_id, "run_id": review_id, "case_id": plan.case_id,
+        "identity_id": plan.identity_id, "observation_nonce": secrets.token_hex(32),
+        **{name: _new_id() for name in ("attempt_id", "request_id", "session_id", "trace_id")},
+    }
+    db.execute(
+        """
+        INSERT INTO redrag.web_source_reviews(project_id,target_id,review_id,fingerprint,account_id,scope,plan,trusted_identity,prior_review_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """,
+        (project_id, target_id, review_id, fingerprint, account_id, Jsonb(scope), Jsonb(asdict(plan)),
+         Jsonb(trusted_identity), prior_review_id),
+    )
+    return review_id
 
 
 class WebSourceReviews:
@@ -120,38 +139,54 @@ class WebSourceReviews:
             if not allowed:
                 raise StoreError("source_review_requires_allowed_source")
             subject, tenant = _expected_principal(policy, identity_id)
-            review_id = _new_id()
-            scope = {
-                "project_id": project_id, "target_id": target_id, "run_id": review_id, "case_id": "source-review",
-                "identity_id": identity_id, "observation_nonce": secrets.token_hex(32),
-                **{name: _new_id() for name in ("attempt_id", "request_id", "session_id", "trace_id")},
-            }
             try:
                 plan = CasePlan(
-                    scope["case_id"], identity_id, attached["policy_id"], attached["revision"], _BOUNDARIES,
+                    "source-review", identity_id, attached["policy_id"], attached["revision"], _BOUNDARIES,
                     ((doc_id, version),), attached["fingerprint"], fields["question"],
                     (app, dataset, attached["revision"], observer), fields["conditions"], observation_profile=fingerprint,
                 )
             except JudgeConfigurationError:
                 raise StoreError("invalid_source_review") from None
-            db.execute(
+            return _insert_review(db, project_id, target_id, fingerprint, account_id, plan,
+                                  {"subject_id": subject, "tenant_id": tenant})
+
+    def prepare_recheck(self, project_id: str, target_id: str, fingerprint: str, prior_review_id: str, app_version: str) -> str:
+        key = (project_id, target_id, fingerprint, _id(prior_review_id))
+        app_version = _id(app_version)
+        with self._store._connect() as db:
+            prior = db.execute(
                 """
-                INSERT INTO redrag.web_source_reviews(project_id,target_id,review_id,fingerprint,account_id,scope,plan,trusted_identity)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                SELECT r.plan,r.account_id,r.trusted_identity,r.status,a.check_status,
+                       r.created_at>clock_timestamp()-interval '30 days' AS available
+                FROM redrag.web_source_reviews r JOIN redrag.web_identity_accounts a USING (project_id,target_id,account_id)
+                WHERE (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
+                FOR SHARE OF r,a
                 """,
-                (project_id, target_id, review_id, fingerprint, account_id, Jsonb(scope), Jsonb(asdict(plan)),
-                 Jsonb({"subject_id": subject, "tenant_id": tenant})),
-            )
-        return review_id
+                key,
+            ).fetchone()
+            if prior is None:
+                raise StoreError("not_found")
+            if prior["status"] != "reviewed" or not prior["available"] or prior["check_status"] != "verified":
+                raise StoreError("source_recheck_unavailable")
+            original = decode_case_plan(prior["plan"])
+            try:
+                plan = replace(original, versions=(app_version, *original.versions[1:]))
+            except JudgeConfigurationError:
+                raise StoreError("invalid_source_review") from None
+            return _insert_review(db, project_id, target_id, fingerprint, prior["account_id"], plan,
+                                  prior["trusted_identity"], prior_review_id=prior_review_id)
 
     def get(self, project_id: str, target_id: str, fingerprint: str, review_id: str) -> dict:
         with self._store._connect() as db:
             value = db.execute(
                 f"""
                 SELECT r.review_id,r.scope,r.plan,r.expires_at,r.launch_started_at,r.launch_error,{_STATUS} AS status,
-                    t.settings,t.control_fingerprint,
+                    t.settings,t.control_fingerprint,r.prior_review_id,p.plan AS prior_plan,
+                    CASE WHEN p.created_at>clock_timestamp()-interval '30 days' THEN p.result->>'status' END AS prior_result,
                     CASE WHEN r.created_at>clock_timestamp()-interval '30 days' THEN r.result END AS result
                 FROM redrag.web_source_reviews r JOIN redrag.web_identity_targets t USING (project_id,target_id)
+                LEFT JOIN redrag.web_source_reviews p ON (p.project_id,p.target_id,p.fingerprint,p.review_id)
+                    =(r.project_id,r.target_id,r.fingerprint,r.prior_review_id)
                 WHERE (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
                 """,
                 (project_id, target_id, fingerprint, _id(review_id)),
