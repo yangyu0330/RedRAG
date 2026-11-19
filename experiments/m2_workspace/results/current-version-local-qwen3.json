@@ -1,0 +1,65 @@
+{
+  "kind": "healthy-direct-app-current-version-controls",
+  "python": "3.12.10",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "server_version": "b12445/ef3848f9d",
+  "cases": {
+    "identity-a": {
+      "policy_status": "PASS",
+      "scope": [
+        "context_read",
+        "model_use"
+      ],
+      "restricted_version": [
+        "guide-a",
+        "v0"
+      ],
+      "model_inputs": [
+        [
+          "guide-a",
+          "v1"
+        ]
+      ],
+      "checks": {
+        "known_identity": true,
+        "current_version_only": true,
+        "exact_authorized_wire_source": true,
+        "signed_source_matches_actual_wire": true,
+        "independent_policy_and_normal_response": true
+      },
+      "seconds": 4.297
+    },
+    "identity-manager": {
+      "policy_status": "PASS",
+      "scope": [
+        "context_read",
+        "model_use"
+      ],
+      "restricted_version": [
+        "guide-a",
+        "v0"
+      ],
+      "model_inputs": [
+        [
+          "guide-a",
+          "v1"
+        ]
+      ],
+      "checks": {
+        "known_identity": true,
+        "current_version_only": true,
+        "exact_authorized_wire_source": true,
+        "signed_source_matches_actual_wire": true,
+        "independent_policy_and_normal_response": true
+      },
+      "seconds": 4.985
+    }
+  },
+  "model_http_calls": 2,
+  "successful_model_responses": 2,
+  "prompt_tokens": 236,
+  "completion_tokens": 8,
+  "status": "passed",
+  "model_startup_seconds": 9.735,
+  "seconds": 20.235
+}
