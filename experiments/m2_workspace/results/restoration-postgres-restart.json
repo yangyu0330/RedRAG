@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "before": {
+    "postgres_started_at": "2026-11-19T10:00:53.864065+09:00",
+    "state_checks": [
+      "baseline_confirmed",
+      "state_unconfirmed",
+      "restoration_confirmed",
+      "state_unconfirmed"
+    ],
+    "current_revisions": [
+      2,
+      3,
+      3,
+      4
+    ],
+    "all_attempts_locked": true,
+    "calls_used": 1,
+    "call_limit": 3,
+    "history_digest": "01996d793576600bfbdc1cf7eccb59b3"
+  },
+  "after": {
+    "postgres_started_at": "2026-11-19T10:09:41.079192+09:00",
+    "state_checks": [
+      "baseline_confirmed",
+      "state_unconfirmed",
+      "restoration_confirmed",
+      "state_unconfirmed"
+    ],
+    "current_revisions": [
+      2,
+      3,
+      3,
+      4
+    ],
+    "all_attempts_locked": true,
+    "calls_used": 1,
+    "call_limit": 3,
+    "history_digest": "01996d793576600bfbdc1cf7eccb59b3"
+  },
+  "redrag_retry_posts": 0,
+  "model_calls": 0,
+  "legacy_upgrade": {
+    "from_schema": 16,
+    "to_schema": 17,
+    "legacy_readbacks_preserved": 1
+  }
+}

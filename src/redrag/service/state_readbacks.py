@@ -4,6 +4,7 @@ import re
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from psycopg.types.json import Jsonb
 
 from redrag.core.provenance import canonical
 from redrag.service.store import Store, StoreError, _id, _new_id
@@ -12,10 +13,12 @@ from redrag.service.store import Store, StoreError, _id, _new_id
 _MAX_READBACKS = 8
 _REPORT_FIELDS = ("journal_status", "operation_revision", "current_revision")
 _SCOPE_FIELDS = ("project_id", "target_id", "run_id", "attempt_id", "operation_id", "session_id", "readback_id")
+_BODY_FIELDS = frozenset(_SCOPE_FIELDS + _REPORT_FIELDS)
+_STATE_DIGESTS = ("before", "applied", "current")
 _READBACK_DOMAIN = b"redrag-attempt-state-readback-1\0"
 _COLUMNS = """
     readback_id, requested_at, expires_at, observed_at, journal_status,
-    operation_revision, current_revision,
+    operation_revision, current_revision, state_checkpoint, state_check,
     CASE WHEN observed_at IS NOT NULL THEN 'reported'
          WHEN expires_at > clock_timestamp() THEN 'pending' ELSE 'expired' END AS status
 """
@@ -104,12 +107,59 @@ def list_readbacks(store: Store, project_id: str, run_id: str, attempt_id: str) 
         return _history(db, project_id, attempt["target_id"], run_id, attempt_id)
 
 
+def _read_state_checkpoint(body: dict) -> dict | None:
+    if "state" not in body:
+        return None
+    state = body["state"]
+    if (body["journal_status"] != "applied" or type(state) is not dict
+            or state.keys() != set(_STATE_DIGESTS) | {"restoration"}
+            or any(type(state[name]) is not str or re.fullmatch(r"[0-9a-f]{64}", state[name]) is None
+                   for name in _STATE_DIGESTS)):
+        raise StoreError("invalid_evidence")
+    restoration = state["restoration"]
+    if restoration is not None:
+        if type(restoration) is not dict or restoration.keys() != {"operation_id", "revision", "baseline_readback_id"}:
+            raise StoreError("invalid_evidence")
+        try:
+            _id(restoration["operation_id"])
+            _id(restoration["baseline_readback_id"])
+        except StoreError:
+            raise StoreError("invalid_evidence") from None
+        if type(restoration["revision"]) is not int or not 0 <= restoration["revision"] < 2**53:
+            raise StoreError("invalid_evidence")
+    return state
+
+
+def _state_check(db, attempt_key, requested_at, body: dict, state: dict) -> str:
+    applied_revision, current_revision = body["operation_revision"], body["current_revision"]
+    restoration = state["restoration"]
+    if state["before"] == state["applied"]:
+        return "state_unconfirmed"
+    if restoration is None:
+        return ("baseline_confirmed" if state["current"] == state["applied"] and current_revision == applied_revision
+                else "state_unconfirmed")
+    if (restoration["operation_id"] == body["operation_id"] or state["current"] != state["before"]
+            or not applied_revision < restoration["revision"] == current_revision):
+        return "state_unconfirmed"
+    baseline = db.execute(
+        """
+        SELECT 1 FROM redrag.attempt_state_readbacks
+        WHERE (project_id,target_id,run_id,attempt_id,readback_id)=(%s,%s,%s,%s,%s)
+            AND observed_at<=%s AND state_check='baseline_confirmed' AND operation_revision=%s
+            AND state_checkpoint->>'before'=%s AND state_checkpoint->>'applied'=%s
+        """,
+        (*attempt_key, restoration["baseline_readback_id"], requested_at, applied_revision,
+         state["before"], state["applied"]),
+    ).fetchone()
+    return "restoration_confirmed" if baseline is not None else "state_unconfirmed"
+
+
 def receive_readback(store: Store, token: str, payload: dict) -> None:
     project_id, target_id = store.evidence_target(token)
     if type(payload) is not dict or set(payload) != {"body", "signature"}:
         raise StoreError("invalid_evidence")
     body, signature = payload["body"], payload["signature"]
-    if (type(body) is not dict or set(body) != set(_SCOPE_FIELDS + _REPORT_FIELDS)
+    if (type(body) is not dict or body.keys() - {"state"} != _BODY_FIELDS
             or type(signature) is not str or re.fullmatch(r"[a-f0-9]{128}", signature) is None):
         raise StoreError("invalid_evidence")
     try:
@@ -131,12 +181,14 @@ def receive_readback(store: Store, token: str, payload: dict) -> None:
             raise StoreError("invalid_evidence")
     elif operation_revision is not None:
         raise StoreError("invalid_evidence")
+    state = _read_state_checkpoint(body)
 
     key = (project_id, target_id, run_id, attempt_id, readback_id)
     with store._connect() as db:
         previous = db.execute(
             """
-            SELECT s.journal_status,s.operation_revision,s.current_revision,t.readback_verifier
+            SELECT s.journal_status,s.operation_revision,s.current_revision,s.state_checkpoint,
+                   s.requested_at,t.readback_verifier
             FROM redrag.attempt_state_readbacks s JOIN redrag.attempts a
                 USING (project_id,target_id,run_id,attempt_id)
             JOIN redrag.targets t USING (project_id,target_id)
@@ -155,18 +207,21 @@ def receive_readback(store: Store, token: str, payload: dict) -> None:
         except (ValueError, InvalidSignature):
             raise StoreError("invalid_evidence") from None
         if previous["journal_status"] is not None:
-            if tuple(previous[field] for field in _REPORT_FIELDS) != (status, operation_revision, current_revision):
+            if (tuple(previous[field] for field in _REPORT_FIELDS) != (status, operation_revision, current_revision)
+                    or previous["state_checkpoint"] != state):
                 raise StoreError("nonce_used")
             return
+        check = _state_check(db, key[:-1], previous["requested_at"], body, state) if state is not None else None
         confirmed = db.execute(
             """
             UPDATE redrag.attempt_state_readbacks
-            SET journal_status=%s,operation_revision=%s,current_revision=%s,observed_at=clock_timestamp()
+            SET journal_status=%s,operation_revision=%s,current_revision=%s,
+                state_checkpoint=%s,state_check=%s,observed_at=clock_timestamp()
             WHERE (project_id,target_id,run_id,attempt_id,readback_id)=(%s,%s,%s,%s,%s)
                   AND expires_at>clock_timestamp()
             RETURNING readback_id
             """,
-            (status, operation_revision, current_revision, *key),
+            (status, operation_revision, current_revision, Jsonb(state) if state is not None else None, check, *key),
         ).fetchone()
         if confirmed is None:
             raise StoreError("attempt_closed")
