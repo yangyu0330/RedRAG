@@ -66,7 +66,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 ## 남은 M2 수용 조건
 
 - 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. #56에서는 등록된 두 계정의 정상 앱 요청을 먼저 수행하고, 새 검증 워커가 저장된 정책·프로필·관측 키로 두 요청의 서명 증거를 확인했다. 브라우저에서 앱 질의를 시작하는 흐름과 실제 앱 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
-- F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했다. 일반 웹으로 등록한 RAG 앱의 두 경계에서 관측하고 결함 수정 전후를 비교하는 검증이 남아 있다.
+- F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했고 #58에서 일반 웹 등록과 결과 조회에 연결했다. 지원 RAG 앱의 실제 결함 수정 전후 비교가 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
 
@@ -153,3 +153,19 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```
 
 실제 PostgreSQL 재시작 시험은 재현 함수의 `between_servers` 콜백에서 격리 DB를 재시작한다. 스크립트는 검증 워커를 시작하기 전에 서버 시작 시각 증가를 확인한다.
+
+## #58 등록 앱의 원문·인용 관측 검토
+
+- 프로젝트 소유자가 같은 독립 정책 개정에서 신분 확인을 마친 계정, 문서·버전, 앱·자료 개정으로 F4 계획을 만든다. 두 경계의 허용·거부에는 각각 다른 요청 ID가 발급된다. 앱에서 시작한 관측의 서명 JSON을 제출하면 계획의 지문과 요청 ID, 실제 인증 신분·테넌트, 문서 버전을 대조한다.
+- 정상 격리 앱에 실제 HTTPS 요청 4건을 수행했다. 허용 때는 원문 바이트 또는 정확한 버전의 인용 참조를 받았고, 제한 때는 지정 자료가 없는 응답을 받았다. 요청별 서버 관측을 대조하고 정규화한 서명을 Edge 157.0.4341.60에서 제출했다. 독립 정책 PASS 4건, 허용 정상 기능 2건과 PostgreSQL 17.11·웹 재시작 후 조회를 확인했다. 브라우저 시험 전체는 14.391초였다. 실제 모델 호출은 0회다. [실행 기록](../../experiments/m2_workspace/results/browser-publication-review.json)
+- 다른 소유자의 조회·제출은 404, 이미 끝난 검토의 중복 제출은 409, 이전 계획의 서명을 새 계획에 제출하면 400이었다. 새 검토는 계속 제출 대기 상태였다. PostgreSQL 연동 시험에서 동시 제출 중 하나만 저장됐고, 잘못된 vault 키 실패 뒤 올바른 키로 제출할 수 있었다. 결과와 저장된 증거 참조에 원문과 자격증명이 없음을 확인했다.
+- 시험 관측기는 응답이 불완전하면 서명하지 않는다. Python 최적화 모드에서도 원문 응답이 일치하지 않을 때 서명을 중단하는 시험을 통과했다.
+- 시험 대상은 별도 격리 HTTPS 원문·인용 기능이다. 운영자는 앱마다 F4 검증 키를 파일로 한 번 등록한다. 지원 RAG 앱의 실제 결함 수정 전후를 같은 조건으로 비교하는 검증은 #27에 남아 있다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_f4_review.py -v
+uv run --locked python -m unittest discover -s tests -p test_web_publication_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_publication_review
+```
+
+격리 DB를 재시작하는 시험은 `between_servers` 콜백에서 새 연결 문자열을 반환하고 PostgreSQL의 시작 시각이 바뀌었는지 확인한다.

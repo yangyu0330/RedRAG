@@ -149,6 +149,14 @@ class WebIdentity:
     def identity_url(self) -> str:
         return self._endpoint.identity_url
 
+    @property
+    def endpoint_fingerprint(self) -> bytes:
+        return self._endpoint.fingerprint
+
+    @property
+    def vault(self) -> SecretVault:
+        return self._vault
+
     def register_target(self, project_id: str, target_id: str, query_url: str, identity_url: str, mapping_json: str) -> None:
         target_id = _id(target_id)
         self._endpoint.validate(query_url, identity_url)
