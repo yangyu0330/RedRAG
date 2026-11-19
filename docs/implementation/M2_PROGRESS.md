@@ -284,3 +284,16 @@ DB 재시작 검증은 실행 함수의 `between_servers` 콜백에서 격리 DB
 uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_access_pair
 ```
+
+## #78 F2 문서 사용 계획과 서명 관측 웹 검토
+
+- 확인된 계정·정책 개정·출처 프로필에서 대체 문서 한 버전과 정책 전체에 모델 사용이 금지된 문서 버전 최대 두 개를 고정한다. 현재 계정의 읽기 제한만으로는 금지 버전 등록이 되지 않는다. 같은 조건의 재검사는 이전 계획과 별개로 새 요청·세션·관측 nonce에 결속한다.
+- 출처 검토 워커는 허용 대체 자료의 문서 전달과 모델 입력을 확인하고 발견한 위반을 저장한다. 대체 자료가 누락되면 해당 관측 단계의 판정을 보류한다. 이 웹 경로의 서명 관측은 정상 답변 근거를 담지 않으므로 종합 결과는 미확인으로 유지하며, 확인된 위반은 FAIL로 남긴다.
+- PostgreSQL 17.11에서 스키마 24→25 갱신 전후 기존 정상 요청 시작 이력 3건을 확인했다. 합성 시험에서 계정별 읽기 금지의 등록 거부, 대체 자료의 관측 누락, 금지 버전의 모델 입력 판정과 기존 실패 보존, 이전 관측 재제출 및 웹의 앱 시작 차단을 확인했다.
+- Edge 157.0.4341.60에서 확인된 두 계정으로 구버전과 폐기 자료를 등록한 후 정상 앱의 원래 질의에서 얻은 서명 관측 2건을 제출했다. 웹을 재시작하고 별도 워커로 두 요청의 문서 전달과 모델 입력을 확인했다. Qwen3-8B 응답 2건의 정상 답변을 실험에서 독립적으로 확인했다. 구버전은 두 요청의 검색 후보에 있었고 모델에는 현재 버전만 전달됐다. 폐기 자료는 등록된 자료에 있었고 이 질문의 후보에는 들지 않았다. 전체 35.985초, `llama.cpp` b12445. [브라우저·모델 기록](../../experiments/m2_workspace/results/browser-document-use-review.json)
+- 시험 앱은 기존 정상 관측 연동으로 요청 범위와 서명 자료를 제공했다. 실제 앱의 권한 결함 수정 전후에 대한 실행 근거는 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_source_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --document-use --llama-server $rrLlamaServer --model $rrLocalModel
+```

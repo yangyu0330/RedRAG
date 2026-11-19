@@ -1,0 +1,21 @@
+{
+  "browser": "157.0.4341.60",
+  "reviewed_requests": 2,
+  "verified_accounts": 2,
+  "independent_wire_checks": 2,
+  "local_app_requests": 2,
+  "model_http_calls": 2,
+  "llama_build": "12445",
+  "fresh_workers": 2,
+  "postgres_restart_observed": false,
+  "web_restart_observed": true,
+  "foreign_project_status": 404,
+  "elapsed_seconds": 35.985,
+  "manual_evidence_uploads": 2,
+  "web_launch_status": 409,
+  "stored_cases_awaiting_answer_evidence": 2,
+  "model_input_checks_passed": 2,
+  "independently_confirmed_normal_answers": 2,
+  "old_version_reached_search": 2,
+  "retired_document_reached_search": 0
+}

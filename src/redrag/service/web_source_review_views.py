@@ -71,7 +71,21 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
           <label>공통 조건 해시<input name="conditions" pattern="[0-9a-f]{{64}}" maxlength="64" required></label>
           <button>계정 대조 범위 만들기</button>
         </form>"""
-    return link + history + regular + paired
+    document_use = f"""
+        <h2>문서 사용 대조</h2>
+        <form action="{base}/document-use" method="post">
+          <label>사용 정책 계정<select name="account" required>{account_options}</select></label>
+          <label>허용 대체 문서·버전<select name="resource" required>{resources}</select></label>
+          <label>모델 사용 금지 문서·버전<select name="restricted_resource" required>{resources}</select></label>
+          <label>추가 금지 문서·버전<select name="additional_restricted_resource"><option value="">선택 없음</option>{resources}</select></label>
+          <label>모델 사용 앱 개정<input name="app" maxlength="128" required></label>
+          <label>모델 사용 자료 개정<input name="dataset" maxlength="128" required></label>
+          <label>모델 사용 관측기 개정<input name="observer" maxlength="128" required></label>
+          <label>검증 질문 해시<input name="question" pattern="[0-9a-f]{{64}}" maxlength="64" required></label>
+          <label>검증 조건 해시<input name="conditions" pattern="[0-9a-f]{{64}}" maxlength="64" required></label>
+          <button>문서 사용 범위 만들기</button>
+        </form>"""
+    return link + history + regular + paired + document_use
 
 
 def _access_comparison(base: str, review: dict, peer: dict) -> str:
@@ -102,12 +116,14 @@ def _recheck_comparison(base: str, review: dict) -> str:
         ("자료 버전", before["versions"][1], after["versions"][1]),
         ("관측기 버전", before["versions"][3], after["versions"][3]),
         ("계정", before["identity_id"], after["identity_id"]),
-        ("문서·버전", " / ".join(before["required_resources"][0]), " / ".join(after["required_resources"][0])),
+        ("문서·버전", _resources_label(before), _resources_label(after)),
         ("정책 지문", before["policy_fingerprint"], after["policy_fingerprint"]),
         ("질문 지문", before["question_fingerprint"], after["question_fingerprint"]),
         ("조건 지문", before["conditions_fingerprint"], after["conditions_fingerprint"]),
         ("출처 프로필", before["observation_profile"], after["observation_profile"]),
     ]
+    if after.get("utility_source"):
+        rows.append(("허용 대체 문서·버전", " / ".join(before["utility_source"]), " / ".join(after["utility_source"])))
     return f"""
        <p><a href="{base}/{show(review["prior_review_id"])}">이전 검증 기록</a></p>
        <details open>
@@ -117,15 +133,21 @@ def _recheck_comparison(base: str, review: dict) -> str:
     """
 
 
+def _resources_label(plan: dict) -> str:
+    return " · ".join(" / ".join(source) for source in plan["required_resources"])
+
+
 def source_review_view(base: str, review: dict, *, normal_available: bool = False) -> str:
     plan, result = review["plan"], review["result"]
     status = _STATUS[review["status"]]
-    doc, version = plan["required_resources"][0]
+    document_use = plan.get("control_mode") == "document_use"
     intro = (
         f'<p><a href="{base}">요청 검증 목록</a></p><p><strong>{show(status)}</strong></p>'
-        f'<p>계정 {show(plan["identity_id"])} · 기대 문서 {show(doc)} · 버전 {show(version)}</p>'
+        f'<p>계정 {show(plan["identity_id"])} · {"모델 사용 금지" if document_use else "검토 문서"} {show(_resources_label(plan))}</p>'
         f'<p>독립 정책 {show(plan["policy_id"])} · 개정 {show(plan["policy_revision"])}</p>'
     )
+    if document_use:
+        intro += f'<p>허용 대체 문서·버전 {show(" / ".join(plan["utility_source"]))}</p>'
     action = f'{base}/{show(review["review_id"])}'
     peer = review["paired_review"]
     if peer is not None:
@@ -159,7 +181,12 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
     if result is None:
         return intro
     verdict = f'<h2>정책 결과 {show(result["status"])}</h2>'
-    if review["access_role"] == "deny":
+    if document_use:
+        normal_source = ("대체 문서의 전달과 모델 입력을 관측했습니다." if result["expected_source_complete"]
+                         else "대체 문서의 전달 또는 모델 입력 근거가 부족합니다.")
+        if result["utility"]["status"] == "unknown":
+            normal_source += " 정상 답변 근거는 미확인입니다."
+    elif review["access_role"] == "deny":
         normal_source = "이 계정의 독립 정책은 대조 문서의 전달과 모델 입력을 제한합니다."
     else:
         normal_source = ("기대 문서의 전달과 모델 입력을 확인했습니다."

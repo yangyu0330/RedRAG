@@ -35,7 +35,7 @@ from redrag.service.web_publication_reviews import CONTROL_FIELDS, WebPublicatio
 from redrag.service.web_publication_views import publication_comparison, publication_detail, publication_list
 from redrag.service.web_runs import activity, comparison, evidence_detail, recovery_history, run_detail, show
 from redrag.service.web_source_review_views import source_review_view, source_reviews_view
-from redrag.service.web_source_reviews import WebSourceReviews
+from redrag.service.web_source_reviews import NORMAL_CASE_ID, WebSourceReviews
 from redrag.service.web_store import SESSION_SECONDS, WebStore
 
 
@@ -178,8 +178,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("허용 문서 선택", '<p class="error" role="alert">선택한 계정에 전달과 모델 사용이 모두 허용된 문서를 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code == "source_access_pair_policy_mismatch":
             return _page("계정별 대조 확인", '<p role="alert">같은 정책 개정에서 해당 문서의 허용 계정과 제한 계정을 선택하세요.</p>', status=400)
-        if error.code == "paired_observation_requires_evidence":
-            return _page("계정별 서명 관측 제출", '<p role="alert">계정별 대조에 연결된 서명 증거를 검증 화면에서 제출하세요.</p>', status=409)
+        if error.code == "source_document_use_policy_mismatch":
+            return _page("문서 사용 계획 확인", '<p role="alert">현재 계정에 허용된 대체 자료와 모든 계정에 모델 사용이 금지된 자료를 선택하세요.</p>', status=400)
+        if error.code == "source_review_requires_recorded_evidence":
+            return _page("서명 관측 제출", '<p role="alert">이 계획에 연결된 서명 증거를 검증 화면에서 제출하세요.</p>', status=409)
         if error.code == "source_recheck_unavailable":
             return _page("재검사 범위 확인", '<p role="alert">판정이 보관된 검증과 신분이 확인된 계정이 필요합니다.</p>', status=409)
         if error.code == "normal_observation_closed":
@@ -412,12 +414,21 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         )
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
 
+    @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/document-use")
+    async def prepare_document_use(project_id: str, target_id: str, fingerprint: str, request: Request, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project, user, project_id)
+        fields = await _form(request, {"account", "resource", "restricted_resource", "additional_restricted_resource",
+                                       "app", "dataset", "observer", "question", "conditions"})
+        review_id = await run_in_threadpool(source_reviews.prepare_document_use, project_id, target_id, fingerprint, fields)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
+
     @app.get("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}")
     def observation_review(project_id: str, target_id: str, fingerprint: str, review_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         saved = source_reviews.get(project_id, target_id, fingerprint, review_id)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
-        available = saved["access_pair_id"] is None and identity is not None and identity.normal_available(saved["settings"], saved["control_fingerprint"])
+        available = (saved["access_pair_id"] is None and saved["plan"]["case_id"] == NORMAL_CASE_ID and identity is not None
+                     and identity.normal_available(saved["settings"], saved["control_fingerprint"]))
         return _page("요청 검증 기록", source_review_view(base, saved, normal_available=available), user=user)
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/recheck")
