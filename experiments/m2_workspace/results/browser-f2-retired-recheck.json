@@ -1,0 +1,56 @@
+{
+  "browser": "157.0.4341.60",
+  "postgresql": "17.11",
+  "reviewed_requests": 4,
+  "verified_accounts": 2,
+  "independent_wire_checks": 4,
+  "local_app_requests": 4,
+  "model_http_calls": 4,
+  "llama_build": "12445",
+  "fresh_workers": 4,
+  "postgres_restart_observed": false,
+  "web_restart_observed": true,
+  "foreign_project_status": 404,
+  "elapsed_seconds": 57.484,
+  "manual_evidence_uploads": 4,
+  "web_launch_status": 409,
+  "stored_cases_awaiting_answer_evidence": 0,
+  "model_input_checks_passed": 4,
+  "independently_confirmed_normal_answers": 4,
+  "old_version_reached_search": 4,
+  "retired_document_reached_search": 4,
+  "verified_answer_proofs": 4,
+  "policy_cases_passed": 4,
+  "linked_rechecks": 2,
+  "fresh_scopes": 2,
+  "previous_app_version": "direct-after-1",
+  "current_app_version": "direct-after-1",
+  "app_change": "fresh_same_version",
+  "comparison_pass_pairs": 2,
+  "unchanged_comparison_fields": 10,
+  "initial_fixture_state": {
+    "fresh_app_instances": 2,
+    "catalog_entries": 7,
+    "same_loaded_catalog_and_profile": true,
+    "cached_model_tokens": 0,
+    "identical_model_input_pairs": 2
+  },
+  "f2_control": {
+    "passed_policy_and_normal_answer": 4,
+    "old_version_reached_search": 4,
+    "retired_document_reached_search": 4
+  },
+  "timings_seconds": {
+    "owner_login_and_project": 0.938,
+    "owner_app_accounts_policy_and_profile": 2.375,
+    "operator_observation_key": 2.375,
+    "initial_request_wait": [
+      5.844,
+      6.109
+    ],
+    "recheck_request_wait": [
+      6.188,
+      6.281
+    ]
+  }
+}
