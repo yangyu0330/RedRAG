@@ -43,6 +43,8 @@ def identity_target(project_id: str, target_id: str, target: dict) -> str:
     base = f"{root}/connections/{show(target_id)}"
     settings = target["settings"]
     mapping = settings["mapping"]
+    normal_url = settings.get("normal_observation_url")
+    normal = f'<p>등록한 정상 관측 URL <code>{show(normal_url)}</code></p>' if normal_url else ""
     session = "요청·응답 매핑 등록" if mapping["session_request"] is not None else "독립 요청"
     rows = [
         (
@@ -56,6 +58,7 @@ def identity_target(project_id: str, target_id: str, target: dict) -> str:
       <p><a href="{root}/connections">앱 연결 목록</a></p>
       <p>질문 URL <code>{show(settings['query_url'])}</code></p>
       <p>신분 확인 URL <code>{show(settings['identity_url'])}</code></p>
+      {normal}
       <p>대화 세션 설정 {session}</p>
       <p><a href="{base}/observations">출처 관측 설정</a> · <a href="{base}/publication">원문·인용 검토</a></p>
       <details><summary>필드 매핑</summary><pre>{show(json.dumps(mapping, ensure_ascii=False, indent=2))}</pre></details>

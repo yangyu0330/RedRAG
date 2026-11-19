@@ -171,6 +171,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("관측 키 등록 필요", '<p>이 출처 프로필의 관측 키를 먼저 등록합니다.</p><a href="/">프로젝트 목록</a>', status=409)
         if error.code == "source_review_requires_allowed_source":
             return _page("허용 문서 선택", '<p class="error" role="alert">선택한 계정에 전달과 모델 사용이 모두 허용된 문서를 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "normal_observation_closed":
+            return _page("정상 요청 시작 종료", '<p role="alert">이미 시작되었거나 시작 기한이 끝난 검증입니다.</p>', status=409)
+        if error.code == "normal_observation_unavailable":
+            return _page("정상 요청 연동 확인", '<p role="alert">현재 승인된 앱의 정상 관측 경로를 등록해야 합니다.</p>', status=409)
+        if error.code == "normal_observation_identity_required":
+            return _page("계정 확인 필요", '<p role="alert">앱의 현재 인증 신분을 확인할 수 없습니다.</p>', status=409)
         if error.code == "invalid_source_review":
             return _page("요청 검증 입력 오류", '<p class="error" role="alert">등록 설정이나 서명 증거의 범위와 형식을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code == "publication_key_required":
@@ -381,7 +387,21 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         workspace.project(user, project_id)
         saved = source_reviews.get(project_id, target_id, fingerprint, review_id)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
-        return _page("요청 검증 기록", source_review_view(base, saved), user=user)
+        available = identity is not None and identity.normal_available(saved["settings"], saved["control_fingerprint"])
+        return _page("요청 검증 기록", source_review_view(base, saved, normal_available=available), user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/start-normal")
+    async def start_normal_observation(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request,
+                                       registered: WebIdentity = Depends(identity_workspace)):
+        try:
+            await run_in_threadpool(
+                source_reviews.start_normal, registered, project_id, target_id, fingerprint, review_id,
+                forbidden=request.cookies.get(_COOKIE),
+            )
+        except StoreError as error:
+            if error.code not in {"normal_observation_unconfirmed", "invalid_source_review"}:
+                raise
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}")
     async def submit_observation_review(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request, user: str = Depends(require_user)):
@@ -468,9 +488,10 @@ def _local_vault(store: Store) -> SecretVault:
 
 def _local_identity(store: Store) -> WebIdentity | None:
     identity_url = os.environ.get("REDRAG_WEB_APP_IDENTITY_URL")
+    normal_url = os.environ.get("REDRAG_WEB_APP_NORMAL_URL")
     cert_path = os.environ.get("REDRAG_WEB_APP_CERT_FILE")
     key_path = os.environ.get("REDRAG_WEB_VAULT_KEY_FILE")
-    if all(value is None for value in (identity_url, cert_path, key_path)):
+    if all(value is None for value in (identity_url, cert_path, key_path, normal_url)):
         return None
     if not all((identity_url, cert_path, key_path)):
         raise StoreError("invalid_configuration")
@@ -478,7 +499,7 @@ def _local_identity(store: Store) -> WebIdentity | None:
         certificate = stream.read(16385)
     if len(certificate) > 16384:
         raise StoreError("invalid_configuration")
-    return WebIdentity(store, _local_vault(store), LocalIdentityEndpoint(identity_url, certificate))
+    return WebIdentity(store, _local_vault(store), LocalIdentityEndpoint(identity_url, certificate, normal_url=normal_url))
 
 
 def main():

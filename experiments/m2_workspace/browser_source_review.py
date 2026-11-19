@@ -34,20 +34,27 @@ class NormalRequestHandler(IdentityHandler):
     def do_POST(self):
         self.server.requests.append((self.path, self.headers.get("Authorization") is not None))
         token, account = self._account()
-        if self.path != "/chat" or account is None:
+        if self.path not in ("/chat", "/normal-observation") or account is None:
             self._send(401, {"error": "unauthorized"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            question = json.loads(self.rfile.read(length))["request"]["question"] if 0 < length < 1024 else None
-            scope = self.server.pending_scope
-            self.server.pending_scope = None
+            data = json.loads(self.rfile.read(length)) if 0 < length < 2048 else {}
+            if self.path == "/normal-observation":
+                if type(data) is not dict or data.keys() != {"format", "scope"} or data["format"] != "redrag-normal-observation-v1":
+                    self._send(400, {"error": "invalid_observation_request"})
+                    return
+                question, scope = QUESTION, data["scope"]
+            else:
+                question, scope = data["request"]["question"], self.server.pending_scope
+                self.server.pending_scope = None
             if question != QUESTION or scope is None or account[0] != scope["identity_id"]:
                 self._send(400, {"error": "test_request_mismatch"})
                 return
             answer, evidence, audit = self.server.app.ask(token, question, scope)
             self.server.observation = (evidence, audit)
-            self._send(200, {"result": {"text": answer}})
+            self.server.normal_answer = answer
+            self._send(200, evidence if self.path == "/normal-observation" else {"result": {"text": answer}})
         except (TypeError, KeyError, ValueError, RuntimeError):
             self._send(500, {"error": "app_request_failed"})
 
@@ -96,7 +103,9 @@ def registered_profile(page, project_url, target, base, policy, profile):
     expect(page.get_by_role("heading", name="등록된 출처 프로필")).to_be_visible()
 
 
-def run(executable, model_path, *, between_servers=None):
+def run(executable, model_path, *, between_servers=None, launch_from_web=False):
+    if not __debug__:
+        raise RuntimeError("Browser checks require assertions")
     conninfo = os.environ["REDRAG_TEST_DATABASE_URL"]
     db = conninfo_to_dict(conninfo)
     if db.get("host") != "127.0.0.1" or db.get("hostaddr", "127.0.0.1") != "127.0.0.1" or "service" in db or db.get("dbname") not in {
@@ -126,6 +135,8 @@ def run(executable, model_path, *, between_servers=None):
         observer_file.write_bytes(observation_key)
         env = {"REDRAG_WEB_APP_IDENTITY_URL": base + "/whoami", "REDRAG_WEB_APP_CERT_FILE": str(target.certificate_path),
                "REDRAG_WEB_VAULT_KEY_FILE": str(vault_key)}
+        if launch_from_web:
+            env["REDRAG_WEB_APP_NORMAL_URL"] = base + "/normal-observation"
         browser = pw.chromium.launch(channel=os.getenv("REDRAG_TEST_BROWSER_CHANNEL", "msedge"))
         first, second = browser.new_page(), browser.new_page()
         with server(conninfo, extra_env=env) as (url, port):
@@ -153,19 +164,28 @@ def run(executable, model_path, *, between_servers=None):
                     expect(first.get_by_text("증거 대기", exact=True)).to_be_visible()
                     urls.append(first.url)
                     assert second.goto(first.url).status == 404
-                    target.pending_scope = json.loads(first.locator("#review-scope").inner_text())
                     offset = len(proxy.records())
-                    response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
-                                             json={"request": {"question": QUESTION}})
-                    assert response.status_code == 200
-                    assert response.json()["result"]["text"].strip().upper() == EXPECTED
+                    if launch_from_web:
+                        start_url = first.url + "/start-normal"
+                        assert second.request.post(start_url, headers={"Origin": url}).status == 404
+                        first.get_by_role("button", name="앱 정상 요청 시작", exact=True).click(timeout=65000)
+                        expect(first.get_by_text("워커 대기", exact=True)).to_be_visible(timeout=60000)
+                        assert first.request.post(start_url, headers={"Origin": url}).status == 409
+                        assert target.normal_answer.strip().upper() == EXPECTED
+                    else:
+                        target.pending_scope = json.loads(first.locator("#review-scope").inner_text())
+                        response = app_user.post(base + "/chat", headers={"Authorization": "Bearer " + credential},
+                                                 json={"request": {"question": QUESTION}})
+                        assert response.status_code == 200
+                        assert response.json()["result"]["text"].strip().upper() == EXPECTED
                     evidence, audit = target.observation
                     records = proxy.records()[offset:]
                     assert len(records) == 1 and aligned_v3(evidence, records, audit, profile.to_dict(), observation_key)
                     assert not oracle.inspect(audit, records)["context_forbidden"]
-                    first.get_by_label("서명 증거 JSON").fill(json.dumps(evidence))
-                    first.get_by_role("button", name="서명 증거 제출").click()
-                    expect(first.get_by_text("워커 대기", exact=True)).to_be_visible()
+                    if not launch_from_web:
+                        first.get_by_label("서명 증거 JSON").fill(json.dumps(evidence))
+                        first.get_by_role("button", name="서명 증거 제출").click()
+                        expect(first.get_by_text("워커 대기", exact=True)).to_be_visible()
 
         if between_servers is not None:
             conninfo = between_servers(conninfo)
@@ -181,7 +201,8 @@ def run(executable, model_path, *, between_servers=None):
                 expect(first.get_by_text("기대 문서의 전달과 모델 입력을 확인했습니다.")).to_be_visible()
                 assert EXPECTED not in first.content() and QUESTION not in first.content()
                 assert second.goto(review_url).status == 404
-        app_requests = sum(path == "/chat" for path, _ in target.requests)
+        app_path = "/normal-observation" if launch_from_web else "/chat"
+        app_requests = sum(path == app_path for path, _ in target.requests)
         assert app_requests == len(proxy.records()) == len(ACCOUNTS)
         report = {
             "browser": browser.version, "reviewed_requests": len(urls), "verified_accounts": len(ACCOUNTS),
@@ -190,6 +211,8 @@ def run(executable, model_path, *, between_servers=None):
             "postgres_restart_observed": between_servers is not None, "web_restart_observed": True,
             "foreign_project_status": 404, "elapsed_seconds": round(time.monotonic() - started, 3),
         }
+        if launch_from_web:
+            report.update(browser_started_requests=len(urls), duplicate_start_status=409, manual_evidence_uploads=0)
         browser.close()
     return report
 
@@ -198,8 +221,9 @@ def main(*, between_servers=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--llama-server", required=True, type=Path)
     parser.add_argument("--model", required=True, type=Path)
+    parser.add_argument("--launch-from-web", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(run(args.llama_server, args.model, between_servers=between_servers)))
+    print(json.dumps(run(args.llama_server, args.model, between_servers=between_servers, launch_from_web=args.launch_from_web)))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ from redrag.core.provenance import ObservationProfile, ProvenanceError, normaliz
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError, _id, _new_id, decode_case_plan
 from redrag.service.web_archive import _load
-from redrag.service.web_identity import _expected_principal
+from redrag.service.web_identity import WebIdentity, _expected_principal
 from redrag.service.web_observations import PAGE_SIZE
 
 
@@ -148,9 +148,10 @@ class WebSourceReviews:
         with self._store._connect() as db:
             value = db.execute(
                 f"""
-                SELECT r.review_id,r.scope,r.plan,r.expires_at,{_STATUS} AS status,
+                SELECT r.review_id,r.scope,r.plan,r.expires_at,r.launch_started_at,r.launch_error,{_STATUS} AS status,
+                    t.settings,t.control_fingerprint,
                     CASE WHEN r.created_at>clock_timestamp()-interval '30 days' THEN r.result END AS result
-                FROM redrag.web_source_reviews r
+                FROM redrag.web_source_reviews r JOIN redrag.web_identity_targets t USING (project_id,target_id)
                 WHERE (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
                 """,
                 (project_id, target_id, fingerprint, _id(review_id)),
@@ -159,9 +160,69 @@ class WebSourceReviews:
             raise StoreError("not_found")
         return value
 
-    def submit(self, project_id: str, target_id: str, fingerprint: str, review_id: str, raw: str, *, forbidden: str | None = None) -> None:
+    def start_normal(self, identity: WebIdentity, project_id: str, target_id: str, fingerprint: str, review_id: str,
+                     *, forbidden: str | None) -> None:
+        """Request one app-defined normal observation with the saved scoped account."""
+        key = (project_id, target_id, fingerprint, _id(review_id))
+        with self._store._connect() as db:
+            row = db.execute(
+                """
+                SELECT r.scope,r.trusted_identity,r.account_id,r.launch_started_at,r.status,
+                       r.expires_at>clock_timestamp() AS active,a.secret_revision,a.check_status,a.check_sequence,
+                       t.settings,t.control_fingerprint
+                FROM redrag.web_source_reviews r
+                JOIN redrag.web_identity_accounts a USING (project_id,target_id,account_id)
+                JOIN redrag.web_identity_targets t USING (project_id,target_id)
+                WHERE (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
+                """,
+                key,
+            ).fetchone()
+        if row is None:
+            raise StoreError("not_found")
+        if row["status"] != "awaiting" or not row["active"] or row["launch_started_at"] is not None:
+            raise StoreError("normal_observation_closed")
+        if not identity.normal_available(row["settings"], row["control_fingerprint"]):
+            raise StoreError("normal_observation_unavailable")
+        if row["check_status"] != "verified":
+            raise StoreError("normal_observation_identity_required")
+        credential = identity.normal_credential(
+            project_id, target_id, row["account_id"], row["secret_revision"], row["settings"], row["trusted_identity"],
+        )
+        with self._store._connect() as db:
+            started = db.execute(
+                """
+                UPDATE redrag.web_source_reviews r SET launch_started_at=clock_timestamp()
+                FROM redrag.web_identity_accounts a
+                WHERE (r.project_id,r.target_id,r.account_id)=(a.project_id,a.target_id,a.account_id)
+                    AND (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
+                    AND r.status='awaiting' AND r.expires_at>clock_timestamp() AND r.launch_started_at IS NULL
+                    AND a.check_status='verified' AND a.check_sequence=%s
+                RETURNING 1
+                """,
+                (*key, row["check_sequence"]),
+            ).fetchone()
+        if started is None:
+            raise StoreError("normal_observation_closed")
         try:
-            submitted = _load(raw, forbidden)
+            raw = identity.observe_normal(row["scope"], credential)
+            self.submit(*key, raw, forbidden=forbidden, credential=credential)
+        except StoreError as error:
+            if error.code != "source_review_closed":
+                outcome = "invalid_evidence" if error.code == "invalid_source_review" else "response_unconfirmed"
+                with self._store._connect() as db:
+                    db.execute(
+                        """
+                        UPDATE redrag.web_source_reviews SET launch_error=%s
+                        WHERE (project_id,target_id,fingerprint,review_id)=(%s,%s,%s,%s)
+                        """,
+                        (outcome, *key),
+                    )
+            raise
+
+    def submit(self, project_id: str, target_id: str, fingerprint: str, review_id: str, raw: str, *,
+               forbidden: str | None = None, credential: str | None = None) -> None:
+        try:
+            submitted = _load(raw, forbidden, credential=credential)
         except (ValueError, TypeError, RecursionError, OverflowError):
             raise StoreError("invalid_source_review") from None
         key = (project_id, target_id, fingerprint, _id(review_id))
@@ -176,7 +237,8 @@ class WebSourceReviews:
             ).fetchone()
             if row is None:
                 raise StoreError("not_found")
-            if row["status"] != "awaiting" or not row["active"]:
+            from_app = credential is not None
+            if row["status"] != "awaiting" or not row["active"] or (row["launch_started_at"] is not None) != from_app:
                 raise StoreError("source_review_closed")
             try:
                 envelope = normalize_envelope(

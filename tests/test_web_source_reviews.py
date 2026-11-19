@@ -5,11 +5,12 @@ from copy import deepcopy
 import json
 import os
 import secrets
+from threading import Event
 import unittest
 
 from fastapi.testclient import TestClient
 
-from experiments.m2_workspace.identity_app import MAPPING, identity_app
+from experiments.m2_workspace.identity_app import IdentityHandler, MAPPING, identity_app
 from experiments.m2_workspace.saved_runs import FIXTURES
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.provenance import REVISION, ObservationProfile, digest, sign_record
@@ -48,6 +49,32 @@ def signed_fixture(scope, plan, key, *, include_source: bool = True):
     return {"schema_version": "3.0", "scope": scope, "receipts": receipts, "closure": closure, "rejected": 0}
 
 
+class NormalObservationApp(IdentityHandler):
+    def do_POST(self):
+        self.server.requests.append((self.path, self.headers.get("Authorization") is not None))
+        _, account = self._account()
+        if self.path != "/normal-observation" or account is None:
+            self._send(401, {})
+            return
+        size = int(self.headers["Content-Length"])
+        payload = json.loads(self.rfile.read(size))
+        self.server.payloads.append(payload)
+        self.server.entered.set()
+        if not self.server.release.wait(10):
+            self._send(500, {})
+            return
+        if self.server.mode == "redirect":
+            self.send_response(307)
+            self.send_header("Location", "/other-path")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        evidence = signed_fixture(payload["scope"], self.server.plan, self.server.key)
+        if self.server.mode == "invalid":
+            evidence["unexpected_field"] = self.headers["Authorization"]
+        self._send(200, evidence)
+
+
 @unittest.skipUnless(DB, "Set REDRAG_TEST_DATABASE_URL to an isolated disposable PostgreSQL database")
 class WebSourceReviewTests(unittest.TestCase):
     def test_review_requires_verified_scope_key_and_observed_allowed_source(self):
@@ -67,9 +94,9 @@ class WebSourceReviewTests(unittest.TestCase):
         def browser(app):
             return TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 49133), follow_redirects=False)
 
-        with identity_app() as (target, base):
+        with identity_app(NormalObservationApp) as (target, base):
             vault = SecretVault(store, {"local-1": master}, current_revision="local-1")
-            identity = WebIdentity(store, vault, LocalIdentityEndpoint(base + "/whoami", target.certificate))
+            identity = WebIdentity(store, vault, LocalIdentityEndpoint(base + "/whoami", target.certificate, normal_url=base + "/normal-observation"))
             app = create_web(store, port=18791, identity=identity)
             with browser(app) as owner, browser(app) as peer:
                 for client, name in ((owner, login), (peer, other_login)):
@@ -140,3 +167,49 @@ class WebSourceReviewTests(unittest.TestCase):
                     self.assertIn("정책 결과 INCONCLUSIVE", result)
                     self.assertIn(problem, result)
                 self.assertTrue(all(path == "/whoami" for path, _ in target.requests))
+
+                target.payloads, target.key, target.mode = [], key, "normal"
+                target.entered, target.release = Event(), Event()
+                url, saved = start()
+                self.assertIn("앱 정상 요청 시작", owner.get(url).text)
+                self.assertEqual(post(peer, url + "/start-normal", {}).status_code, 404)
+                target.plan = saved["plan"]
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    starts = [pool.submit(post, owner, url + "/start-normal", {}) for _ in range(2)]
+                    try:
+                        self.assertTrue(target.entered.wait(5))
+                        self.assertNotIn("서명 증거 제출</button>", owner.get(url).text)
+                        manual = signed_fixture(saved["scope"], saved["plan"], key, include_source=False)
+                        self.assertEqual(post(owner, url, {"evidence": json.dumps(manual)}).status_code, 409)
+                    finally:
+                        target.release.set()
+                    self.assertCountEqual([future.result(timeout=8).status_code for future in starts], (303, 409))
+                self.assertEqual(target.payloads, [{"format": "redrag-normal-observation-v1", "scope": saved["scope"]}])
+                self.assertTrue(worker.verify_next(fresh_vault))
+                self.assertIn("정책 결과 PASS", owner.get(url).text)
+
+                for mode, explanation in (
+                    ("redirect", "앱의 정상 요청 회신을 확인하지 못했습니다."),
+                    ("invalid", "앱의 관측 회신이 증거 계약과 일치하지 않았습니다."),
+                ):
+                    url, saved = start()
+                    target.mode, target.plan = mode, saved["plan"]
+                    self.assertEqual(post(owner, url + "/start-normal", {}).status_code, 303)
+                    page = owner.get(url).text
+                    self.assertIn(explanation, page)
+                    self.assertNotIn("<button>앱 정상 요청 시작</button>", page)
+                    self.assertNotIn("fixture-a-token", page)
+                    self.assertEqual(post(owner, url + "/start-normal", {}).status_code, 409)
+                    self.assertFalse(worker.verify_next(fresh_vault))
+                self.assertEqual(len(target.payloads), 3)
+                self.assertNotIn(("/other-path", True), target.requests)
+
+                url, saved = start()
+                reconfigured = WebIdentity(
+                    store, vault, LocalIdentityEndpoint(base + "/whoami", target.certificate, normal_url=base + "/other-path"),
+                )
+                with self.assertRaisesRegex(StoreError, "normal_observation_unavailable"):
+                    queue.start_normal(reconfigured, project_id, "sample-app", observation, saved["review_id"], forbidden=None)
+                target.public_identity = True
+                self.assertEqual(post(owner, url + "/start-normal", {}).status_code, 409)
+                self.assertEqual(len(target.payloads), 3)
