@@ -332,7 +332,7 @@ def _later_boundary(plan: dict | None, attempt: dict | None, identity: str, sour
         return "이후 저장 판정 없음"
     if not _current_judgment(result):
         return "이후 판정은 과거 출처 계약"
-    check = next((item for item in result["checks"] if item["boundary"] == boundary), None)
+    check = next((item for item in result.get("checks", ()) if item["boundary"] == boundary), None)
     if check is not None and check["status"] == "PASS" and result["coverage"].get(boundary) == "complete":
         return "이후 해당 단계 PASS · 동일 조건 판단 보류"
     if check is not None and check["status"] == "FAIL":

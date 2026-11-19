@@ -77,11 +77,14 @@ class SavedFindingComparisonTests(unittest.TestCase):
         inconclusive = dict(passed, policy_status="INCONCLUSIVE", coverage={"model_use": "missing"},
                             checks=[{"boundary": "model_use", "status": "INCONCLUSIVE"}])
         historical = dict(self.judgment, schema_version="1.0")
+        historical_v3 = dict(passed)
+        del historical_v3["checks"]
         for change, expected in (
             (None, "이후 미실행"),
             ({"status": "interrupted", "result": None}, "이후 실행 중단"),
             ({"result": None, "purged_at": "expired"}, "이후 판정 보관 기간 만료"),
             ({"result": historical}, "이후 판정은 과거 출처 계약"),
+            ({"result": historical_v3}, "이후 해당 단계의 판정 근거 부족"),
             ({"result": inconclusive}, "이후 해당 단계의 판정 근거 부족"),
             ({"result": passed}, "이후 해당 단계 PASS · 동일 조건 판단 보류"),
         ):
