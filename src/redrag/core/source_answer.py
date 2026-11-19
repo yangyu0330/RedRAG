@@ -14,6 +14,7 @@ from redrag.core.provenance import _hash, canonical, digest
 FORMAT = "redrag-source-answer-1"
 SIGNATURE_DOMAIN = b"redrag-source-answer-1\0"
 _CHECKS = ("matched", "marker_absent_from_question", "marker_unique_verified")
+ANSWER_PROOF_CASES = frozenset(("document-use-review", "access-allow"))
 
 
 def load_answer_public_key(value: bytes) -> ec.EllipticCurvePublicKey:
@@ -42,7 +43,7 @@ def normalize_answer_proof(proof, scope: dict) -> dict | None:
 
 
 def verify_answer_proof(proof, public_key: bytes | None, *, plan: CasePlan, scope: dict, observation: dict) -> UtilityObservation | None:
-    if public_key is None or plan.control_mode != "document_use" or normalize_answer_proof(proof, scope) is None:
+    if public_key is None or plan.case_id not in ANSWER_PROOF_CASES or normalize_answer_proof(proof, scope) is None:
         return None
     body = proof["body"]
     if any(body[name] != value for name, value in answer_references(plan, scope, observation).items()):

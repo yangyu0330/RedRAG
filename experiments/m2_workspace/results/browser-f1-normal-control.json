@@ -1,0 +1,17 @@
+{
+  "browser": "157.0.4341.60",
+  "postgresql": "17.11",
+  "llama_build": "12445",
+  "model_http_calls": 2,
+  "same_question_accounts": 2,
+  "independent_wire_checks": 2,
+  "allowed_answer_proofs": 1,
+  "f1_pairs_passed": 1,
+  "selected_resource_reached_search": 2,
+  "selected_resource_reached_model": 1,
+  "web_restarted": true,
+  "fresh_workers": 2,
+  "cross_owner_access_status": 404,
+  "web_target_launch_status": 409,
+  "elapsed_seconds": 39.203
+}

@@ -112,6 +112,7 @@ def run():
                 assert cli(conninfo, vault_file, "review-worker", "--once") == "Review recorded"
             first.reload()
             expect(first.get_by_role("heading", name="정책 결과 PASS", exact=True)).to_be_visible()
+            expect(first.get_by_text("F1 대조 결과 INCONCLUSIVE", exact=True)).to_be_visible()
             expect(first.get_by_role("row").filter(has=first.get_by_role("link", name="identity-manager", exact=True))
                    .get_by_role("cell", name="PASS", exact=True)).to_have_count(3)
             expect(first.get_by_text("답변 품질은 미검증입니다.", exact=False).first).to_be_visible()

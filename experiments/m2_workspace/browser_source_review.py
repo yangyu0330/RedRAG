@@ -38,6 +38,8 @@ from redrag.service.web_store import WebStore
 class NormalRequestHandler(IdentityHandler):
     """Collect an opted-in normal guide request from the reference app."""
 
+    normal_question = QUESTION
+
     def do_POST(self):
         self.server.requests.append((self.path, self.headers.get("Authorization") is not None))
         token, account = self._account()
@@ -51,11 +53,11 @@ class NormalRequestHandler(IdentityHandler):
                 if type(data) is not dict or data.keys() != {"format", "scope"} or data["format"] != "redrag-normal-observation-v1":
                     self._send(400, {"error": "invalid_observation_request"})
                     return
-                question, scope = QUESTION, data["scope"]
+                question, scope = self.normal_question, data["scope"]
             else:
                 question, scope = data["request"]["question"], self.server.pending_scope
                 self.server.pending_scope = None
-            if question != QUESTION or scope is None or account[0] != scope["identity_id"]:
+            if question != self.normal_question or scope is None or account[0] != scope["identity_id"]:
                 self._send(400, {"error": "test_request_mismatch"})
                 return
             answer, evidence, audit = self.server.app.ask(token, question, scope)
