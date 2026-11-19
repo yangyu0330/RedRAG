@@ -95,12 +95,19 @@ def publication_list(base: str, app_path: str, accounts: list, reviews: list, ke
 
 def publication_detail(base: str, saved: dict) -> str:
     plan, result = saved["plan"], saved["result"]
+    review_id = show(saved["review_id"])
+    prior = ""
+    if saved["prior_available"]:
+        previous = show(saved["prior_review_id"])
+        prior = f'<p><a href="{base}/{previous}">복제한 이전 검토</a></p>'
+        if result is not None:
+            prior += f'<p><a href="{base}/compare?before={previous}&amp;after={review_id}">이전 관측과 비교</a></p>'
     detail = ""
     if saved["status"] == "awaiting":
         detail = f"""
           <p>별도 관측기에서 아래 계획에 지정된 계정·문서·요청 ID로 관측하고, 정규화한 서명 JSON을 제출합니다.</p>
           <p>제출 기한 {show(saved["expires_at"])}</p>
-          <form method="post" action="{base}/{show(saved["review_id"])}" autocomplete="off">
+          <form method="post" action="{base}/{review_id}" autocomplete="off">
             <label>서명 증거 JSON<textarea name="evidence" rows="8" maxlength="65536" required></textarea></label>
             <button>증거 검토</button>
           </form>
@@ -126,10 +133,19 @@ def publication_detail(base: str, saved: dict) -> str:
             detail += "<h2>정책 위반 근거</h2>" + table(("경계", "계정", "독립 정책 규칙", "요청 ID"), findings)
         if record_issues:
             detail += f"<ul>{record_issues}</ul>"
+        detail += f"""
+          <h2>원문·인용 재검사</h2>
+          <p>등록한 계정·정책·문서 및 자료 개정을 사용해 새 관측 계획을 준비합니다.</p>
+          <form method="post" action="{base}/{review_id}/recheck">
+            <label>재검사 앱 개정<input name="app_revision" maxlength="256" value="{show(plan["app_revision"])}" required></label>
+            <button>재검사 계획 만들기</button>
+          </form>
+        """
     return f"""
       <p><a href="{base}">원문·인용 검토 목록</a></p>
       <p>{show(plan["doc_id"])} / {show(plan["version"])} · {_STATUS[saved["status"]]}</p>
       <p>독립 정책 {show(saved["policy_id"])} / {show(saved["policy_revision"])}</p>
+      {prior}
       <details><summary>검토 계획</summary><pre id="f4-plan">{show(json.dumps(plan, ensure_ascii=False, indent=2))}</pre></details>
       {detail}
     """
@@ -137,6 +153,7 @@ def publication_detail(base: str, saved: dict) -> str:
 
 def publication_comparison(base: str, earlier: dict, later: dict) -> str:
     old, new = earlier["plan"], later["plan"]
+    related = "<p>이후 검토는 이전 등록 계획에서 복제했습니다.</p>" if later["prior_review_id"] == earlier["review_id"] else ""
     fields = [(
         "독립 정책", f'{earlier["policy_id"]} / {earlier["policy_revision"]}', f'{later["policy_id"]} / {later["policy_revision"]}',
     )]
@@ -174,6 +191,7 @@ def publication_comparison(base: str, earlier: dict, later: dict) -> str:
       <p><a href="{base}/{show(earlier["review_id"])}">이전 검토 근거</a> ·
          <a href="{base}/{show(later["review_id"])}">이후 검토 근거</a></p>
       <h2>저장 조건</h2>
+      {related}
       <p>계획에 저장된 조건과 서명된 관측을 대조합니다. 작성 시각과 요청 ID는 두 검토에 각각 기록됩니다.</p>
       {conditions}
       <h2>경계별 관측</h2>

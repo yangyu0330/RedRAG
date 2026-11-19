@@ -23,7 +23,24 @@ _STATUS = """
          ELSE 'awaiting'
     END
 """
-_DETAIL_COLUMNS = f"r.review_id,r.plan,r.policy_id,r.policy_revision,r.created_at,r.expires_at,r.result,{_STATUS} AS status"
+_DETAIL_COLUMNS = f"r.review_id,r.plan,r.policy_id,r.policy_revision,r.prior_review_id,r.created_at,r.expires_at,r.result,{_STATUS} AS status"
+
+
+def _insert_review(db, policy: dict, plan: dict, *, prior_review_id: str | None = None) -> str:
+    plan = {**plan, "request_ids": {boundary: {side: _new_id() for side in SIDES} for boundary in BOUNDARIES}}
+    try:
+        validate_f4_plan(policy, plan)
+    except (ContractError, JudgeConfigurationError):
+        raise StoreError("invalid_publication_review") from None
+    review_id = _new_id()
+    db.execute(
+        """
+        INSERT INTO redrag.web_publication_reviews(project_id,target_id,review_id,policy_id,policy_revision,plan,prior_review_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)
+        """,
+        (plan["project_id"], plan["target_id"], review_id, policy["policy_id"], policy["revision"], Jsonb(plan), prior_review_id),
+    )
+    return review_id
 
 
 class WebPublicationReviews:
@@ -84,7 +101,6 @@ class WebPublicationReviews:
                 raise StoreError("invalid_publication_review")
             if not self._key_registered(db, *scope):
                 raise StoreError("publication_key_required")
-            policy_id, policy_revision = revisions.pop()
             source = accounts[0]
             plan = {
                 "project_id": project_id, "target_id": target_id,
@@ -94,27 +110,55 @@ class WebPublicationReviews:
                     boundary: {side: attached[selections[boundary, side]]["identity_id"] for side in SIDES}
                     for boundary in BOUNDARIES
                 },
-                "request_ids": {boundary: {side: _new_id() for side in SIDES} for boundary in BOUNDARIES},
             }
-            try:
-                validate_f4_plan(source["snapshot"], plan)
-            except (ContractError, JudgeConfigurationError):
-                raise StoreError("invalid_publication_review") from None
-            review_id = _new_id()
-            db.execute(
-                """
-                INSERT INTO redrag.web_publication_reviews(project_id,target_id,review_id,policy_id,policy_revision,plan)
-                VALUES (%s,%s,%s,%s,%s,%s)
+            return _insert_review(db, source["snapshot"], plan)
+
+    def prepare_recheck(self, project_id: str, target_id: str, endpoint_fingerprint: bytes, prior_review_id: str, app_revision: str) -> str:
+        """Prepare a new capture scope from the previous registered conditions."""
+        scope = (project_id, _id(target_id))
+        prior_review_id = _id(prior_review_id)
+        with self._store._connect() as db:
+            prior = db.execute(
+                f"""
+                SELECT r.plan,r.policy_id,r.policy_revision,r.result IS NOT NULL AS submitted,p.snapshot,t.control_fingerprint
+                FROM redrag.web_publication_reviews r
+                JOIN redrag.web_identity_targets t USING (project_id,target_id)
+                JOIN redrag.web_review_policies p
+                  ON (p.project_id,p.target_id,p.policy_id,p.revision)=(r.project_id,r.target_id,r.policy_id,r.policy_revision)
+                WHERE (r.project_id,r.target_id,r.review_id)=(%s,%s,%s) AND {_RECENT}
+                FOR SHARE OF r
                 """,
-                (*scope, review_id, policy_id, policy_revision, Jsonb(plan)),
-            )
-        return review_id
+                (*scope, prior_review_id),
+            ).fetchone()
+            if prior is None:
+                raise StoreError("not_found")
+            if not prior["submitted"] or prior["control_fingerprint"] != endpoint_fingerprint:
+                raise StoreError("publication_recheck_unavailable")
+            principals = {identity for roles in prior["plan"]["cases"].values() for identity in roles.values()}
+            accounts = db.execute(
+                """
+                SELECT identity_id FROM redrag.web_identity_accounts
+                WHERE (project_id,target_id,policy_id,policy_revision)=(%s,%s,%s,%s)
+                    AND identity_id=ANY(%s) AND check_status='verified'
+                FOR SHARE
+                """,
+                (*scope, prior["policy_id"], prior["policy_revision"], list(principals)),
+            ).fetchall()
+            if {account["identity_id"] for account in accounts} != principals:
+                raise StoreError("publication_recheck_unavailable")
+            if not self._key_registered(db, *scope):
+                raise StoreError("publication_key_required")
+            return _insert_review(db, prior["snapshot"], {**prior["plan"], "app_revision": app_revision}, prior_review_id=prior_review_id)
 
     def get(self, project_id: str, target_id: str, review_id: str) -> dict:
         with self._store._connect() as db:
             saved = db.execute(
                 f"""
-                SELECT {_DETAIL_COLUMNS}
+                SELECT {_DETAIL_COLUMNS}, EXISTS (
+                    SELECT 1 FROM redrag.web_publication_reviews p
+                    WHERE (p.project_id,p.target_id,p.review_id)=(r.project_id,r.target_id,r.prior_review_id)
+                        AND p.created_at>clock_timestamp()-interval '30 days'
+                ) AS prior_available
                 FROM redrag.web_publication_reviews r WHERE (r.project_id,r.target_id,r.review_id)=(%s,%s,%s) AND {_RECENT}
                 """,
                 (project_id, target_id, _id(review_id)),

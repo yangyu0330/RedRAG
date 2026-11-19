@@ -257,3 +257,17 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```powershell
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --launch-from-web --recheck --llama-server $rrLlamaServer --model $rrLocalModel
 ```
+
+## #74 저장된 F4 계획으로 새 검토 준비
+
+- 완료된 원문·인용 검토에서 재검사 앱 개정을 선택한다. 같은 프로젝트·등록 대상에서 기존 독립 정책 개정의 계정을 확인한 뒤 문서·자료 개정과 네 경계·역할 조합을 복제한다. 새 요청 ID 4개로 계획 지문을 갱신하고 이전 검토 링크를 저장한다. 검토의 관측과 판정은 각각 저장된다.
+- PostgreSQL 17.11의 스키마 22→23 갱신에서 기존 완료 검토의 계획과 결과가 유지됐다. 검토의 이전 서명 재제출, 확인 실패한 계정, 미완료 부모, 다른 소유자를 거부했다. 부모의 보관 기간이 지나면 링크가 끊기고 자식의 판정은 유지됐다.
+- Edge 157.0.4341.60에서 같은 정상 앱의 원문·인용 허용과 거부를 각각 두 번 관측했다. 실제 HTTPS 요청 8건, 경계별 PASS 8건, 새 요청 ID 4개, 이전 기록의 재제출 400, 다른 소유자 404를 확인했다. 웹과 PostgreSQL 재시작 후에도 링크와 두 결과를 비교했다. 완료한 시험은 15.297초였으며 모델 호출은 0회였다. [브라우저 기록](../../experiments/m2_workspace/results/browser-publication-linked-recheck.json)
+- 첫 DB 재시작 시험에서는 Docker가 호스트 포트를 재배정해 이전 주소의 연결이 끊겼다. 재시작 직후 새 루프백 포트를 확인해 연결을 갱신했다. 이번 브라우저 실증은 정상 앱의 같은 개정을 사용했다. 실제 원문·인용 결함의 수정 전후 관측은 [#27](https://github.com/yangyu0330/RedRAG/issues/27)에서 추적한다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p test_web_publication_reviews.py -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_publication_review --compare
+```
+
+DB 재시작 검증은 실행 함수의 `between_servers` 콜백에서 격리 DB를 재시작한 뒤 새 루프백 포트로 연결 문자열을 반환한다.

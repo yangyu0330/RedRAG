@@ -194,6 +194,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             return _page("원문·인용 증거 확인", '<p class="error" role="alert">현재 계획의 서명과 증거 형식을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code == "invalid_publication_comparison":
             return _page("원문·인용 비교 확인", '<p class="error" role="alert">완료된 두 검토를 이전과 이후 순서로 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "publication_recheck_unavailable":
+            return _page("원문·인용 재검사 확인", '<p role="alert">완료된 검토와 같은 등록 대상에서 해당 정책 개정의 테스트 계정을 확인하세요.</p>', status=409)
         if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy", "invalid_observation_profile"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
@@ -351,6 +353,14 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
             forbidden=request.cookies.get(_COOKIE),
         )
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{review_id}", status_code=303)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/publication/{review_id}/recheck")
+    async def prepare_publication_recheck(project_id: str, target_id: str, review_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request, {"app_revision"})
+        child = await run_in_threadpool(
+            publication_reviews.prepare_recheck, project_id, target_id, registered.endpoint_fingerprint, review_id, fields["app_revision"],
+        )
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{child}", status_code=303)
 
     @app.get("/projects/{project_id}/connections/{target_id}/observations")
     def observation_profiles(project_id: str, target_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
