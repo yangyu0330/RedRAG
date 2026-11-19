@@ -35,8 +35,8 @@ class IdentityHandler(DirectHandler):
 
 
 @contextmanager
-def identity_app():
-    with TemporaryDirectory() as directory, DirectServer(("127.0.0.1", 0), IdentityHandler) as server:
+def identity_app(handler=IdentityHandler):
+    with TemporaryDirectory() as directory, DirectServer(("127.0.0.1", 0), handler) as server:
         private_key = ec.generate_private_key(ec.SECP256R1())
         subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "RedRAG local test app")])
         now = datetime.now(timezone.utc)

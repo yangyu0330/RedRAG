@@ -55,6 +55,7 @@ def profile_detail(project_id, target_id, saved):
     )
     return (
         f'<p><a href="{base}">출처 관측 설정</a></p>'
+        f'<p><a href="{base}/{show(saved["fingerprint"])}/reviews">정상 요청 출처 검증</a></p>'
         f'<h2>{show(profile["profile_id"])}</h2>'
         f'<p>출처 설정 등록됨 · 실행 증거 미확인</p><dl>{header}</dl>'
         + table(("독립 정책 ID", "개정", "정책 지문"), policy_rows)

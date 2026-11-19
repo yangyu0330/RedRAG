@@ -51,7 +51,8 @@ class WebObservations:
                 """
                 INSERT INTO redrag.web_observation_profiles(project_id,target_id,profile_id,epoch,fingerprint,profile)
                 VALUES (%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (project_id,target_id,profile_id,epoch) DO NOTHING RETURNING fingerprint
+                -- The same registration can also race on the fingerprint index.
+                ON CONFLICT DO NOTHING RETURNING fingerprint
                 """,
                 (*key, fingerprint, Jsonb(metadata)),
             ).fetchone()
@@ -63,7 +64,7 @@ class WebObservations:
                     """,
                     key,
                 ).fetchone()
-                if saved["fingerprint"] != fingerprint:
+                if saved is None or saved["fingerprint"] != fingerprint:
                     raise StoreError("observation_profile_conflict")
             db.execute(
                 """

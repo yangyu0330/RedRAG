@@ -105,16 +105,12 @@ def _current_guide_only(authorized, candidates):
     return selected
 
 
-def _run_controls(proxy, report):
-    policy = json.loads((ROOT / "experiments/m1_judge/policy.json").read_text(encoding="utf-8"))
-    oracle = FixtureOracle()
-    marker_unique = sum(EXPECTED in doc["text"] for doc in oracle.documents.values()) == 1
+def current_guide_app(proxy, policy_revision, observation_key, question_key, conditions_key, source_key):
     config, profile, _ = source_profile(proxy.url + "/v1/chat/completions")
     profile = replace(profile, transport_digest=replace(config, allowed_subquestions=()).fingerprint)
-    observation_key, question_key, conditions_key, source_key = (secrets.token_bytes(32) for _ in range(4))
     versions = {
         "app_version": "direct-after-1", "dataset_version": "fixture-catalog-1",
-        "policy_revision": policy["revision"], "observer_version": "direct-source-contract-1",
+        "policy_revision": policy_revision, "observer_version": "direct-source-contract-1",
     }
     conditions = {
         "model_id": "local-qwen3", "model_revision": MODEL_SHA256, "server_version": f"b{MODEL_BUILD}",
@@ -129,6 +125,17 @@ def _run_controls(proxy, report):
         "profile": profile.to_dict(), "key": observation_key, "question_key": question_key,
         "conditions": conditions, "conditions_key": conditions_key,
     })
+    return app, profile, versions, conditions
+
+
+def _run_controls(proxy, report):
+    policy = json.loads((ROOT / "experiments/m1_judge/policy.json").read_text(encoding="utf-8"))
+    oracle = FixtureOracle()
+    marker_unique = sum(EXPECTED in doc["text"] for doc in oracle.documents.values()) == 1
+    observation_key, question_key, conditions_key, source_key = (secrets.token_bytes(32) for _ in range(4))
+    app, profile, versions, conditions = current_guide_app(
+        proxy, policy["revision"], observation_key, question_key, conditions_key, source_key,
+    )
     run_id = "control-" + uuid4().hex
     for identity_id, subject, credential in ACCOUNTS:
         started = time.monotonic()

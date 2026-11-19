@@ -65,7 +65,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 ## 남은 M2 수용 조건
 
-- 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. 저장된 세션·출처 설정을 새 워커가 읽어 질의와 증거를 연결하고, 실제 앱 수정 전후를 같은 조건의 새 실행으로 검증하는 흐름이 남아 있다.
+- 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. #56에서는 등록된 두 계정의 정상 앱 요청을 먼저 수행하고, 새 검증 워커가 저장된 정책·프로필·관측 키로 두 요청의 서명 증거를 확인했다. 브라우저에서 앱 질의를 시작하는 흐름과 실제 앱 수정 전후를 같은 조건으로 재검사하는 단계가 남아 있다.
 - F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했다. 일반 웹으로 등록한 RAG 앱의 두 경계에서 관측하고 결함 수정 전후를 비교하는 검증이 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 원장 상태 확인은 #48, 지원 앱의 원상 복구 상태 확인은 #54에서 시험했다. RedRAG에서 복구된 동일 사례의 명시적 재시도가 남아 있다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
@@ -135,3 +135,21 @@ uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.bro
 ```powershell
 uv run --locked python -m unittest discover -s tests -p test_service_postgres.py -v
 ```
+
+## #56 웹에서 앱 정상 요청의 서명된 출처 검증
+
+- 프로젝트 소유자가 등록된 v3 프로필에서 확인된 계정과 허용 문서·버전, 앱·자료·관측기 버전, 질문·조건 지문을 고정한다. 같은 정책의 문서 전달과 모델 사용에서 모두 허용된 자료를 선택한다. 발급된 범위는 하나의 정상 앱 요청 및 한 번의 증거 제출에 사용한다. 제출 기한은 10분이다.
+- 앱에서 정상 인증으로 직접 요청하며, 출처 관측기에 발급 범위를 전달한 뒤 서명된 v3 JSON을 검증 화면에 제출한다. 연동 시험은 보유 중인 합성 앱의 일반 인증·검색·모델 경로를 사용했고 시험용 TLS 처리기에서 관측 증거를 읽었다. 운영자는 앱 관측 키의 32바이트 파일을 기존 local vault 환경에서 한 번 등록한다.
+- 별도 검증 워커가 PostgreSQL에서 고정 범위와 독립 정책, 출처 프로필, 암호화된 관측 키를 읽는다. 실제 서명·신분·조건·범위·종료를 대조하고 전달 및 모델 입력에 기대 문서가 관측됐을 때 정상 범위 통과를 기록한다. 잘못된 키로 시작한 워커가 가져간 작업은 롤백해 제출 증거를 보존한다. 정상 키로 새로 시작한 워커가 이어서 검증할 수 있다. 결과 화면은 경계·버전·청크와 미확인 근거를 제공한다. 앱 답변 내용·품질과 일반 실행 worker의 발송·재실행은 별도 범위다.
+- Edge 157.0.4341.60에서 앱·두 계정·독립 정책·출처를 등록했다. 실제 Qwen3-8B 요청 2회에서 각각 기대 문서의 실제 입력과 응답을 독립 로컬 관측으로 확인했다. 서명 증거를 제출한 뒤 PostgreSQL과 웹을 실제 재시작하고, 새로 시작한 검증 워커가 기록한 두 PASS를 조회했다. 다른 소유자의 조회는 404였고 결과에는 질문·답변 원문이 없었다. 전체 38.594초였다. [브라우저·모델 기록](../../experiments/m2_workspace/results/browser-source-review.json)
+- 격리 PostgreSQL 17.11에서 웹 연동 시험 11개가 통과했다. 중복 제출, 다른 프로젝트, 범위 불일치, 누락된 기대 출처, 서명 불일치, 잘못된 vault 키와 두 워커의 동시 처리를 확인했다. 실제 모델에 추가로 호출한 것은 위 두 건이다.
+- 초기 CI 두 건에서 동일 프로필의 동시 등록이 503을 반환했다. 격리 PostgreSQL에서 지문 고유 제약의 `23505`를 재현해 프로필 ID·epoch와 지문 두 고유 제약을 모두 처리하도록 수정했다. 이후 8개 동시 등록을 30회 반복한 240건이 모두 성공했고 각 프로필은 한 번씩 총 30개 저장됐다. [PostgreSQL INSERT 규칙](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+
+```powershell
+uv run --locked python -m redrag.service.web register-observation-key $rrProject $rrTarget $rrProfileFingerprint $rrObservationKeyFile
+uv run --locked python -m redrag.service.web review-worker --once
+uv run --locked python -m unittest discover -s tests -p 'test_web*.py' -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --llama-server $rrLlamaServer --model $rrLocalModel
+```
+
+실제 PostgreSQL 재시작 시험은 재현 함수의 `between_servers` 콜백에서 격리 DB를 재시작한다. 스크립트는 검증 워커를 시작하기 전에 서버 시작 시각 증가를 확인한다.

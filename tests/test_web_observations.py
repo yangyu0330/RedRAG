@@ -81,11 +81,11 @@ class WebObservationPostgresTests(unittest.TestCase):
                 duplicate = fields["profile"].replace('"epoch":', '"epoch":"another", "epoch":')
                 self.assertEqual(post(owner, scope, dict(fields, profile=duplicate)).status_code, 400)
 
-                with ThreadPoolExecutor(max_workers=2) as pool:
-                    replies = list(pool.map(lambda _: post(owner, scope, fields), range(2)))
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    replies = list(pool.map(lambda _: post(owner, scope, fields), range(4)))
                 detail = f"{scope}/{profile.fingerprint}"
                 self.assertEqual([(response.status_code, response.headers.get("location")) for response in replies],
-                                 [(303, detail)] * 2)
+                                 [(303, detail)] * 4)
                 changed = json.dumps(dict(raw, transport_digest="c" * 64))
                 self.assertEqual(post(owner, scope, dict(fields, profile=changed)).status_code, 409)
                 linked = post(owner, scope, dict(fields, policy=f"{policy['policy_id']}/new-policy"))
