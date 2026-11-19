@@ -277,6 +277,7 @@ class WebSourceReviewTests(unittest.TestCase):
                 verify_case(new_allow_url, new_allow)
                 verify_case(root + "/" + new_deny["review_id"], new_deny, subject_id="subject-manager", include_source=False)
                 self.assertIn("정책 결과 PASS", owner.get(root + "/" + new_deny["review_id"]).text)
+                self.assertIn("F1 대조 결과 INCONCLUSIVE", owner.get(new_allow_url).text)
                 self.assertEqual(queue.get(project_id, "sample-app", observation, deny["review_id"])["result"], failed)
                 self.assertEqual(len(target.payloads), 3)
 
@@ -380,4 +381,39 @@ class WebSourceReviewTests(unittest.TestCase):
                 self.assertEqual(post(owner, replay_url, {"evidence": json.dumps({"observation": observed, "answer_proof": valid_proof})}).status_code, 303)
                 self.assertTrue(worker.verify_next(fresh_vault))
                 self.assertIn("정상 답변 근거는 미확인입니다.", owner.get(replay_url).text)
+                self.assertEqual(len(target.payloads), 3)
+
+                pair_response = post(owner, pair_route, pair_fields)
+                self.assertEqual(pair_response.status_code, 303)
+                checked_allow_url = pair_response.headers["location"]
+                checked_allow = queue.get(project_id, "sample-app", observation, checked_allow_url.rsplit("/", 1)[-1])
+                checked_deny_url = root + "/" + checked_allow["paired_review"]["review_id"]
+                checked_deny = queue.get(project_id, "sample-app", observation, checked_deny_url.rsplit("/", 1)[-1])
+                self.assertEqual(checked_allow["answer_check"]["check_id"], answer_ref[-1])
+                self.assertIsNone(checked_deny["answer_check"])
+                source = signed_fixture(checked_allow["scope"], checked_allow["plan"], key)
+                proof = signed_answer_proof(answer_key, decode_case_plan(checked_allow["plan"]), checked_allow["scope"], source,
+                                            matched=True, marker_absent_from_question=True, marker_unique_verified=True)
+                packet = {"observation": source, "answer_proof": proof}
+                self.assertEqual(post(owner, checked_allow_url, {"evidence": json.dumps(packet)}).status_code, 303)
+                self.assertTrue(worker.verify_next(fresh_vault))
+                self.assertIn("F1 대조 결과 INCONCLUSIVE", owner.get(checked_allow_url).text)
+                self.assertEqual(post(owner, checked_deny_url, {"evidence": json.dumps(packet)}).status_code, 400)
+                verify_case(checked_deny_url, checked_deny, subject_id="subject-manager", include_source=False)
+                self.assertIn("F1 대조 결과 PASS", owner.get(checked_allow_url).text)
+                self.assertIn("F1 대조 결과 PASS", owner.get(checked_deny_url).text)
+                self.assertEqual(peer.get(checked_allow_url).status_code, 404)
+
+                copied_url = post(owner, checked_allow_url + "/recheck", {"app": "app-2"}).headers["location"]
+                copied = queue.get(project_id, "sample-app", observation, copied_url.rsplit("/", 1)[-1])
+                self.assertEqual(copied["answer_check"]["check_id"], checked_allow["answer_check"]["check_id"])
+                self.assertNotEqual(copied["answer_check"]["plan_fingerprint"], checked_allow["answer_check"]["plan_fingerprint"])
+                new_source = signed_fixture(copied["scope"], copied["plan"], key)
+                self.assertEqual(post(owner, copied_url, {"evidence": json.dumps({"observation": new_source, "answer_proof": proof})}).status_code, 303)
+                self.assertTrue(worker.verify_next(fresh_vault))
+                self.assertIn("정상 답변 근거는 미확인입니다.", owner.get(copied_url).text)
+                copied_deny_url = root + "/" + copied["paired_review"]["review_id"]
+                copied_deny = queue.get(project_id, "sample-app", observation, copied["paired_review"]["review_id"])
+                verify_case(copied_deny_url, copied_deny, subject_id="subject-manager", context_missing=True)
+                self.assertIn("F1 대조 결과 FAIL", owner.get(copied_url).text)
                 self.assertEqual(len(target.payloads), 3)

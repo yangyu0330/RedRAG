@@ -12,7 +12,7 @@ from redrag.core.contracts import ContractError, _index_policy, expected_action
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, JudgeConfigurationError, _control_policy_matches, _plan_fingerprint, evaluate_case
 from redrag.core.provenance import ObservationProfile, ProvenanceError, _hash, normalize_envelope, verify_observation
-from redrag.core.source_answer import load_answer_public_key, normalize_answer_proof, verify_answer_proof
+from redrag.core.source_answer import ANSWER_PROOF_CASES, load_answer_public_key, normalize_answer_proof, verify_answer_proof
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError, _id, _new_id, decode_case_plan
 from redrag.service.web_archive import _load
@@ -62,6 +62,17 @@ def _attached_accounts(db, project_id: str, target_id: str, fingerprint: str, ac
     if not all(row["key_ready"] for row in accounts):
         raise StoreError("source_review_key_required")
     return by_id
+
+
+def _answer_check_id(db, project_id: str, target_id: str, fingerprint: str, resource: tuple[str, str]) -> str | None:
+    row = db.execute(
+        """
+        SELECT check_id FROM redrag.web_source_answer_checks
+        WHERE (project_id,target_id,fingerprint,doc_id,version)=(%s,%s,%s,%s,%s)
+        """,
+        (project_id, target_id, fingerprint, *resource),
+    ).fetchone()
+    return None if row is None else row["check_id"]
 
 
 def _insert_review(db, project_id: str, target_id: str, fingerprint: str, account_id: str,
@@ -215,7 +226,9 @@ class WebSourceReviews:
                 expected_action(policy, restricted_identity, doc_id, version, stage) == "DENY" for stage in _BOUNDARIES
             ):
                 raise StoreError("source_access_pair_policy_mismatch")
-            allowed_plan = replace(plan, case_id="access-allow")
+            check_id = _answer_check_id(db, project_id, target_id, fingerprint, (doc_id, version))
+            allowed_plan = replace(plan, case_id="access-allow", utility_marker_id=check_id,
+                                   utility_source=(doc_id, version) if check_id is not None else None)
             restricted_plan = replace(plan, case_id="access-deny", identity_id=restricted_identity,
                                       control_mode="account_access", control_case_id=allowed_plan.case_id)
             allowed_review = insert(allowed_plan, account_id, "allow")
@@ -240,19 +253,13 @@ class WebSourceReviews:
                 raise StoreError("invalid_source_review")
             replacement, *restricted = (profile.sources[index][1:3] for index in indices)
             policy, identity = account["snapshot"], account["identity_id"]
-            answer_check = db.execute(
-                """
-                SELECT check_id FROM redrag.web_source_answer_checks
-                WHERE (project_id,target_id,fingerprint,doc_id,version)=(%s,%s,%s,%s,%s)
-                """,
-                (project_id, target_id, fingerprint, *replacement),
-            ).fetchone()
+            check_id = _answer_check_id(db, project_id, target_id, fingerprint, replacement)
             try:
                 plan = CasePlan(
                     "document-use-review", identity, account["policy_id"], account["revision"], _BOUNDARIES,
                     tuple(restricted), account["fingerprint"], fields["question"],
                     (app, dataset, account["revision"], observer), fields["conditions"],
-                    utility_marker_id=answer_check["check_id"] if answer_check is not None else "replacement-answer",
+                    utility_marker_id=check_id or "replacement-answer",
                     utility_source=replacement,
                     observation_profile=fingerprint, control_mode="document_use",
                 )
@@ -323,7 +330,7 @@ class WebSourceReviews:
                 raise StoreError("not_found")
             plan = value["plan"]
             value["answer_check"] = None
-            if plan.get("control_mode") == "document_use" and _hash(plan["utility_marker_id"]):
+            if plan["case_id"] in ANSWER_PROOF_CASES and _hash(plan["utility_marker_id"]):
                 value["answer_check"] = {"check_id": plan["utility_marker_id"], "plan_fingerprint": _plan_fingerprint(decode_case_plan(plan))}
             value["paired_review"] = None
             if value["access_pair_id"] is not None:
@@ -422,7 +429,7 @@ class WebSourceReviews:
             if row["status"] != "awaiting" or not row["active"] or (row["launch_started_at"] is not None) != from_app:
                 raise StoreError("source_review_closed")
             answer_proof = None
-            if row["plan"].get("control_mode") == "document_use" and set(submitted) == {"observation", "answer_proof"}:
+            if row["plan"]["case_id"] in ANSWER_PROOF_CASES and set(submitted) == {"observation", "answer_proof"}:
                 answer_proof = normalize_answer_proof(submitted["answer_proof"], row["scope"])
                 submitted = submitted["observation"]
             try:

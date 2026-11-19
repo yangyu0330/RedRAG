@@ -105,7 +105,8 @@ def _current_guide_only(authorized, candidates):
     return selected
 
 
-def current_guide_app(proxy, policy_revision, observation_key, question_key, conditions_key, source_key):
+def current_guide_app(proxy, policy_revision, observation_key, question_key, conditions_key, source_key, *,
+                      model_documents=_current_guide_only):
     config, profile, _ = source_profile(proxy.url + "/v1/chat/completions")
     profile = replace(profile, transport_digest=replace(config, allowed_subquestions=()).fingerprint)
     versions = {
@@ -121,7 +122,7 @@ def current_guide_app(proxy, policy_revision, observation_key, question_key, con
         "observer_config": versions["observer_version"], "app_config": versions["app_version"],
         "comparison_key_version": "ephemeral-1",
     }
-    app = DirectApp(proxy.url, proxy.key, source_key, versions, _current_guide_only, provenance={
+    app = DirectApp(proxy.url, proxy.key, source_key, versions, model_documents, provenance={
         "profile": profile.to_dict(), "key": observation_key, "question_key": question_key,
         "conditions": conditions, "conditions_key": conditions_key,
     })

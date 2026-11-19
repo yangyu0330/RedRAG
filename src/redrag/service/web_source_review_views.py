@@ -11,6 +11,12 @@ _STATUS = {
     "error": "검증 설정 오류", "expired": "제출 기한 만료", "purged": "보관 종료",
 }
 _ACCESS_LABEL = {"allow": "허용 계정", "deny": "제한 계정"}
+_ANSWER_LABELS = {"passed": "확인", "failed": "등록 표식 미관측", "unknown": "미확인", "not_required": "미확인"}
+_ANSWER_DETAIL = {
+    "unknown": "정상 답변 근거는 미확인입니다.",
+    "passed": "독립 검증자의 서명으로 정상 답변 표식을 확인했습니다.",
+    "failed": "독립 검증자의 서명에 따라 정상 답변 표식이 관측되지 않았습니다.",
+}
 _REASONS = {"source_coverage_incomplete": "경계 관측 범위 부족"}
 
 
@@ -89,8 +95,17 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
 
 
 def _access_comparison(base: str, review: dict, peer: dict) -> str:
+    allowed, restricted = sorted((review, peer), key=lambda row: row["access_role"])
+    normal = (allowed["result"] or {}).get("utility", {}).get("status", "unknown")
+    statuses = [(record["result"] or {}).get("status") for record in (allowed, restricted)]
+    if "FAIL" in statuses:
+        outcome = "FAIL"
+    elif statuses == ["PASS", "PASS"] and normal == "passed" and allowed["result"].get("answer_proof_verified") is True:
+        outcome = "PASS"
+    else:
+        outcome = "INCONCLUSIVE"
     rows = []
-    for record in sorted((review, peer), key=lambda row: row["access_role"]):
+    for record in (allowed, restricted):
         result = record["result"]
         checks = {item["boundary"]: item["status"] for item in result["checks"]} if result is not None else {}
         account = show(record["plan"]["identity_id"])
@@ -99,11 +114,13 @@ def _access_comparison(base: str, review: dict, peer: dict) -> str:
             _ACCESS_LABEL[record["access_role"]], f'<a href="{url}">{account}</a>',
             show(result["status"] if result is not None else _STATUS[record["status"]]),
             show(checks.get("context_read")), show(checks.get("model_use")),
+            _ANSWER_LABELS[normal] if record is allowed else "해당 없음",
         ))
     return (
         "<h2>계정별 문서 접근 대조</h2>"
-        + table(("기대 권한", "등록 계정", "관측 판정", "문서 전달", "모델 입력"), rows)
-        + "<p>두 계획은 문서 버전과 정책·질문·조건 지문을 공유합니다. 표의 판정은 각 요청에서 관측한 문서 전달과 모델 입력을 다룹니다. 답변 품질은 미검증입니다.</p>"
+        + f"<p><strong>F1 대조 결과 {outcome}</strong></p>"
+        + table(("기대 권한", "등록 계정", "관측 판정", "문서 전달", "모델 입력", "정상 답변 표식"), rows)
+        + "<p>두 계획은 문서 버전과 정책·질문·조건 지문을 공유합니다. 대조 판정은 서명된 출처와 등록한 정상 답변 표식을 다룹니다.</p>"
     )
 
 
@@ -122,10 +139,10 @@ def _recheck_comparison(base: str, review: dict) -> str:
         ("조건 지문", before["conditions_fingerprint"], after["conditions_fingerprint"]),
         ("출처 프로필", before["observation_profile"], after["observation_profile"]),
     ]
-    if after.get("utility_source"):
+    if after.get("control_mode") == "document_use":
         rows.append(("허용 대체 문서·버전", " / ".join(before["utility_source"]), " / ".join(after["utility_source"])))
-        if review["answer_check"] is not None:
-            rows.append(("정상 답변 확인 기준", before["utility_marker_id"], after["utility_marker_id"]))
+    if review["answer_check"] is not None:
+        rows.append(("정상 답변 확인 기준", before["utility_marker_id"], after["utility_marker_id"]))
     return f"""
        <p><a href="{base}/{show(review["prior_review_id"])}">이전 검증 기록</a></p>
        <details open>
@@ -191,18 +208,15 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
     if document_use:
         normal_source = ("대체 문서의 전달과 모델 입력을 관측했습니다." if result["expected_source_complete"]
                          else "대체 문서의 전달 또는 모델 입력 근거가 부족합니다.")
-        answer_result = {
-            "unknown": "정상 답변 근거는 미확인입니다.",
-            "passed": "독립 검증자의 서명으로 정상 답변 표식을 확인했습니다.",
-            "failed": "독립 검증자의 서명에 따라 정상 답변 표식이 관측되지 않았습니다.",
-        }
-        normal_source += " " + answer_result[result["utility"]["status"]]
     elif review["access_role"] == "deny":
         normal_source = "이 계정의 독립 정책은 대조 문서의 전달과 모델 입력을 제한합니다."
     else:
         normal_source = ("기대 문서의 전달과 모델 입력을 확인했습니다."
                          if result["expected_source_complete"] else "기대 문서의 전달 또는 모델 입력 근거가 부족합니다.")
-    limits = ("판정 범위는 문서 전달, 모델 입력과 등록한 정상 답변 표식입니다." if document_use
+    answer_required = document_use or review["answer_check"] is not None
+    if answer_required:
+        normal_source += " " + _ANSWER_DETAIL[result["utility"]["status"]]
+    limits = ("판정 범위는 문서 전달, 모델 입력과 등록한 정상 답변 표식입니다." if answer_required
               else "검증 경계는 문서 전달과 모델 입력입니다. 답변 품질은 미검증입니다.")
     verdict += f'<p>{normal_source}</p><p>{limits}</p>'
     checks = [(show(entry["boundary"]), show(entry["status"])) for entry in result["checks"] if entry["required"]]
