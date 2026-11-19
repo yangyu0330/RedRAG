@@ -65,7 +65,7 @@ uv run --locked python -m redrag.service.web serve --port 8787
 
 ## 남은 M2 수용 조건
 
-- 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44에서 검증했다. 등록 세션과 관측기로 실제 질의·증거를 연결하는 워커 실행, 검사→실제 앱 수정→같은 조건의 새 실행 및 F1/F2 대표 실제 모델 검증이 남아 있다. 저장된 결과 검토와 실제 앱 새 실행을 기록에서 구분한다.
+- 승인된 로컬 앱의 URL·매핑·계정 등록과 신분 확인은 #44, 독립 정책에 연결되는 v3 출처 프로필 등록은 #52에서 검증했다. 저장된 세션·출처 설정을 새 워커가 읽어 질의와 증거를 연결하고, 실제 앱 수정 전후를 같은 조건의 새 실행으로 검증하는 흐름이 남아 있다.
 - F4 원문·인용의 정상 응답은 #50의 격리 앱에서 확인했다. 일반 웹으로 등록한 RAG 앱의 두 경계에서 관측하고 결함 수정 전후를 비교하는 검증이 남아 있다.
 - [#23](https://github.com/yangyu0330/RedRAG/issues/23)의 응답 유실 후 원장 상태 확인은 #48에서 시험했다. 원상 복구와 명시적 재시도 검증까지 이슈를 열어 둔다.
 - 검증 환경은 Python 3.12.10, PostgreSQL 17.11, Edge 157.0.4341.60이다. 브라우저·저장 계약 검증의 실제 모델 호출은 0회다. 정상 앱 모델 호출은 #46에 기록했다. 작업 전체의 사람 조작 시간은 미측정이다. 공개 전 외부 개발자 연동 [#10](https://github.com/yangyu0330/RedRAG/issues/10)과 HTTPS 시험 배포 [#21](https://github.com/yangyu0330/RedRAG/issues/21)가 남아 있다.
@@ -110,4 +110,16 @@ uv run --locked python -m unittest discover -s tests -p test_service_postgres.py
 
 ```powershell
 uv run --locked python -m unittest discover -s tests -p test_f4_review.py -v
+```
+
+## #52 앱에 v3 출처 프로필 등록
+
+- 프로젝트의 앱 연결에서 출처 관측 설정을 연다. 등록된 앱의 독립 정책 개정을 선택하고 `ObservationProfile.to_dict()` 형식의 프로필 JSON을 붙여 넣는다. 설정에는 원천 네임스페이스, 원천 행별 문서 버전·청크, 스냅샷·전송 설정 지문 및 관측 키 ID가 들어간다. [v3 출처 계약](SOURCE_PROVENANCE.md)
+- 문서·버전은 선택한 정책에 존재해야 한다. 프로필 ID·epoch의 내용과 지문은 등록 후 고정한다. 같은 프로필을 다른 정책 개정에 연결할 수 있으며, 출처나 전송 설정을 바꾸면 새 epoch 또는 프로필 ID가 필요하다. 실제 검증 키는 별도 입력 경로로 공급한다. 화면은 실행 증거를 미확인으로 표시한다.
+- 격리된 PostgreSQL 17.11에서 웹 회귀 10개가 통과했다. 다른 프로젝트·대상, 미등록 버전·추가 필드·중복 JSON 키, 동시 등록·불변성, 개정 연결과 같은 프로필의 지문 보존을 확인했다. Edge 157.0.4341.60에서는 기존 합성 스냅샷 7행 등록과 미등록 버전 오류, 다른 소유자의 404를 확인했다. 웹과 PostgreSQL을 실제 재시작한 뒤 같은 프로필을 조회했다. 전체 11.469초, 신분 확인 GET 6회, 대상 POST 및 모델 호출 0회였다. [브라우저 기록](../../experiments/m2_workspace/results/browser-source-profile.json)
+- 아래 브라우저 명령은 웹 프로세스를 재시작한다. PostgreSQL 검증에서는 브라우저 검증 함수의 `between_servers` 콜백에서 시험용 DB를 재시작하고, 이전과 새 서버 시작 시각을 비교했다.
+
+```powershell
+uv run --locked python -m unittest discover -s tests -p 'test_web*.py' -v
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_identity_check
 ```
