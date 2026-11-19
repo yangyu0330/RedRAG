@@ -246,3 +246,14 @@ PostgreSQL 재시작 시험은 브라우저 함수에 `between_servers` 콜백�
 uv run --locked python -m unittest discover -s tests -p test_web_postgres.py -v
 uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_checks
 ```
+
+## #72 정상 F2 재검사의 초기 상태와 실제 모델 대조
+
+- Edge 157.0.4341.60과 PostgreSQL 17.11에서 두 등록 계정으로 이전 요청과 연결된 재검사를 수행했다. 이전과 새 앱 인스턴스가 실제로 읽은 원천 자료 7개와 출처 프로필이 같았다. 각 계정의 두 Qwen3-8B 모델 요청 바이트가 같고 실제 사용량의 캐시 토큰은 0이었다. 새 관측 요청·세션과 워커 처리를 네 건에서 각각 확인했다.
+- 요청 전에 현재 버전·구버전·폐기 문서를 독립 정책 대조에 고정했다. 4건 모두 구버전의 검색 후보 도달, 현재 버전 단독 모델 전달, 정상 답변과 정책 PASS를 확인했다. 폐기 문서는 자료에 등록되어 있었고 이 질문의 검색 후보에는 도달하지 않았다. 브라우저의 출처 검토와 실험에서 별도로 검증한 F2 정상 대조 결과를 기록했다.
+- 전체 53.328초에 실제 모델 응답 4회를 받았다. 브라우저 자동화에서 로그인·프로젝트 생성 0.828초, 앱·계정·정책·출처 등록 2.594초, 운영자 키 등록 1.140초를 측정했다. 최초 요청 대기는 5.297초와 5.437초, 재검사 대기는 5.500초와 5.469초였다. 운영자가 사전에 테스트 사용자, 로컬 앱 주소·TLS 인증서, 보호 저장 키를 준비했다. 해당 준비와 모델 시작은 브라우저 등록 시간에 포함되지 않는다.
+- 앱 인스턴스는 같은 실험 서버에서 교체했다. 의도한 앱 변경은 관측 응답의 JSON 직렬화 선택이었다. 웹 서비스는 재시작했고 PostgreSQL은 이 시험 동안 유지했다. 실제 권한 결함의 수정 전후를 검증하려면 등록 앱의 해당 기록이 필요하다. [실행 기록](../../experiments/m2_workspace/results/browser-normal-recheck-state.json) · [M2 추적](https://github.com/yangyu0330/RedRAG/issues/27)
+
+```powershell
+uv run --locked --with playwright==1.56.0 python -m experiments.m2_workspace.browser_source_review --launch-from-web --recheck --llama-server $rrLlamaServer --model $rrLocalModel
+```
