@@ -3,6 +3,7 @@
 import json
 
 from redrag.service.web_observations import PAGE_SIZE
+from redrag.service.web_guidance import RECHECK_GUIDANCE, finding_guidance, reason_guidance
 from redrag.service.web_runs import show, table
 
 
@@ -17,7 +18,6 @@ _ANSWER_DETAIL = {
     "passed": "독립 검증자의 서명으로 정상 답변 표식을 확인했습니다.",
     "failed": "독립 검증자의 서명에 따라 정상 답변 표식이 관측되지 않았습니다.",
 }
-_REASONS = {"source_coverage_incomplete": "경계 관측 범위 부족"}
 
 
 def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews: list[dict], key_ready: bool, page: int) -> str:
@@ -219,6 +219,13 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
     limits = ("판정 범위는 문서 전달, 모델 입력과 등록한 정상 답변 표식입니다." if answer_required
               else "검증 경계는 문서 전달과 모델 입력입니다. 답변 품질은 미검증입니다.")
     verdict += f'<p>{normal_source}</p><p>{limits}</p>'
+    if review["access_role"] != "deny" and not result["expected_source_complete"]:
+        verdict += "<p>허용 문서가 실제 요청에서 선택됐는지 확인하고, 해당 문서의 전달·모델 입력 증거를 함께 수집하세요.</p>"
+    if answer_required and result["utility"]["status"] in {"failed", "unknown"}:
+        verdict += (
+            "<p>허용된 정상 요청의 답변과 등록 표식을 확인하세요. "
+            "독립 답변 검증자의 서명·요청 연결 및 표식의 고유성을 확인한 뒤 다시 검사하세요.</p>"
+        )
     checks = [(show(entry["boundary"]), show(entry["status"])) for entry in result["checks"] if entry["required"]]
     verdict += table(("사용 경계", "판정"), checks)
     if result["observed_sources"]:
@@ -228,14 +235,17 @@ def source_review_view(base: str, review: dict, *, normal_available: bool = Fals
         )
     if result["findings"]:
         verdict += "<h2>위반</h2>" + table(
-            ("경계", "문서", "버전", "규칙"),
-            (tuple(show(finding[field]) for field in ("boundary", "doc_id", "version", "policy_rule_id"))
+            ("경계", "문서", "버전", "규칙", "수정 시 확인할 사항"),
+            ((*[show(finding[field]) for field in ("boundary", "doc_id", "version", "policy_rule_id")],
+              show(finding_guidance(finding["boundary"])))
              for finding in result["findings"]),
         )
+        verdict += f'<p>{show(RECHECK_GUIDANCE)}</p>'
     if result["uncertainties"]:
         verdict += "<h2>미확인 근거</h2>" + table(
-            ("경계", "문서", "버전", "이유"),
-            ((*[show(reason[field]) for field in ("boundary", "doc_id", "version")], show(_REASONS.get(reason["code"], reason["code"])))
+            ("경계", "문서", "버전", "사유 코드", "이유", "다음 확인"),
+            ((*[show(reason[field]) for field in ("boundary", "doc_id", "version", "code")],
+              *[show(value) for value in reason_guidance(reason["code"])])
              for reason in result["uncertainties"]),
         )
     if review["access_pair_id"] is None or (peer is not None and peer["result"] is not None):

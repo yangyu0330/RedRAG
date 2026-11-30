@@ -175,6 +175,12 @@ class WebSourceReviewTests(unittest.TestCase):
                     result = owner.get(url).text
                     self.assertIn("정책 결과 INCONCLUSIVE", result)
                     self.assertIn(problem, result)
+                    if report_key != key:
+                        self.assertIn("서명 또는 요청 연결 검증 실패", result)
+                        self.assertIn("등록한 관측 키 개정", result)
+                        self.assertNotIn("수정 시 확인할 사항", result)
+                    else:
+                        self.assertIn("허용 문서가 실제 요청에서 선택", result)
                 self.assertTrue(all(path == "/whoami" for path, _ in target.requests))
 
                 target.payloads, target.key, target.mode = [], key, "normal"

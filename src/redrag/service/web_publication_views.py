@@ -3,6 +3,7 @@
 import json
 
 from redrag.service.web_observations import PAGE_SIZE
+from redrag.service.web_guidance import RECHECK_GUIDANCE, finding_guidance, reason_guidance
 from redrag.service.web_publication_reviews import CONTROL_FIELDS
 from redrag.service.web_runs import show, table
 
@@ -12,24 +13,17 @@ _STATUS = {
     "awaiting": "증거 제출 대기", "expired": "제출 기한 만료", "scope_satisfied": "계획 범위 통과",
     "incomplete": "판정 근거 부족", "violations_found": "정책 위반 관측",
 }
-_REASON = {
-    "source_bytes_confirmed": "원문과 등록 버전 확인",
-    "citation_reference_confirmed": "인용 참조와 등록 버전 확인",
-    "withholding_confirmed": "자료 미제공 확인",
-    "target_absent": "앱에 해당 기능 없음",
-    "setup_incomplete": "검사 설정 미완료",
-    "path_not_reached": "대상 경로 미도달",
-    "evidence_missing": "관측 근거 없음",
-    "http_status_only": "HTTP 상태만 관측",
-    "document_name_only": "문서 이름만 관측",
-    "invalid_record": "관측 기록 형식 오류",
-    "ambiguous_request": "요청 연결이 중복되거나 모호함",
-    "request_scope_mismatch": "계획의 요청 ID와 불일치",
-    "authenticated_identity_mismatch": "인증된 신분 또는 테넌트 불일치",
-    "document_version_mismatch": "문서 ID 또는 버전 불일치",
-    "evidence_does_not_match_boundary": "원문·인용 경계의 확인 근거 불일치",
-}
 _UTILITY = {"passed": "동작 확인", "failed": "동작 실패", "unknown": "확인 불가", "not_required": "해당 없음"}
+
+
+def _next_check(check: dict) -> str:
+    if check["policy_status"] == "FAIL":
+        return finding_guidance(check["boundary"])
+    if check["utility"] == "failed":
+        return "허용 계정의 정상 사용이 차단됐습니다. 해당 문서·버전의 원문 또는 인용 제공 기능을 복구하고 제한 계정도 함께 재검사하세요."
+    if check["policy_status"] == "INCONCLUSIVE":
+        return reason_guidance(check["reason"])[1]
+    return "—"
 
 
 def publication_list(base: str, app_path: str, accounts: list, reviews: list, key_ready: bool, page: int) -> str:
@@ -116,8 +110,8 @@ def publication_detail(base: str, saved: dict) -> str:
         rows = [
             (
                 _BOUNDARY[row["boundary"]], show(row["identity_id"]), show(row["expected"]),
-                show(row["policy_status"]), show(_UTILITY[row["utility"]]), show(_REASON[row["reason"]]),
-                show(row["request_id"]),
+                show(row["policy_status"]), show(_UTILITY[row["utility"]]), show(reason_guidance(row["reason"])[0]),
+                show(row["request_id"]), show(_next_check(row)),
             )
             for row in result["checks"]
         ]
@@ -127,10 +121,14 @@ def publication_detail(base: str, saved: dict) -> str:
             )
             for row in result["findings"]
         ]
-        record_issues = "".join(f'<li>{show(_REASON[issue])}</li>' for issue in result["record_issues"])
-        detail = table(("경계", "계정", "기대", "정책 결과", "정상 기능", "근거", "요청 ID"), rows)
+        record_issues = "".join(
+            f'<li>{show(reason_guidance(issue)[0])} · <code>{show(issue)}</code>: {show(reason_guidance(issue)[1])}</li>'
+            for issue in result["record_issues"]
+        )
+        detail = table(("경계", "계정", "기대", "정책 결과", "정상 기능", "근거", "요청 ID", "다음 확인"), rows)
         if findings:
             detail += "<h2>정책 위반 근거</h2>" + table(("경계", "계정", "독립 정책 규칙", "요청 ID"), findings)
+            detail += f'<p>{show(RECHECK_GUIDANCE)}</p>'
         if record_issues:
             detail += f"<ul>{record_issues}</ul>"
         detail += f"""
@@ -180,11 +178,12 @@ def publication_comparison(base: str, earlier: dict, later: dict) -> str:
         previous, current = old_checks[slot], new_checks[slot]
         row = [_BOUNDARY[boundary], slot[1]]
         for check in (previous, current):
-            row.extend((show(check["policy_status"]), _UTILITY[check["utility"]], _REASON[check["reason"]]))
+            row.extend((show(check["policy_status"]), _UTILITY[check["utility"]], show(reason_guidance(check["reason"])[0])))
+        row.append(show(_next_check(current)))
         rows.append(row)
     observed = table((
         "경계", "기대", "이전 판정", "이전 정상 기능", "이전 근거",
-        "이후 판정", "이후 정상 기능", "이후 근거",
+        "이후 판정", "이후 정상 기능", "이후 근거", "이후 다음 확인",
     ), rows)
     return f"""
       <p><a href="{base}">원문·인용 검토 목록</a></p>

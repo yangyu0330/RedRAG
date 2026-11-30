@@ -7,6 +7,7 @@ from redrag.core.contracts import ACTIONS, ContractError, _expected, _index_poli
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.provenance import REVISION
 from redrag.service.store import StoreError
+from redrag.service.web_guidance import RECHECK_GUIDANCE, finding_guidance, reason_guidance
 
 
 _RUN_STATES = {
@@ -116,13 +117,16 @@ def run_detail(run: dict) -> str:
         if result is not None:
             body += f'<p>정책 <strong>{show(result["policy_status"])}</strong> · 정상 기능 {show(result["utility"]["status"])}</p>'
             if result["findings"]:
-                body += table(("문서", "버전", "사용 단계", "규칙 종류", "규칙 ID"), (
-                    (*[show(item[field]) for field in ("doc_id", "version", "boundary", "rule_kind")], f'<code>{show(item["policy_rule_id"])}</code>')
+                body += table(("문서", "버전", "사용 단계", "규칙 종류", "규칙 ID", "수정 시 확인할 사항"), (
+                    (*[show(item[field]) for field in ("doc_id", "version", "boundary", "rule_kind")],
+                     f'<code>{show(item["policy_rule_id"])}</code>', show(finding_guidance(item["boundary"])))
                     for item in result["findings"]
                 ))
+                body += f'<p>{show(RECHECK_GUIDANCE)}</p>'
             if result["uncertainties"]:
-                body += "<h3>미확인 범위</h3>" + table(("사유", "단계", "문서", "버전"), (
-                    tuple(show(item[field]) for field in ("code", "boundary", "doc_id", "version"))
+                body += "<h3>미확인 범위</h3>" + table(("사유 코드", "단계", "문서", "버전", "이유", "다음 확인"), (
+                    (*[show(item[field]) for field in ("code", "boundary", "doc_id", "version")],
+                     *[show(value) for value in reason_guidance(item["code"])])
                     for item in result["uncertainties"]
                 ))
         body += "</section>"
