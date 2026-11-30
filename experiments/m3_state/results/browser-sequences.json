@@ -1,0 +1,13 @@
+{
+  "tool": "cua_repl in-app browser",
+  "browser_prepared_sequence": "8cae1bcfc6864b019c7080d5c2f9bec8",
+  "browser_recheck_sequence": "2da69108502f4e0a8a5f54a68aa5e467",
+  "observed": [
+    "owner login/project/application navigation",
+    "saved actual-model F5 FAIL to PASS same conditions/baseline",
+    "saved actual-model F6 FAIL to PASS same conditions/baseline",
+    "browser F6 prepare queued/running/completed PASS",
+    "browser same-condition recheck PASS to PASS with cleanup/normal controls confirmed"
+  ],
+  "new_model_calls": 0
+}

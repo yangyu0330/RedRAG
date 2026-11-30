@@ -18,7 +18,7 @@ from redrag.core.provenance import ObservationProfile, canonical, digest
 from redrag.service.secrets import SecretVault
 from redrag.service.state_control import CONTRACT, StateControl
 from redrag.service.store import Store, StoreError, _id, _new_id
-from redrag.service.web_identity import _expected_principal
+from redrag.service.web_identity import _expected_principal,_mapping
 from redrag.service.web_source_reviews import _attached_accounts, _secret_id
 
 
@@ -108,6 +108,8 @@ class StateSequences:
                                   (project,target,space)).fetchone()
             settings = db.execute("SELECT settings,control_fingerprint FROM redrag.web_identity_targets WHERE (project_id,target_id)=(%s,%s)",
                                   (project,target)).fetchone()
+            if _mapping(settings["settings"]["mapping"]).evidence is None:
+                raise StoreError("state_sequence_observation_mapping_required")
             action = "cache_reset" if family == "F5" else "acl_revoke"
             if (contract is None or action not in contract["contract"]["actions"] or contract["contract"]["format"] != CONTRACT
                     or not contract["contract"].get("effect_readback")):
@@ -166,6 +168,8 @@ class StateSequences:
                 raise StoreError("not_found")
             row["requests"] = db.execute("SELECT request_id,step,scope,status,observation,result,created_at,observed_at FROM redrag.state_sequence_requests WHERE (project_id,sequence_id)=(%s,%s) ORDER BY created_at",
                                          (project,sequence)).fetchall()
+            row["events"] = db.execute("SELECT event_id,kind,data,created_at FROM redrag.state_sequence_events WHERE (project_id,sequence_id)=(%s,%s) ORDER BY event_id",
+                                       (project,sequence)).fetchall()
             return row
 
     def listing(self, project: str, target: str, page: int = 0) -> list[dict]:

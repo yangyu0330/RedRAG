@@ -95,10 +95,18 @@ class LocalIdentityEndpoint:
             raise StoreError("invalid_configuration")
 
     def _request(self, method: str, path: str, deadline: float, *, credential: str | None,
-                 payload: bytes | None = None, limit: int = 0) -> tuple[int, bytes]:
+                 payload: bytes | None = None, limit: int = 0, observation_headers: dict | None = None) -> tuple[int, bytes]:
         connection = http.client.HTTPSConnection("127.0.0.1", self._port, context=self._tls, timeout=_remaining(deadline))
         connection.set_debuglevel(0)
         headers = {"Connection": "close", "Accept-Encoding": "identity"}
+        if observation_headers is not None:
+            if (type(observation_headers) is not dict or len(observation_headers) > 24
+                    or any(type(name) is not str or not re.fullmatch(r"X-RedRAG-[A-Za-z-]{1,64}",name)
+                           or type(value) is not str or len(value) > 4096 or not re.fullmatch(r"[\x20-\x7e]+",value)
+                           for name,value in observation_headers.items())
+                    or sum(len(k)+len(v) for k,v in observation_headers.items()) > 8192):
+                raise ConnectorError("invalid_configuration")
+            headers.update(observation_headers)
         if credential is not None:
             headers["Authorization"] = "Bearer " + credential
         if payload is not None:

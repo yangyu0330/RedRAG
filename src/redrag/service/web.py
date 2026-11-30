@@ -7,6 +7,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import getpass
 import hashlib
+import json
 from html import escape
 import logging
 import os
@@ -27,6 +28,9 @@ from redrag.service.preference_retries import request_preference_retry
 from redrag.service.state_readbacks import attempt_recovery_history
 from redrag.service.state_control import LocalStateEndpoint, StateControl, StateWorker
 from redrag.service.web_state_views import operation_view, operations_view
+from redrag.service.state_sequences import StateSequences
+from redrag.service.state_sequence_worker import StateSequenceWorker
+from redrag.service.web_sequence_views import FIELDS,sequence_list,sequence_detail
 from redrag.service.store import Store, StoreError
 from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
@@ -122,6 +126,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     source_reviews = WebSourceReviews(store)
     publication_reviews = WebPublicationReviews(store)
     state_control = StateControl(store)
+    sequences = StateSequences(store)
     if state_worker is not None and state_worker.control.store is not store:
         raise StoreError("invalid_configuration")
 
@@ -349,6 +354,58 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             raise StoreError("invalid_configuration")
         await run_in_threadpool(registered.register_account, project_id, target_id, credential=credential, **fields)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}", status_code=303)
+
+    def saved_sequence(project_id,target_id,sequence_id):
+        row = sequences.detail(project_id,sequence_id)
+        if row["target_id"] != target_id:
+            raise StoreError("not_found")
+        return row
+
+    @app.get("/projects/{project_id}/connections/{target_id}/state-sequences")
+    def list_sequences(project_id: str,target_id: str,page: int = Query(0,ge=0,le=1000000),user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        policies,profiles = observations.list_for_target(project_id,target_id,0)
+        with store._connect() as db:
+            accounts = db.execute("SELECT account_id,identity_id,policy_revision FROM redrag.web_identity_accounts WHERE (project_id,target_id)=(%s,%s) AND check_status='verified' ORDER BY identity_id",(project_id,target_id)).fetchall()
+            spaces = db.execute("SELECT space_id FROM redrag.state_spaces WHERE (project_id,target_id)=(%s,%s) ORDER BY space_id",(project_id,target_id)).fetchall()
+        base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
+        return _page("캐시·문서 권한 검사",sequence_list(base,sequences.listing(project_id,target_id,page),accounts,profiles,spaces,policies,page),user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/state-sequences")
+    async def prepare_sequence(project_id: str,target_id: str,request: Request,registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request,FIELDS,limit=65536)
+        try:
+            execution = json.loads(fields.pop("execution_conditions"))
+            wait,seconds = int(fields.pop("wait_seconds")),int(fields.pop("run_seconds"))
+        except (ValueError,TypeError):
+            raise StoreError("invalid_form") from None
+        profile = fields.pop("profile")
+        fields["unique_marker"] = fields["unique_marker"] == "yes"
+        sequence = await run_in_threadpool(sequences.prepare,registered.vault,project_id,target_id,profile,
+            **fields,execution_conditions=execution,wait_seconds=wait,run_seconds=seconds)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/state-sequences/{sequence}",status_code=303)
+
+    @app.get("/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}")
+    def view_sequence(project_id: str,target_id: str,sequence_id: str,user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        row = saved_sequence(project_id,target_id,sequence_id)
+        previous = saved_sequence(project_id,target_id,row["prior_sequence_id"]) if row["prior_sequence_id"] else None
+        base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
+        return _page("상태 변화 검사 기록",sequence_detail(base,row,previous),user=user)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}/cancel")
+    def cancel_sequence(project_id: str,target_id: str,sequence_id: str,user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        saved_sequence(project_id,target_id,sequence_id)
+        sequences.cancel(project_id,sequence_id)
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}",status_code=303)
+
+    @app.post("/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}/recheck")
+    async def recheck_sequence(project_id: str,target_id: str,sequence_id: str,request: Request,registered: WebIdentity = Depends(identity_workspace)):
+        saved_sequence(project_id,target_id,sequence_id)
+        fields = await _form(request,{"app_version"})
+        child = await run_in_threadpool(sequences.recheck,project_id,sequence_id,fields["app_version"])
+        return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/state-sequences/{child}",status_code=303)
 
     @app.post("/projects/{project_id}/connections/{target_id}/accounts/{account_id}/check")
     def verify_connection_account(project_id: str, target_id: str, account_id: str, registered: WebIdentity = Depends(identity_workspace)):
@@ -621,6 +678,8 @@ def main():
     state_parser.add_argument("--effect-readback",action="store_true")
     recovery_parser = subcommands.add_parser("state-recovery-worker")
     recovery_parser.add_argument("--once",action="store_true")
+    sequence_parser = subcommands.add_parser("state-sequence-worker")
+    sequence_parser.add_argument("--once",action="store_true")
     args = parser.parse_args()
     try:
         conninfo = os.environ.get("REDRAG_WEB_DATABASE_URL", "")
@@ -674,6 +733,17 @@ def main():
                 if args.once:
                     break
                 time.sleep(1)
+        elif args.command == "state-sequence-worker":
+            identity = _local_identity(store)
+            state = _local_state_worker(store,identity)
+            if identity is None or state is None:
+                raise StoreError("state_contract_unavailable")
+            worker = StateSequenceWorker(StateSequences(store),identity,state)
+            if args.once:
+                print("Sequence recorded" if worker.run_one() else "No sequence queued")
+            else:
+                import threading
+                worker.serve(threading.Event())
         elif args.command == "review-worker":
             reviews, vault = WebSourceReviews(store), _local_vault(store)
             if args.once:

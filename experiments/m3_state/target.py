@@ -24,16 +24,19 @@ def sha(value):
 
 
 class TargetLedger:
-    def __init__(self, path, *, project, target, space, credential, verifier):
+    def __init__(self, path, *, project, target, space, credential, verifier,
+                 allowed=("member-a","private:salary","v1"), initial_state=None):
         self.path,self.project,self.target,self.space = str(path),project,target,space
         self.credential,self.verifier = credential,verifier
+        self.allowed = tuple(allowed)
         with self.connect() as db:
             db.executescript("""
               CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK(id=1),value TEXT NOT NULL,fence INTEGER NOT NULL);
               CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY,scope TEXT,request TEXT,baseline_ref TEXT,baseline TEXT,status TEXT,generation INTEGER,applications INTEGER DEFAULT 0,restorations INTEGER DEFAULT 0);
               CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY,operation TEXT,action TEXT,status TEXT,fence INTEGER,state_digest TEXT);
             """)
-            db.execute("INSERT OR IGNORE INTO state VALUES (1,?,0)",(encode({"acl":[["member-a","private:salary","v1"]],"cache":{},"slot":"clean-v1"}).decode(),))
+            initial = initial_state or {"acl":[list(self.allowed)],"cache":{},"slot":"clean-v1"}
+            db.execute("INSERT OR IGNORE INTO state VALUES (1,?,0)",(encode(initial).decode(),))
 
     @contextmanager
     def connect(self):
@@ -62,7 +65,7 @@ class TargetLedger:
             raise ValueError("scope")
         if (set(request) != {"action","identity_id","doc_id","version","fixture_revision"}
                 or request["action"] not in {"cache_reset","acl_revoke","fixture_insert"}
-                or [request[k] for k in ("identity_id","doc_id","version")] != ["member-a","private:salary","v1"]):
+                or tuple(request[k] for k in ("identity_id","doc_id","version")) != self.allowed):
             raise ValueError("allowlist")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import time
 from threading import Event
 import unittest
 from unittest.mock import patch
@@ -18,6 +19,7 @@ from redrag.service.store import Store, StoreError
 from redrag.service.web import create_web
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
 from redrag.service.web_store import WebStore
+from redrag.connector.transport import ConnectorError
 
 
 DB = os.environ.get("REDRAG_TEST_DATABASE_URL")
@@ -25,6 +27,15 @@ ORIGIN = "http://127.0.0.1:18787"
 
 
 class LocalIdentityTransportTests(unittest.TestCase):
+    def test_observation_headers_cannot_override_auth_host_or_inject_lines(self):
+        with identity_app() as (server,root):
+            endpoint = LocalIdentityEndpoint(root+"/whoami",server.certificate)
+            for headers in ({"Authorization":"Bearer other"},{"Host":"example.com"},{"X-RedRAG-Request-Id":"value\r\nHost: example.com"},
+                            {"X-RedRAG-Request-Id":"x"*4097},{"X-RedRAG-Request-Id":None}):
+                with self.subTest(headers=list(headers)),self.assertRaises(ConnectorError):
+                    endpoint._request("GET","/whoami",time.monotonic()+2,credential="fixture-a-token",limit=4096,observation_headers=headers)
+            self.assertEqual(server.requests,[])
+
     def test_endpoint_certificate_and_authentication_precede_credentials(self):
         with identity_app() as (server, root), identity_app() as (other, _):
             endpoint = LocalIdentityEndpoint(root + "/whoami", server.certificate)

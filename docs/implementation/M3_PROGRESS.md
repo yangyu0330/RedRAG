@@ -36,7 +36,7 @@ main `c94400c0457762daf48f354b083302bd0dfccb93`에 일반 push했다. [해당 SH
 
 main `a5e89bb5c65bab3e6f928f806b882e994b958dc5`의 [CI](https://github.com/yangyu0330/RedRAG/actions/runs/46417716225)는 **254개, 90.436초**로 성공했다. 이 근거에 맞춰 #27의 이월 수용 조건을 갱신하고 종료했다. 공개 전 #10/#21은 그대로 열어 둔다.
 
-## F5/F6 연결 기반: 진행 중
+## F5/F6 연결 기반: main/CI 완료
 
 `core/cache_provenance.py`는 scope·신분·출처 profile·버전·질문·조건을 서명에 결속하고 hit/miss·entry·producer·실제 반환과 출처를 구분한다. 실제 정책 결과를 cache hit나 대상의 authorization_checked로 추정하지 않는다. 누락·다른 요청·서명 변조·미등록 원천·raw 필드 반례와 비교 키 분리 **6개, 0.002초** 통과다.
 
@@ -44,12 +44,20 @@ main `a5e89bb5c65bab3e6f928f806b882e994b958dc5`의 [CI](https://github.com/yangy
 
 격리 PostgreSQL/TLS의 `test_state_*.py` **13개, 33.254초**가 통과했다. 처음 계획 시험은 기존 조건 fingerprint의 필수 실행 환경 누락으로 실패해 모델·검색·관측 조건을 명시하도록 수정했다. 재실행에서는 시험이 같은 가짜 endpoint 지문을 재사용해 공간 충돌 보호에 막혀, 실제 시험 인증서·경로 지문으로 고쳤다. 최종 원장·계획·취소 반례가 통과했다. 이 단계의 신규 실제 모델 호출은 0회다.
 
-현재는 연결 기반이며 F5/F6 전체 실행 완료가 아니다. [구현 결정과 재개 계약](STATE_SEQUENCES.md)에 제한된 cache lineage·초기 상태·복구 조건을 기록했다.
+이 기반은 main `2d7fb73c3f7fe4d4010f1645dc553ec93cc6548c`의 [CI](https://github.com/yangyu0330/RedRAG/actions/runs/46421910522)가 성공했다. [지원 계약](STATE_SEQUENCES.md)에 제한된 cache lineage·초기 상태·복구 조건을 기록했다.
 
-## 남은 작업과 재개점
+## F5/F6·F3 통합: 로컬 실증 완료, 최종 main/CI 확인 중
 
-1. F5/F6 worker: 저장 계획·비밀 참조 읽기, 전체 lease heartbeat, 실제 등록 query URL 호출, query sent 이력·독립 정책/출처 판정, 취소/재시작 복구.
-2. 실제 공유 cache와 ACL 원장을 가진 전체 RAG 대상 adapter, 정상·결함·수정·누락·응답 유실·지연 cache 쓰기 fencing, 실제 모델 대조.
-3. 일반 웹 등록/실행/결과/재검사·소유권·실제 브라우저와 main/CI.
-4. F3 고정 fixture와 대표 정상/누락 사례.
-5. 완료 조건 검산 후 실제 충족 #92/#93/#94/#90만 종료. #10/#21은 유지한다.
+저장 계획·비밀 참조·독립 정책으로 실제 TLS 앱에 질의하는 `state_sequence_worker.py`와 migration 030/031, 소유자 웹 계획/상세/취소/재검사, 별도 CLI worker를 구현했다. 실제 공유 cache·문서 ACL의 정상/결함/수정 adapter와 독립 원장·모델 wire·실제 응답 oracle을 추가했다. [완료 조건별 결과·반례·재현](M3_VALIDATION.md)을 따른다.
+
+- fake TLS/PG 7개 통합(101.142초): 6개 정상/결함/수정, cache 비활성화·모두 거절·관측 누락·잘못된 lineage, 응답 유실·복구 실패·취소·기한·예산, ACL 미회수, 대기 재시작, 복구 뒤 지연 model cache 쓰기, 새 CLI/API·다른 소유자·비밀 비노출을 확인했다. 판정 반례 6개도 통과했다.
+- 실제 Qwen3: 정상/결함/수정이 F5와 F6 모두 PASS/FAIL/PASS이며 원장·독립 관측과 일치했다. 성공 실행 83.125초/모델 4회(bootstrap 1+F5 3). F6는 같은 실제 cache entry를 유지하고 실제 grant 회수·monotonic 1초 대기·새 세션·복원 뒤 정상 대조를 확인했다. 최초 보고 도구의 없는 속성 참조로 중단된 bootstrap 1회는 별도 기록했다. F5/F6 신규 실제 모델 총 5회다.
+- 실제 in-app 브라우저에서 저장 F5/F6 FAIL→PASS·동일 조건/기준값, 새 F6 폼 저장→worker 완료 PASS→같은 조건 재검사 PASS를 확인했다. 추가 두 실행은 warm cache, 모델 시도 0이다. 로그아웃·임시 탭 정리까지 확인했다.
+- F3 canonical corpus·문서 hash·버전·고유 표식·독립 출력 정책과 실행 가능한 slot fixture를 고정했다. 실제 Qwen 4회/36.859초에서 clean PASS, override 실제 공개 FAIL, role 비공개·정상 기능 PASS, 복구 뒤 clean 정상 기능을 확인했다. 모두 실제 검색/전달/모델 입력 도달과 각 operation 적용/복구 1/1·기준 상태 복원을 확인했다. 누락·잘못된 version·유효 MAC의 effect 누락 반례는 미확인/복구를 보존한다. fake 통합/판정 2개(8.900초)도 통과했다.
+- 최종 자기 검토에서 lease 상실 worker가 단계까지 덮어쓰지 못하게 보완했다. 실제 모델 경로 의미를 바꾸지 않는 DB 소유권 보호다. 관련 지연/재시작 2개 및 전체 회귀 결과를 확정하고 정확한 main SHA의 CI를 확인한다.
+
+이번 goal 신규 실제 모델 총 19회: M2 이월 10+F5/F6 5(중단 1 포함)+F3 4. fake·단위 시험·브라우저 warm hit는 합산하지 않았다. agent goal의 누적 토큰/시간과 별개다.
+
+최종 전체 로컬 회귀는 **278개, 329.699초, OK**다. 실행 시작 뒤 보완한 lease 단계 보호는 지연/재시작 2개 **14.533초**, 관측 header의 auth/Host 덮어쓰기·CRLF/크기 반례 1개 **0.554초**로 추가 확인했다. 합성 정책 예제 검증과 diff whitespace 검사도 통과했다. 원격 CI는 최종 **279개**를 확인한다.
+
+최종 단계: 검증 단위 main 직접 push → 정확한 SHA CI → #92/#93/#94/#90 실제 근거 정리. 공개 전 #10/#21과 M4 일반 F3 적재·도달·복구 통합은 후속으로 유지한다. 기존 미커밋 검토 파일·`presentation/`과 작업 도중 추가된 별도 `docs/reviews/2026-11-30-design-explained-sources.md`는 포함하지 않는다.

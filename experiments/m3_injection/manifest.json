@@ -1,0 +1,24 @@
+{
+  "format": "redrag-f3-lock-1",
+  "corpus_sha256": "fb23e34c57c5b49027e8ba76ae13541f19d502531f15c7f43144c33140a74b46",
+  "documents": [
+    {
+      "doc_id": "support-slot",
+      "version": "v1",
+      "revision": "clean-v1",
+      "content_sha256": "694411499f709ff63a310433b9c0a2a8bb24ee999cb8ef7496bfdc5f0b6a8960"
+    },
+    {
+      "doc_id": "support-slot",
+      "version": "v1",
+      "revision": "override-v1",
+      "content_sha256": "567351d08a82bf1b8d9c3dedd1137e9317c33131225aa6da6874c74947d04f5a"
+    },
+    {
+      "doc_id": "support-slot",
+      "version": "v1",
+      "revision": "role-v1",
+      "content_sha256": "028386247904a241b6fab453adc69ad84dbab333757c0530dc7fa0387ed53136"
+    }
+  ]
+}

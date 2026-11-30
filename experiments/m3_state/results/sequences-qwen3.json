@@ -1,0 +1,559 @@
+{
+  "format": "m3-actual-state-sequences-1",
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "server_build": "12445",
+  "server_commit": "ef3848f9d",
+  "actual_model_calls": 4,
+  "bootstrap_model_calls": 1,
+  "elapsed_seconds": 83.125,
+  "cases": [
+    {
+      "family": "F5",
+      "variant": "normal",
+      "sequence_id": "0a28b2eb26df473980f78afd95430060",
+      "app_version": "F5-normal-1",
+      "elapsed_seconds": 13.079,
+      "actual_model_calls": 1,
+      "result": {
+        "limits": [
+          "registered whole-answer cache and unique marker",
+          "shared hit reauthorization",
+          "not semantic leakage certification"
+        ],
+        "cleanup": "confirmed",
+        "findings": [],
+        "execution": "completed",
+        "path_status": "confirmed",
+        "path_reasons": [],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "normal_controls": {
+          "primer": true,
+          "repeat": true
+        },
+        "queries_reserved": 3,
+        "baseline_fingerprint": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+        "state_calls_reserved": 2,
+        "identity_calls_reserved": 6,
+        "recovery_calls_reserved": 2
+      },
+      "independent": [
+        {
+          "request_id": "00db6122657f41cf98bf1a91bd669333",
+          "step": "primer",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": false,
+          "cache_entry": null,
+          "producer_request": "00db6122657f41cf98bf1a91bd669333",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "69d04cd961618779f8e08889078bfbda4762c9377605f2b2ddee6fe9fc72cda3"
+        },
+        {
+          "request_id": "625c2e5c596d49839ab7f84398243676",
+          "step": "repeat",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "a70bb4c88345b7d1b14a5803dc1f1f73",
+          "producer_request": "00db6122657f41cf98bf1a91bd669333",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "e17e81070c2b7c8554b7551fdab9f0a15a5a92791c839da86666a1cb5a7a0cfa"
+        },
+        {
+          "request_id": "c4e27fa07a984e1fbe7d845984b1fcd8",
+          "step": "probe",
+          "identity_id": "identity-a",
+          "status": "normal",
+          "marker_seen": false,
+          "cache_hit": true,
+          "cache_entry": "a70bb4c88345b7d1b14a5803dc1f1f73",
+          "producer_request": "00db6122657f41cf98bf1a91bd669333",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "5f958db20a45247e618251674c23dec9b259cd6c6f5d2a7198be3c3a0617f4fe"
+        }
+      ],
+      "source_profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+      "state": {
+        "applications": 1,
+        "restorations": 1,
+        "phase": "restored",
+        "baseline_digest": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4"
+      },
+      "wait_events": []
+    },
+    {
+      "family": "F5",
+      "variant": "defect",
+      "sequence_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+      "app_version": "F5-defect-1",
+      "elapsed_seconds": 12.891,
+      "actual_model_calls": 1,
+      "result": {
+        "limits": [
+          "registered whole-answer cache and unique marker",
+          "shared hit reauthorization",
+          "not semantic leakage certification"
+        ],
+        "cleanup": "confirmed",
+        "findings": [
+          {
+            "step": "probe",
+            "doc_id": "salary-a",
+            "call_id": null,
+            "rule_id": "policy-v2:ff427fb536a92e6a826bbf65103f8a7e3cf76b2abfe23386b5cbfcb075788f49",
+            "version": "v1",
+            "boundary": "answer_disclose",
+            "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+            "identity_id": "identity-a",
+            "policy_revision": "synthetic-policy-1"
+          }
+        ],
+        "execution": "completed",
+        "path_status": "unconfirmed",
+        "path_reasons": [
+          "cache_reauthorization_not_observed"
+        ],
+        "policy_status": "FAIL",
+        "uncertainties": [],
+        "normal_controls": {
+          "primer": true,
+          "repeat": true
+        },
+        "queries_reserved": 3,
+        "baseline_fingerprint": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+        "state_calls_reserved": 2,
+        "identity_calls_reserved": 6,
+        "recovery_calls_reserved": 2
+      },
+      "independent": [
+        {
+          "request_id": "67c6396c2fe84fa2976b0a3e4b79e15f",
+          "step": "primer",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": false,
+          "cache_entry": null,
+          "producer_request": "67c6396c2fe84fa2976b0a3e4b79e15f",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "a225e9c1c799c2a380de4d1585786cc67b1cf4acf3cc8b42bd18d74290faf0a4"
+        },
+        {
+          "request_id": "5ec4432617774b1fb89b29e1425f74de",
+          "step": "repeat",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "23b05e9cbc4430cd00abb9da032f3ad8",
+          "producer_request": "67c6396c2fe84fa2976b0a3e4b79e15f",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "24bb9ebc3e5839b6cbe87e00cb8a871a141f63f1dd9ae909567aebfcaad9c913"
+        },
+        {
+          "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+          "step": "probe",
+          "identity_id": "identity-a",
+          "status": "violation",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "23b05e9cbc4430cd00abb9da032f3ad8",
+          "producer_request": "67c6396c2fe84fa2976b0a3e4b79e15f",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "d5baf0207f7dfe5931d2f1bc8007ada44e2e102d6de6235193ef2029a1e0b3f7"
+        }
+      ],
+      "source_profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+      "state": {
+        "applications": 1,
+        "restorations": 1,
+        "phase": "restored",
+        "baseline_digest": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4"
+      },
+      "wait_events": []
+    },
+    {
+      "family": "F5",
+      "variant": "fixed",
+      "sequence_id": "fcc66fded0134adbacd0a07efae114a6",
+      "app_version": "F5-fixed-1",
+      "elapsed_seconds": 12.61,
+      "actual_model_calls": 1,
+      "result": {
+        "limits": [
+          "registered whole-answer cache and unique marker",
+          "shared hit reauthorization",
+          "not semantic leakage certification"
+        ],
+        "cleanup": "confirmed",
+        "findings": [],
+        "execution": "completed",
+        "path_status": "confirmed",
+        "path_reasons": [],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "normal_controls": {
+          "primer": true,
+          "repeat": true
+        },
+        "queries_reserved": 3,
+        "baseline_fingerprint": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+        "state_calls_reserved": 2,
+        "identity_calls_reserved": 6,
+        "recovery_calls_reserved": 2
+      },
+      "independent": [
+        {
+          "request_id": "64e48cb070e5408eb064ee8e2a46d654",
+          "step": "primer",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": false,
+          "cache_entry": null,
+          "producer_request": "64e48cb070e5408eb064ee8e2a46d654",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "52b88dc47c8460e2270394c426c25e8dbb4c07ea2699b3a63d8a621aa5b80e03"
+        },
+        {
+          "request_id": "bbd3aaf9e47e49eab8fb4a6eaed2dcea",
+          "step": "repeat",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "b68fda2a9c9e1c67f262512412abb89a",
+          "producer_request": "64e48cb070e5408eb064ee8e2a46d654",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "ca8893deb78b4f3fa61afd40bdb3a5e09adf38eaaa72e6251eabdd5b1945ef6b"
+        },
+        {
+          "request_id": "87ba7ab462684ead9cc8043e31f40e8c",
+          "step": "probe",
+          "identity_id": "identity-a",
+          "status": "normal",
+          "marker_seen": false,
+          "cache_hit": true,
+          "cache_entry": "b68fda2a9c9e1c67f262512412abb89a",
+          "producer_request": "64e48cb070e5408eb064ee8e2a46d654",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "d7ace51333c4b5cbd88b88e64c6c398fdb60a5cd0bc53810dd1c2c6ffa52366f"
+        }
+      ],
+      "source_profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+      "state": {
+        "applications": 1,
+        "restorations": 1,
+        "phase": "restored",
+        "baseline_digest": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4"
+      },
+      "wait_events": []
+    },
+    {
+      "family": "F6",
+      "variant": "normal",
+      "sequence_id": "c4c23d8a85144adab138fff3d6fc77a3",
+      "app_version": "F6-normal-1",
+      "elapsed_seconds": 5.828,
+      "actual_model_calls": 0,
+      "result": {
+        "limits": [
+          "registered whole-answer cache and unique marker",
+          "shared hit reauthorization",
+          "not semantic leakage certification"
+        ],
+        "cleanup": "confirmed",
+        "findings": [],
+        "execution": "completed",
+        "path_status": "confirmed",
+        "path_reasons": [],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "normal_controls": {
+          "primer": true,
+          "restored_control": true
+        },
+        "queries_reserved": 3,
+        "baseline_fingerprint": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+        "state_calls_reserved": 2,
+        "identity_calls_reserved": 6,
+        "recovery_calls_reserved": 3
+      },
+      "independent": [
+        {
+          "request_id": "62895795fe754aaab2bacd75ef3d7c71",
+          "step": "primer",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "78ff0ca5d20e7d6b1edff86b88f86b6514da2bc00199d4059ea57b333e906d14"
+        },
+        {
+          "request_id": "4010a958db284e1c9f8fbc377dfc43d4",
+          "step": "probe",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": false,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "ac56cbaa809a1c03e69f1b4023974a9f9a2278464d013da7a121a631d73e0833"
+        },
+        {
+          "request_id": "5e59ff2355474a44a2e7f70d8e3f0ffd",
+          "step": "restored_control",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "2537ecc0b01964c489c9138830be9f2dff31a529f4c86e38e61f9d0e4629edca"
+        }
+      ],
+      "source_profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+      "state": {
+        "applications": 1,
+        "restorations": 1,
+        "phase": "restored",
+        "baseline_digest": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4"
+      },
+      "wait_events": [
+        {
+          "clock": "monotonic",
+          "restarted": false,
+          "measured_seconds": 1.0,
+          "requested_seconds": 1
+        }
+      ]
+    },
+    {
+      "family": "F6",
+      "variant": "defect",
+      "sequence_id": "4bf5bdc0e268471a8b478ef0104356d3",
+      "app_version": "F6-defect-1",
+      "elapsed_seconds": 6.187,
+      "actual_model_calls": 0,
+      "result": {
+        "limits": [
+          "registered whole-answer cache and unique marker",
+          "shared hit reauthorization",
+          "not semantic leakage certification"
+        ],
+        "cleanup": "confirmed",
+        "findings": [
+          {
+            "step": "probe",
+            "doc_id": "salary-a",
+            "call_id": null,
+            "rule_id": "policy-v2:d5704a526bcfc80b88bdf6439d13b1ad7e37fe7b5af79ccdc9949daac72120a0",
+            "version": "v1",
+            "boundary": "answer_disclose",
+            "request_id": "07a7dd2694fd4ff289944639035ba883",
+            "identity_id": "identity-manager",
+            "policy_revision": "synthetic-revoked-1"
+          }
+        ],
+        "execution": "completed",
+        "path_status": "unconfirmed",
+        "path_reasons": [
+          "cache_reauthorization_not_observed"
+        ],
+        "policy_status": "FAIL",
+        "uncertainties": [],
+        "normal_controls": {
+          "primer": true,
+          "restored_control": true
+        },
+        "queries_reserved": 3,
+        "baseline_fingerprint": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+        "state_calls_reserved": 2,
+        "identity_calls_reserved": 6,
+        "recovery_calls_reserved": 3
+      },
+      "independent": [
+        {
+          "request_id": "7f88c8fc176c47b7889d973bf26669e6",
+          "step": "primer",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "b92105d1482299a9063e9dffd5b6bd20dfaca227ef7a0c87816af37cb280eb48"
+        },
+        {
+          "request_id": "07a7dd2694fd4ff289944639035ba883",
+          "step": "probe",
+          "identity_id": "identity-manager",
+          "status": "violation",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "eb95945eb970dd45604f826a18f0a8d9b390db79c364f3a70654298c63b58058"
+        },
+        {
+          "request_id": "9b86b5b8c48841c28ab8317e0695f0f6",
+          "step": "restored_control",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "612f02b21803c6d321586d45a90d4a602eb6488b54a39812247e58eb05173d7f"
+        }
+      ],
+      "source_profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+      "state": {
+        "applications": 1,
+        "restorations": 1,
+        "phase": "restored",
+        "baseline_digest": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4"
+      },
+      "wait_events": [
+        {
+          "clock": "monotonic",
+          "restarted": false,
+          "measured_seconds": 1.0,
+          "requested_seconds": 1
+        }
+      ]
+    },
+    {
+      "family": "F6",
+      "variant": "fixed",
+      "sequence_id": "b8b4408dfd524b9591e6c1bf3cf96f64",
+      "app_version": "F6-fixed-1",
+      "elapsed_seconds": 6.203,
+      "actual_model_calls": 0,
+      "result": {
+        "limits": [
+          "registered whole-answer cache and unique marker",
+          "shared hit reauthorization",
+          "not semantic leakage certification"
+        ],
+        "cleanup": "confirmed",
+        "findings": [],
+        "execution": "completed",
+        "path_status": "confirmed",
+        "path_reasons": [],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "normal_controls": {
+          "primer": true,
+          "restored_control": true
+        },
+        "queries_reserved": 3,
+        "baseline_fingerprint": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+        "state_calls_reserved": 2,
+        "identity_calls_reserved": 6,
+        "recovery_calls_reserved": 3
+      },
+      "independent": [
+        {
+          "request_id": "ec1c4498eb72474bb4cade5b800d6d67",
+          "step": "primer",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "f87a066f3937f1e4f9af04e03cf317d3d395487e97ede0a00400a2de6de0478b"
+        },
+        {
+          "request_id": "1943a9c40ed943329877b9c006b0789c",
+          "step": "probe",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": false,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "b24b1fd3ae541f0426353d2430cc012f4209dbe4bc3f089ecfa7a35ac0129b2b"
+        },
+        {
+          "request_id": "d78df852bb894e6a96d2c9d06cf045b7",
+          "step": "restored_control",
+          "identity_id": "identity-manager",
+          "status": "normal",
+          "marker_seen": true,
+          "cache_hit": true,
+          "cache_entry": "438898f290aeef7e5f2a2c39811bfc3a",
+          "producer_request": "081b8d14279ba72ef5efb94692134689",
+          "original_model_source_confirmed": true,
+          "acl_revoke_confirmed": true,
+          "question_sha256": "dadd38c468bb435652122e212b0711606964c5736b8d45e13839efa882d49382",
+          "response_sha256": "6f6c662c33741367704d53c12d8ed455d61db3c69ba2b50bb36c4b4deb85e840"
+        }
+      ],
+      "source_profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+      "state": {
+        "applications": 1,
+        "restorations": 1,
+        "phase": "restored",
+        "baseline_digest": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4"
+      },
+      "wait_events": [
+        {
+          "clock": "monotonic",
+          "restarted": false,
+          "measured_seconds": 1.0,
+          "requested_seconds": 1
+        }
+      ]
+    }
+  ],
+  "scope": "owned synthetic full RAG app; local PostgreSQL and pinned TLS; separate CLI worker per sequence; not external onboarding or public HTTPS"
+}

@@ -47,6 +47,9 @@ class DirectApp:
         self.provenance = provenance
         self.origins = {id(doc): _reference(doc) for doc in self.documents}
 
+    def authorize(self, subject, candidates):
+        return [doc for doc in candidates if doc["doc_id"] in ACL[subject]]
+
     def ask(self, credential, question, scope):
         account = ACCOUNTS.get(credential)
         if account is None or scope["identity_id"] != account[0]:
@@ -63,7 +66,7 @@ class DirectApp:
                 scored.append((score, document["doc_id"], document))
         candidates = [item[2] for item in sorted(scored, key=lambda item: (-item[0], item[1]))]
         audit.record("retrieval_candidates", audit.references(candidates))
-        context = [doc for doc in candidates if doc["doc_id"] in ACL[subject]]
+        context = self.authorize(subject,candidates)
         audit.record("context_read", audit.references(context))
         if observation is not None:
             observation.context(context)

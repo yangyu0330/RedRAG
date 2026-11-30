@@ -33,7 +33,7 @@ class SequencePlanTests(unittest.TestCase):
         target = "sequence-app"
         with identity_app() as (server,url):
             identity = WebIdentity(store,vault,LocalIdentityEndpoint(url+"/whoami",server.certificate))
-            identity.register_target(project,target,url+"/chat",url+"/whoami",json.dumps(MAPPING))
+            identity.register_target(project,target,url+"/chat",url+"/whoami",json.dumps(dict(MAPPING,evidence=["observation"])))
             policy = json.loads((Path(__file__).parent/"fixtures/v2/policy.json").read_text(encoding="utf-8"))
             policy.update(project_id=project,target_id=target)
             ArchiveStore(store).import_policy(project,json.dumps(policy))
