@@ -24,7 +24,7 @@ def source_reviews_view(base: str, profile: dict, accounts: list[dict], reviews:
     link = f'<p><a href="{base.removesuffix("/reviews")}">출처 프로필</a></p>'
     rows = [
         (f'<a href="{base}/{show(row["review_id"])}">{show(row["review_id"])}</a>',
-         show(row["identity_id"]), show(_STATUS[row["status"]]), show(row["created_at"]))
+         show(row["identity_id"]), show(_STATUS.get(row["status"],row["status"])), show(row["created_at"]))
         for row in reviews[:PAGE_SIZE]
     ]
     history = table(("검증 ID", "계정", "상태", "생성 시각"), rows) if rows else "<p>저장된 검증이 없습니다.</p>"
@@ -158,7 +158,7 @@ def _resources_label(plan: dict) -> str:
 
 def source_review_view(base: str, review: dict, *, normal_available: bool = False) -> str:
     plan, result = review["plan"], review["result"]
-    status = _STATUS[review["status"]]
+    status = _STATUS.get(review["status"],review["status"])
     document_use = plan.get("control_mode") == "document_use"
     intro = (
         f'<p><a href="{base}">요청 검증 목록</a></p><p><strong>{show(status)}</strong></p>'

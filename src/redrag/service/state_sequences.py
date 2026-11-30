@@ -147,19 +147,23 @@ class StateSequences:
     def recheck(self, project: str, sequence: str, app_version: str) -> str:
         project,sequence,app_version = map(_id,(project,sequence,app_version))
         with self.store._connect() as db:
-            previous = db.execute("SELECT * FROM redrag.state_sequences WHERE (project_id,sequence_id)=(%s,%s) FOR SHARE",(project,sequence)).fetchone()
-            if previous is None:
-                raise StoreError("not_found")
-            state = db.execute("SELECT phase FROM redrag.state_operations WHERE (project_id,operation_id)=(%s,%s)",
-                               (project,previous["operation_id"])).fetchone()
-            if previous["status"] not in {"completed","interrupted"} or state is None or state["phase"] != "restored":
-                raise StoreError("state_sequence_recheck_unavailable")
-            plan = deepcopy(previous["plan"])
-            current,operation = _new_id(),_new_id()
-            plan.update(sequence_id=current,operation_id=operation)
-            plan["versions"]["app_version"] = app_version
-            self._insert(db,project,previous["target_id"],current,operation,plan,previous["run_seconds"],prior=sequence)
-            return current
+            return self._recheck(db,project,sequence,app_version)
+
+    def _recheck(self,db,project,sequence,app_version):
+        """Internal transaction hook for atomic bounded CI launch/idempotency."""
+        previous = db.execute("SELECT * FROM redrag.state_sequences WHERE (project_id,sequence_id)=(%s,%s) FOR SHARE",(_id(project),_id(sequence))).fetchone()
+        if previous is None:
+            raise StoreError("not_found")
+        state = db.execute("SELECT phase FROM redrag.state_operations WHERE (project_id,operation_id)=(%s,%s)",
+                           (project,previous["operation_id"])).fetchone()
+        if previous["status"] not in {"completed","interrupted"} or state is None or state["phase"] != "restored":
+            raise StoreError("state_sequence_recheck_unavailable")
+        plan = deepcopy(previous["plan"])
+        current,operation = _new_id(),_new_id()
+        plan.update(sequence_id=current,operation_id=operation)
+        plan["versions"]["app_version"] = _id(app_version)
+        self._insert(db,project,previous["target_id"],current,operation,plan,previous["run_seconds"],prior=sequence)
+        return current
 
     def detail(self, project: str, sequence: str) -> dict:
         with self.store._connect() as db:

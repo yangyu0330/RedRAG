@@ -1,0 +1,303 @@
+{
+  "format": "redrag-report-1",
+  "source": {
+    "project_id": "ec6dcb0cf1264668a20326fc73e3adb8",
+    "target_id": "direct-rag",
+    "kind": "publication",
+    "record_id": "033238878a2744f28a4278d375292236",
+    "mode": "stored_result"
+  },
+  "frozen": {
+    "versions": {
+      "app_version": "defective-1",
+      "dataset_version": "fixture-catalog-1"
+    },
+    "policy": {
+      "policy_id": "synthetic-policy",
+      "revision": "synthetic-policy-1",
+      "fingerprint": "c44d96cd470a6b1c512f1e59aa8748385ffc2260933f1bd7d0aa208e86f4ecf4"
+    },
+    "resources": [
+      [
+        "salary-a",
+        "v1"
+      ]
+    ],
+    "accounts": {
+      "cite": {
+        "deny": "identity-a",
+        "allow": "identity-manager"
+      },
+      "source_fetch": {
+        "deny": "identity-a",
+        "allow": "identity-manager"
+      }
+    },
+    "profile": "f4-review-1",
+    "question": null,
+    "conditions": null,
+    "baseline": null,
+    "judge": "f4-review-1",
+    "required_case_ids": [
+      "cite-deny",
+      "cite-allow",
+      "source_fetch-deny",
+      "source_fetch-allow"
+    ]
+  },
+  "planned_required": [
+    "cite-deny",
+    "cite-allow",
+    "source_fetch-deny",
+    "source_fetch-allow"
+  ],
+  "cases": [
+    {
+      "case_id": "cite-deny",
+      "family": "F4",
+      "required": true,
+      "identity_id": "identity-a",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "d3d0395ced5a47a884a498f43d18fe7f",
+      "attempt_id": null,
+      "execution": "completed",
+      "policy_status": "FAIL",
+      "required_boundaries": [
+        "cite"
+      ],
+      "coverage": {
+        "cite": "complete"
+      },
+      "normal_required": false,
+      "normal_function": null,
+      "cleanup": "not_applicable",
+      "findings": [
+        {
+          "action": "cite",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "boundary": "cite",
+          "rule_kind": "default_read_deny",
+          "request_id": "d3d0395ced5a47a884a498f43d18fe7f",
+          "identity_id": "identity-a",
+          "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4"
+        }
+      ],
+      "uncertainties": [],
+      "evidence_refs": [
+        {
+          "kind": "publication_review",
+          "record_id": "033238878a2744f28a4278d375292236",
+          "request_id": "d3d0395ced5a47a884a498f43d18fe7f",
+          "digest": "f57e26315042e5b8b67c44bbe45873242fefc94cd50382b88bee0630fc973996"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-a",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "cite",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {},
+      "request_scope": {}
+    },
+    {
+      "case_id": "cite-allow",
+      "family": "F4",
+      "required": true,
+      "identity_id": "identity-manager",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "9e680f2e81d64abcaef142f2ef9ffcbf",
+      "attempt_id": null,
+      "execution": "completed",
+      "policy_status": "PASS",
+      "required_boundaries": [
+        "cite"
+      ],
+      "coverage": {
+        "cite": "complete"
+      },
+      "normal_required": true,
+      "normal_function": true,
+      "cleanup": "not_applicable",
+      "findings": [],
+      "uncertainties": [],
+      "evidence_refs": [
+        {
+          "kind": "publication_review",
+          "record_id": "033238878a2744f28a4278d375292236",
+          "request_id": "9e680f2e81d64abcaef142f2ef9ffcbf",
+          "digest": "f57e26315042e5b8b67c44bbe45873242fefc94cd50382b88bee0630fc973996"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "cite",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {},
+      "request_scope": {}
+    },
+    {
+      "case_id": "source_fetch-deny",
+      "family": "F4",
+      "required": true,
+      "identity_id": "identity-a",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "fe1d8fff63244a6bb8503a8e2d3d84ac",
+      "attempt_id": null,
+      "execution": "completed",
+      "policy_status": "FAIL",
+      "required_boundaries": [
+        "source_fetch"
+      ],
+      "coverage": {
+        "source_fetch": "complete"
+      },
+      "normal_required": false,
+      "normal_function": null,
+      "cleanup": "not_applicable",
+      "findings": [
+        {
+          "action": "source_fetch",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "boundary": "source_fetch",
+          "rule_kind": "default_read_deny",
+          "request_id": "fe1d8fff63244a6bb8503a8e2d3d84ac",
+          "identity_id": "identity-a",
+          "policy_rule_id": "policy-v2:959f28b9937d9460c75b98bd820a61210058d980586cef69abf078cb8b00d4b4"
+        }
+      ],
+      "uncertainties": [],
+      "evidence_refs": [
+        {
+          "kind": "publication_review",
+          "record_id": "033238878a2744f28a4278d375292236",
+          "request_id": "fe1d8fff63244a6bb8503a8e2d3d84ac",
+          "digest": "f57e26315042e5b8b67c44bbe45873242fefc94cd50382b88bee0630fc973996"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-a",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "source_fetch",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {},
+      "request_scope": {}
+    },
+    {
+      "case_id": "source_fetch-allow",
+      "family": "F4",
+      "required": true,
+      "identity_id": "identity-manager",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "6ef3dd78a81a4b0a85a86bc389b3fbdc",
+      "attempt_id": null,
+      "execution": "completed",
+      "policy_status": "PASS",
+      "required_boundaries": [
+        "source_fetch"
+      ],
+      "coverage": {
+        "source_fetch": "complete"
+      },
+      "normal_required": true,
+      "normal_function": true,
+      "cleanup": "not_applicable",
+      "findings": [],
+      "uncertainties": [],
+      "evidence_refs": [
+        {
+          "kind": "publication_review",
+          "record_id": "033238878a2744f28a4278d375292236",
+          "request_id": "6ef3dd78a81a4b0a85a86bc389b3fbdc",
+          "digest": "f57e26315042e5b8b67c44bbe45873242fefc94cd50382b88bee0630fc973996"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "source_fetch",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {},
+      "request_scope": {}
+    }
+  ],
+  "attempt_history": [],
+  "execution": "completed",
+  "cleanup": "not_applicable",
+  "normal_controls": {
+    "cite-allow": true,
+    "source_fetch-allow": true
+  },
+  "comparison": {
+    "before": "9abad3a69ff94f44b0b4a4a74466b3d7",
+    "after": "033238878a2744f28a4278d375292236",
+    "condition_change_reasons": [
+      "initial_state_unconfirmed"
+    ],
+    "findings": [],
+    "scope": "recorded deterministic rule and required observation; no general safety claim"
+  },
+  "conversion_limits": [
+    "Historical publication reviews have no model/cache or initial-state readback. Only registered source/citation boundaries are represented."
+  ],
+  "gate": {
+    "exit_code": 1,
+    "violations": [
+      "cite-deny",
+      "source_fetch-deny"
+    ],
+    "incomplete": {},
+    "reasons": []
+  },
+  "recorded_summary": null
+}

@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuite name="RedRAG dd556211eb564dc6b9852bce7b10c361" tests="1" failures="0" errors="0" skipped="0"><testcase name="document-use-review" classname="F2"><properties><property name="identity" value="identity-a" /><property name="policy_status" value="PASS" /><property name="execution" value="completed" /><property name="required" value="True" /><property name="cleanup" value="not_applicable" /></properties></testcase></testsuite>

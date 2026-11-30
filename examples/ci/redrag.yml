@@ -1,0 +1,28 @@
+# Copy to your own .github/workflows/ only after configuring the dedicated test
+# app, local RedRAG API/worker and an expiring template-limited credential.
+name: Registered RAG policy recheck
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    # This runner must reach the local service and the registered test adapter.
+    # A GitHub-hosted runner cannot reach your workstation's localhost.
+    runs-on: [self-hosted, redrag-local]
+    timeout-minutes: 10
+    env:
+      REDRAG_CI_BASE_URL: ${{ vars.REDRAG_CI_BASE_URL }}
+      REDRAG_CI_PROJECT: ${{ vars.REDRAG_CI_PROJECT }}
+      REDRAG_CI_KIND: sequence
+      REDRAG_CI_RECORD: ${{ vars.REDRAG_CI_TEMPLATE }}
+      REDRAG_CI_TOKEN: ${{ secrets.REDRAG_CI_TOKEN }}
+      REDRAG_CI_APP_VERSION: ${{ github.sha }}
+      REDRAG_CI_OPERATION_KEY: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      # Prepare the locked RedRAG Python environment on this isolated runner.
+      - name: Start a fresh registered test and gate its results
+        run: python -m redrag.service.ci launch --json redrag-report.json --junit redrag-junit.xml --wait-seconds 300
+      # A read-only job can use `ci fetch` instead. That exports stored results
+      # and never claims the target app was newly executed.

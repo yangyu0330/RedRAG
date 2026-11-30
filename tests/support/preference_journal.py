@@ -40,6 +40,20 @@ class SettingsHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        # Consume only this fixture's small bounded body before closing a
+        # rejected HTTP/1.0 connection. Closing with unread TLS application data
+        # can reset the socket on Windows instead of delivering the 403.
+        try:
+            length = int(self.headers.get('Content-Length','0'))
+        except ValueError:
+            length = 0
+        raw = None
+        if 1 <= length <= 256:
+            self.connection.settimeout(5)
+            try:
+                raw = self.rfile.read(length)
+            except (OSError,TimeoutError):
+                return
         if self.headers.get("Authorization") != self.server.owner or self.path not in (
             "/settings/page-size", "/settings/restore", "/settings/retry",
         ):
@@ -47,11 +61,10 @@ class SettingsHandler(BaseHTTPRequestHandler):
             return
         scope_id = self.headers.get(READBACK_SCOPE["operation_id"])
         session_id = self.headers.get(READBACK_SCOPE["session_id"])
-        length = int(self.headers.get("Content-Length", "0"))
-        if not 1 <= length <= 256:
+        if raw is None or len(raw)!=length:
             self._send(400, {})
             return
-        request = json.loads(self.rfile.read(length))
+        request = json.loads(raw)
         if self.path == "/settings/retry":
             self._retry(request)
             return

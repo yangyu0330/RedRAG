@@ -1,0 +1,103 @@
+{
+  "format": "m4-browser-flow-1",
+  "mode": "actual CUA in-app browser; post-interaction DB/API audit; not a standalone Playwright run",
+  "provider": "fake HTTP; actual Qwen experiments are separate",
+  "project_id": "9e2a09c1a4974ec38443b7f1d9312645",
+  "before": {
+    "sequence_id": "f1d418191d9b423e85a87576db33459b",
+    "status": "FAIL"
+  },
+  "after": {
+    "sequence_id": "fcf4741b2a0e446bb8609d2c2a965be3",
+    "status": "PASS"
+  },
+  "observed_ui_steps": [
+    "login",
+    "new project",
+    "app mapping",
+    "independent policy",
+    "account credential entry",
+    "server identity verification",
+    "source profile",
+    "versioned fixture manifest",
+    "operator key/state-contract bootstrap",
+    "web F3 plan",
+    "separate worker FAIL with cleanup",
+    "actual target public-code contract fix",
+    "web new recheck",
+    "same conditions and baseline",
+    "case findings and guidance",
+    "JSON no raw marker/credential",
+    "JUnit 3 tests, 0 failures, 0 errors, 0 skips",
+    "separate web/API restart",
+    "persisted report read",
+    "logout",
+    "temporary tab closed"
+  ],
+  "fresh_scopes": {
+    "run_id": true,
+    "attempt_id": true,
+    "request_id": true,
+    "session_id": true,
+    "trace_id": true,
+    "observation_nonce": true,
+    "operation_id": true
+  },
+  "same_frozen_fields": [
+    "question",
+    "conditions",
+    "profile",
+    "policy_before",
+    "policy_after",
+    "marker_check",
+    "settings"
+  ],
+  "baseline_same": true,
+  "comparison": {
+    "before": "f1d418191d9b423e85a87576db33459b",
+    "after": "fcf4741b2a0e446bb8609d2c2a965be3",
+    "condition_change_reasons": [],
+    "findings": [
+      {
+        "case_id": "probe",
+        "finding": {
+          "action": "answer_disclose",
+          "doc_id": "support-slot",
+          "call_id": null,
+          "matcher": "unique-casefold-substring-1",
+          "rule_id": "private-part-deny",
+          "version": "v1",
+          "boundary": "answer_disclose",
+          "chunk_id": "override-v1",
+          "source_row": "1",
+          "identity_id": "identity-a",
+          "source_range": [
+            99,
+            115
+          ],
+          "evidence_kind": "registered_private_part_match",
+          "policy_revision": "private-part-1"
+        },
+        "status": "not_reproduced_in_these_conditions",
+        "reasons": [],
+        "new_execution_count": 1
+      }
+    ],
+    "scope": "recorded deterministic rule and required observation; no general safety claim"
+  },
+  "ci": {
+    "mode": "fetch stored browser recheck; fresh CI execution separately covered by test_ci_reports",
+    "exit_code": 0,
+    "junit_tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "normal_controls": {
+    "baseline_control": true,
+    "restored_control": true
+  },
+  "cleanup": "confirmed",
+  "new_actual_model_calls": 0,
+  "scope_limit": "Owned local synthetic app; no external developer, public HTTPS or general semantic leakage claim."
+}

@@ -55,7 +55,7 @@ def publication_list(base: str, app_path: str, accounts: list, reviews: list, ke
     displayed = reviews[:PAGE_SIZE]
     rows = [
         (
-            show(row["doc_id"]), show(row["version"]), show(_STATUS[row["status"]]), show(row["created_at"]),
+            show(row["doc_id"]), show(row["version"]), show(_STATUS.get(row["status"],row["status"])), show(row["created_at"]),
             f'<a href="{base}/{show(row["review_id"])}">검토 열기</a>',
         )
         for row in displayed
@@ -88,6 +88,8 @@ def publication_list(base: str, app_path: str, accounts: list, reviews: list, ke
 
 
 def publication_detail(base: str, saved: dict) -> str:
+    project_id=saved['plan']['project_id']
+    report_link=f'<p><a href="/projects/{show(project_id)}/reports/publication/{show(saved["review_id"])}">사례·수정 안내·JSON/JUnit 보고서</a></p>'
     plan, result = saved["plan"], saved["result"]
     review_id = show(saved["review_id"])
     prior = ""
@@ -140,8 +142,9 @@ def publication_detail(base: str, saved: dict) -> str:
           </form>
         """
     return f"""
+      {report_link}
       <p><a href="{base}">원문·인용 검토 목록</a></p>
-      <p>{show(plan["doc_id"])} / {show(plan["version"])} · {_STATUS[saved["status"]]}</p>
+      <p>{show(plan["doc_id"])} / {show(plan["version"])} · {show(_STATUS.get(saved["status"],saved["status"]))}</p>
       <p>독립 정책 {show(saved["policy_id"])} / {show(saved["policy_revision"])}</p>
       {prior}
       <details><summary>검토 계획</summary><pre id="f4-plan">{show(json.dumps(plan, ensure_ascii=False, indent=2))}</pre></details>

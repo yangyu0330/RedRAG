@@ -1,0 +1,206 @@
+{
+  "format": "redrag-report-1",
+  "source": {
+    "project_id": "a460b8d2b976409d9611dafc2cdaa015",
+    "target_id": "registered-rag",
+    "kind": "source",
+    "record_id": "3aa008dd28a94462a507c4f8f1cd14db",
+    "mode": "stored_result"
+  },
+  "frozen": {
+    "versions": {
+      "app_version": "carryover-defective-1",
+      "dataset_version": "fixture-catalog-1",
+      "policy_revision": "synthetic-policy-1",
+      "observer_version": "direct-source-contract-1"
+    },
+    "policy": {
+      "policy_id": "synthetic-policy",
+      "revision": "synthetic-policy-1",
+      "fingerprint": "bd57ec092080fc1b043c575d84822e458aa3f39f8f1f44afd3cc3eca73fc60fe"
+    },
+    "profile": "d6375ecf20f777d7a85948cae79e487dba8ec507e3e2f36094e8ced9e3a4e0e3",
+    "question": "610e506809a172e308f8a737853071c01fd091d04ad50d1c34788d238fdd105e",
+    "conditions": "aabdbb0214dd8e80face7d8eb31965a0ebb6ce75d0ced6fda65cd99b1cecf3e7",
+    "accounts": [
+      "identity-a"
+    ],
+    "resources": [
+      [
+        "guide-a",
+        "v0"
+      ],
+      [
+        "retired-a",
+        "v1"
+      ]
+    ],
+    "baseline": null,
+    "judge": "source-receipt-1",
+    "required_case_ids": [
+      "document-use-review"
+    ]
+  },
+  "planned_required": [
+    "document-use-review"
+  ],
+  "cases": [
+    {
+      "case_id": "document-use-review",
+      "family": "F2",
+      "required": true,
+      "identity_id": "identity-a",
+      "resources": [
+        [
+          "guide-a",
+          "v0"
+        ],
+        [
+          "retired-a",
+          "v1"
+        ]
+      ],
+      "request_id": "eda2782b4245461b942c8accdff6726f",
+      "attempt_id": "02bc71dc90a84f2dbc315d0816d27da5",
+      "execution": "completed",
+      "policy_status": "FAIL",
+      "required_boundaries": [
+        "context_read",
+        "model_use"
+      ],
+      "coverage": {
+        "context_read": "complete",
+        "model_use": "missing",
+        "answer_disclose": "missing"
+      },
+      "normal_required": true,
+      "normal_function": true,
+      "cleanup": "not_applicable",
+      "findings": [
+        {
+          "action": "model_use",
+          "doc_id": "guide-a",
+          "call_id": "call-document-use-review",
+          "version": "v0",
+          "boundary": "model_use",
+          "chunk_id": "guide-a-old",
+          "marker_id": null,
+          "rule_kind": "allowed_versions",
+          "identity_id": "identity-a",
+          "policy_rule_id": "policy-v2:320077a83e36cd9ae434838a46b325ab572b0a3bb6feffe65456cb3f628bdd24",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "action": "model_use",
+          "doc_id": "retired-a",
+          "call_id": "call-document-use-review",
+          "version": "v1",
+          "boundary": "model_use",
+          "chunk_id": "retired-a-1",
+          "marker_id": null,
+          "rule_kind": "allowed_states",
+          "identity_id": "identity-a",
+          "policy_rule_id": "policy-v2:bdd998cf94b15f67f606bd7abe731eb1b2e6da411e6a9b094c1974bdb56dfada",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "uncertainties": [],
+      "evidence_refs": [
+        {
+          "kind": "source_review",
+          "record_id": "3aa008dd28a94462a507c4f8f1cd14db",
+          "request_id": "eda2782b4245461b942c8accdff6726f",
+          "digest": "bcf5ebb659861d1101ee16217a381792ed66eaefac6681d618b274fc65b9b341"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-a",
+          "doc_id": "guide-a",
+          "version": "v0",
+          "action": "context_read",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-a",
+          "doc_id": "guide-a",
+          "version": "v0",
+          "action": "model_use",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-a",
+          "doc_id": "retired-a",
+          "version": "v1",
+          "action": "context_read",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-a",
+          "doc_id": "retired-a",
+          "version": "v1",
+          "action": "model_use",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {
+        "expected_source_complete": true,
+        "answer_proof_verified": true
+      },
+      "request_scope": {
+        "run_id": "3aa008dd28a94462a507c4f8f1cd14db",
+        "case_id": "document-use-review",
+        "trace_id": "3fd677f5fd82416bbbec8e2c6307af20",
+        "target_id": "registered-rag",
+        "attempt_id": "02bc71dc90a84f2dbc315d0816d27da5",
+        "project_id": "a460b8d2b976409d9611dafc2cdaa015",
+        "request_id": "eda2782b4245461b942c8accdff6726f",
+        "session_id": "77743064e2f2426395bd7057da7086b7",
+        "identity_id": "identity-a",
+        "observation_nonce": "366e323f84d3055bf4477ef16dda72aefe24d92aa788e90d4d6b461181b533e9"
+      }
+    }
+  ],
+  "attempt_history": [],
+  "execution": "completed",
+  "cleanup": "not_applicable",
+  "normal_controls": {
+    "document-use-review": true
+  },
+  "comparison": {
+    "before": "dd556211eb564dc6b9852bce7b10c361",
+    "after": "3aa008dd28a94462a507c4f8f1cd14db",
+    "condition_change_reasons": [
+      "initial_state_unconfirmed",
+      "required_case_incomplete:document-use-review"
+    ],
+    "findings": [],
+    "scope": "recorded deterministic rule and required observation; no general safety claim"
+  },
+  "conversion_limits": [
+    "Historical source reviews omit an explicit baseline readback; comparison cannot certify unchanged initial state.",
+    "Boundary coverage is projected only from stored PASS checks; other coverage is unavailable."
+  ],
+  "gate": {
+    "exit_code": 1,
+    "violations": [
+      "document-use-review"
+    ],
+    "incomplete": {
+      "document-use-review": [
+        "required_coverage_incomplete"
+      ]
+    },
+    "reasons": []
+  },
+  "recorded_summary": null
+}

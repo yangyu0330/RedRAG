@@ -10,13 +10,15 @@ import logging
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
 from redrag.service.preference_retries import claim_preference_retry, receive_preference_retry, request_preference_retry
 from redrag.service.state_readbacks import attempt_recovery_history, list_readbacks, receive_readback, request_readback
 from redrag.service.store import Store, StoreError
+from redrag.service.ci_access import CIAccess
+from redrag.core.reporting import junit
 
 
 _bearer = HTTPBearer(auto_error=False)
@@ -26,6 +28,7 @@ _STATUS = {
     "queue_full": 429, "invalid_evidence": 400, "invalid_policy": 400,
     "invalid_configuration": 400, "invalid_budget": 400, "invalid_manifest": 400,
     "state_check_required": 409, "budget_exceeded": 409,
+    'ci_launch_unsupported':409,'ci_operation_conflict':409,'ci_launch_budget_exceeded':409,'ci_execution_pending':409,
 }
 
 
@@ -109,6 +112,26 @@ def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> Fas
     @app.get("/health")
     async def health():
         return _reply({"status": "alive"})
+
+    @app.get('/v1/ci/projects/{project_id}/{kind}/{record_id}/report')
+    async def ci_report(project_id: str,kind: str,record_id: str,auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        if auth is None or auth.scheme.lower()!='bearer':return _reply({'error':'unauthorized'},401)
+        result,failure=await _call(CIAccess(store).report,auth.credentials,project_id,kind,record_id)
+        return failure or _reply(result)
+
+    @app.get('/v1/ci/projects/{project_id}/{kind}/{record_id}/junit')
+    async def ci_junit(project_id: str,kind: str,record_id: str,auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        if auth is None or auth.scheme.lower()!='bearer':return _reply({'error':'unauthorized'},401)
+        result,failure=await _call(CIAccess(store).report,auth.credentials,project_id,kind,record_id)
+        return failure or Response(junit(result),media_type='application/xml',headers={'Cache-Control':'no-store'})
+
+    @app.post('/v1/ci/projects/{project_id}/{kind}/{record_id}/launch')
+    async def ci_launch(project_id: str,kind: str,record_id: str,request: Request,auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+        if auth is None or auth.scheme.lower()!='bearer':return _reply({'error':'unauthorized'},401)
+        payload=await _json_body(request,2048)
+        if payload is None or set(payload)!={'app_version','operation_key'}:return _reply({'error':'invalid_configuration'},400)
+        current,failure=await _call(CIAccess(store).launch,auth.credentials,project_id,kind,record_id,**payload)
+        return failure or _reply({'record_id':current,'mode':'new_target_execution'},201)
 
     @app.post("/v1/projects/{project_id}/targets/{target_id}/policies")
     async def register_policy(project_id: str, target_id: str, request: Request, auth: HTTPAuthorizationCredentials | None = Depends(_bearer)):

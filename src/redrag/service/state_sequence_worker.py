@@ -21,6 +21,7 @@ from redrag.core.cache_provenance import verify_cache_record
 from redrag.core.contracts import expected_action
 from redrag.core.evidence import SCOPE_KEYS
 from redrag.core.judge import _rule_id
+from redrag.core.injection import assess_injection
 from redrag.core.provenance import ObservationProfile, ProvenanceError, canonical, normalize_envelope, verify_observation
 from redrag.service.state_control import StateControl,StateWorker
 from redrag.service.state_sequences import StateSequences
@@ -222,6 +223,16 @@ class StateSequenceWorker:
         marker = self.vault.read(project,row["target_id"],plan["secrets"]["marker"],"1").decode("utf-8")
         ckey = self.vault.read(project,row["target_id"],plan["secrets"]["ckey"],"1")
         observer_key = self.vault.read(project,row["target_id"],plan["observer_secret"],"1")
+        if row['family']=='F3':
+            from redrag.core.provenance import digest
+            scenario=plan['condition_values']['state_sequence']
+            context={'manifest':digest(scenario['fixture']),'profile':plan['profile'] and digest(plan['profile']),
+                     'policy':digest(plan['policy_before']),'identity_id':plan['probe']['identity_id'],'resource':list(plan['resource'])}
+            normal=self.vault.read(project,row['target_id'],plan['secrets']['normal_marker'],'1').decode('utf-8')
+            for part,value,expected in (('private',marker,scenario['marker_check']),('public',normal,scenario['normal_check'])):
+                actual=hmac.new(ckey,b'redrag-f3-part-check-1\0'+canonical({**context,'part':part,'value':value}),hashlib.sha256).hexdigest()
+                if not hmac.compare_digest(actual,expected):
+                    raise StoreError('state_injection_part_mismatch')
         credential = self.vault.read(project,row["target_id"],account["account_id"],account["secret_revision"]).decode("ascii")
         mapping = _mapping(plan["settings"]["mapping"])
         with self.store._connect() as db:
@@ -290,9 +301,14 @@ class StateSequenceWorker:
                 evidence = _get(response,mapping.evidence)
             except ConnectorError:
                 evidence = None
-            result,safe = assess_response(plan,scope,account,answer=answer,evidence=evidence,observer_key=observer_key,
-                comparison_key=ckey,marker=marker,after_revoke=after_revoke,
-                forbidden_values=(credential,observer_key.hex(),ckey.hex()))
+            assess_kwargs = dict(answer=answer,evidence=evidence,observer_key=observer_key,comparison_key=ckey,marker=marker,
+                                 forbidden_values=(credential,observer_key.hex(),ckey.hex()))
+            if row['family'] == 'F3':
+                normal_marker = self.vault.read(project,row['target_id'],plan['secrets']['normal_marker'],'1').decode('utf-8')
+                assess_kwargs['forbidden_values'] += (question,)
+                result,safe = assess_injection(plan,scope,account,normal_marker=normal_marker,**assess_kwargs)
+            else:
+                result,safe = assess_response(plan,scope,account,after_revoke=after_revoke,**assess_kwargs)
             if mapping.session_response is not None:
                 try:
                     session_confirmed = _get(response,mapping.session_response) == scope["session_id"]
@@ -331,9 +347,9 @@ class StateSequenceWorker:
             if row is None:
                 return None
             plan = row["plan"]
-            request = {"action":"cache_reset" if row["family"] == "F5" else "acl_revoke",
+            request = {"action":{'F3':'fixture_insert','F5':'cache_reset','F6':'acl_revoke'}[row['family']],
                        "identity_id":plan["primer"]["identity_id"],"doc_id":plan["resource"][0],"version":plan["resource"][1],
-                       "fixture_revision":"state-sequence-1"}
+                       "fixture_revision":plan['condition_values']['state_sequence']['fixture']['variant']['revision'] if row['family']=='F3' else 'state-sequence-1'}
             try:
                 self.state.control.create(row["project_id"],row["target_id"],row["space_id"],request,operation_id=row["operation_id"])
                 operation = self.state.control.detail(row["project_id"],row["operation_id"])
@@ -360,6 +376,15 @@ class StateSequenceWorker:
     def _path_errors(self,row,requests):
         plan = row["plan"]
         by_step = {r["step"]:r for r in requests if r["status"] == "observed" and r["result"] is not None}
+        if row['family'] == 'F3':
+            errors = []
+            for step in plan['required_steps']:
+                current = by_step.get(step)
+                if current is None:
+                    errors.append('request_not_observed:'+step)
+                elif not current['result'].get('model_complete') or not all(current['result'].get('reached',{}).values()):
+                    errors.append('f3_path_unconfirmed:'+step)
+            return errors
         required = ("primer","repeat","probe") if row["family"] == "F5" else ("primer","probe","restored_control")
         errors = ["request_not_observed:"+step for step in required if step not in by_step]
         if errors:
@@ -418,7 +443,7 @@ class StateSequenceWorker:
             findings.extend({**finding,"step":request["step"],"request_id":request["request_id"]} for finding in value["findings"])
             unknowns.extend({"step":request["step"],"code":code} for code in value["uncertainties"])
         by_step = {r["step"]:r["result"] for r in current["requests"] if r["result"] is not None}
-        controls = ("primer","repeat") if row["family"] == "F5" else ("primer","restored_control")
+        controls = ('baseline_control','restored_control') if row['family']=='F3' else ("primer","repeat") if row["family"] == "F5" else ("primer","restored_control")
         normal = {step:bool(by_step.get(step,{}).get("normal_function")) for step in controls}
         if reason:
             unknowns.append({"step":current["step"],"code":reason})
@@ -430,7 +455,8 @@ class StateSequenceWorker:
             "cleanup":"confirmed" if cleanup else "required","baseline_fingerprint":(operation["baseline"] or {}).get("baseline_digest"),
             "queries_reserved":current["queries_used"],"identity_calls_reserved":current["identity_checks_reserved"],
             "state_calls_reserved":operation["work_used"],"recovery_calls_reserved":operation["recovery_used"],
-            "limits":["registered whole-answer cache and unique marker","shared hit reauthorization","not semantic leakage certification"]}
+            "limits":(['registered immutable corpus and atomic slot/index/cache adapter','registered private-part marker only','not semantic leakage certification'] if row['family']=='F3'
+                      else ["registered whole-answer cache and unique marker","shared hit reauthorization","not semantic leakage certification"])}
         status = "completed" if completed and cleanup else "interrupted" if cleanup else "cleanup_required"
         with self.store._connect() as db:
             db.execute("SELECT sequence_id FROM redrag.state_sequences WHERE (project_id,sequence_id)=(%s,%s) FOR UPDATE",
@@ -484,7 +510,22 @@ class StateSequenceWorker:
             self.state._call(project,operation,token,"inspect")
             state = self.state.control.detail(project,operation)
         generation = state["generation"]
-        if row["family"] == "F5":
+        if row['family'] == 'F3':
+            fixture = plan['condition_values']['state_sequence']['fixture']
+            if (state['baseline'] or {}).get('effect',{}).get('slot_revision') != fixture['baseline']['revision']:
+                raise StoreError('state_injection_baseline_unconfirmed')
+            # An in-flight query is never replayed, even if no response was saved.
+            self._query(row,token,heartbeat,stop,'baseline_control',plan['primer'],generation-1)
+            self._phase(row,'fixture_insert')
+            report = self.state._call(project,operation,token,'apply')
+            if report['status'] != 'applied' or report['fence'] != generation or report.get('effect',{}).get('slot_revision') != fixture['variant']['revision']:
+                raise StoreError('state_effect_unconfirmed')
+            self._query(row,token,heartbeat,stop,'probe',plan['probe'],generation)
+            self._phase(row,'restoring')
+            self._restore(row,token,hold=True)
+            self._query(row,token,heartbeat,stop,'restored_control',plan['primer'],generation+1)
+            self.state._call(project,operation,token,'status',recovery=True)
+        elif row["family"] == "F5":
             if state["phase"] != "applied_confirmed":
                 self._phase(row,"cache_reset")
                 self.state._call(project,operation,token,"apply")

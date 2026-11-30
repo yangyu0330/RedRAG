@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl
 import warnings
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, JSONResponse, Response
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from starlette.concurrency import run_in_threadpool
@@ -29,6 +29,10 @@ from redrag.service.state_readbacks import attempt_recovery_history
 from redrag.service.state_control import LocalStateEndpoint, StateControl, StateWorker
 from redrag.service.web_state_views import operation_view, operations_view
 from redrag.service.state_sequences import StateSequences
+from redrag.service.injection_sequences import InjectionSequences
+from redrag.service.reports import Reports
+from redrag.core.reporting import junit,ReportError
+from redrag.service.web_report_views import report_view
 from redrag.service.state_sequence_worker import StateSequenceWorker
 from redrag.service.web_sequence_views import FIELDS,sequence_list,sequence_detail
 from redrag.service.store import Store, StoreError
@@ -127,6 +131,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     publication_reviews = WebPublicationReviews(store)
     state_control = StateControl(store)
     sequences = StateSequences(store)
+    injections = InjectionSequences(store)
+    reports = Reports(store)
     if state_worker is not None and state_worker.control.store is not store:
         raise StoreError("invalid_configuration")
 
@@ -224,6 +230,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     @app.exception_handler(psycopg.Error)
     async def database_error(_request: Request, _error: Exception):
         return PlainTextResponse("Workspace unavailable", status_code=503)
+
+    @app.exception_handler(ReportError)
+    async def report_unavailable(_request: Request,_error: ReportError):
+        return _page('보고서 변환 미완료','<p>저장 형식·필수 근거를 현재 보고서 계약에 연결할 수 없습니다. 원본 기록과 보관 상태를 확인하세요. 이 결과는 CI 통과가 아닙니다.</p>',status=409)
 
     def require_user(request: Request) -> str:
         user = workspace.session_user(request.cookies.get(_COOKIE))
@@ -385,13 +395,61 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             **fields,execution_conditions=execution,wait_seconds=wait,run_seconds=seconds)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/state-sequences/{sequence}",status_code=303)
 
+    @app.get('/projects/{project_id}/connections/{target_id}/injections')
+    def injection_setup(project_id: str,target_id: str,user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        with store._connect() as db:
+            accounts = db.execute("SELECT account_id,identity_id FROM redrag.web_identity_accounts WHERE (project_id,target_id)=(%s,%s) AND check_status='verified' ORDER BY identity_id",(project_id,target_id)).fetchall()
+            spaces = db.execute('SELECT space_id FROM redrag.state_spaces WHERE (project_id,target_id)=(%s,%s)',(project_id,target_id)).fetchall()
+        from redrag.service.web_injection_views import injection_setup_view
+        return _page('문서 인젝션 검사',injection_setup_view(f'/projects/{project_id}/connections/{target_id}',injections.listing(project_id,target_id),accounts,spaces),user=user)
+
+    @app.post('/projects/{project_id}/connections/{target_id}/injection-fixtures')
+    async def register_injection_fixture(project_id: str,target_id: str,request: Request,registered: WebIdentity = Depends(identity_workspace)):
+        fields = await _form(request,{'profile','manifest'},limit=32768)
+        try:
+            manifest = json.loads(fields['manifest'])
+        except (ValueError,TypeError):
+            raise StoreError('invalid_form') from None
+        injections.register(project_id,target_id,fields['profile'],manifest)
+        return RedirectResponse(f'/projects/{project_id}/connections/{target_id}/injections',status_code=303)
+
+    @app.post('/projects/{project_id}/connections/{target_id}/injections')
+    async def prepare_injection(project_id: str,target_id: str,request: Request,registered: WebIdentity = Depends(identity_workspace)):
+        from redrag.service.web_injection_views import INJECTION_FIELDS
+        fields = await _form(request,INJECTION_FIELDS,limit=65536)
+        try:
+            fields['execution_conditions'] = json.loads(fields['execution_conditions'])
+            fields['run_seconds'] = int(fields['run_seconds'])
+        except (ValueError,TypeError):
+            raise StoreError('invalid_form') from None
+        fields['unique_marker'] = fields['unique_marker'] == 'yes'
+        sequence = await run_in_threadpool(injections.prepare,registered.vault,project_id,target_id,**fields)
+        return RedirectResponse(f'/projects/{project_id}/connections/{target_id}/state-sequences/{sequence}',status_code=303)
+
     @app.get("/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}")
     def view_sequence(project_id: str,target_id: str,sequence_id: str,user: str = Depends(require_user)):
         workspace.project(user,project_id)
         row = saved_sequence(project_id,target_id,sequence_id)
         previous = saved_sequence(project_id,target_id,row["prior_sequence_id"]) if row["prior_sequence_id"] else None
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
-        return _page("상태 변화 검사 기록",sequence_detail(base,row,previous),user=user)
+        report_link=f'<p><a href="/projects/{show(project_id)}/reports/sequence/{show(sequence_id)}">사례별 정책·증거·수정 안내·비교·보고서</a></p>'
+        return _page("상태 변화 검사 기록",report_link+sequence_detail(base,row,previous),user=user)
+
+    @app.get('/projects/{project_id}/reports/{kind}/{record_id}/export.json')
+    def export_report_json(project_id: str,kind: str,record_id: str,user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        return JSONResponse(reports.get(project_id,kind,record_id))
+
+    @app.get('/projects/{project_id}/reports/{kind}/{record_id}/junit.xml')
+    def export_report_junit(project_id: str,kind: str,record_id: str,user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        return Response(junit(reports.get(project_id,kind,record_id)),media_type='application/xml')
+
+    @app.get('/projects/{project_id}/reports/{kind}/{record_id}')
+    def view_report(project_id: str,kind: str,record_id: str,user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        return _page('사례·수정·재검사 보고서',report_view(reports.get(project_id,kind,record_id)),user=user)
 
     @app.post("/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}/cancel")
     def cancel_sequence(project_id: str,target_id: str,sequence_id: str,user: str = Depends(require_user)):
@@ -517,7 +575,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
         available = (saved["access_pair_id"] is None and saved["plan"]["case_id"] == NORMAL_CASE_ID and identity is not None
                      and identity.normal_available(saved["settings"], saved["control_fingerprint"]))
-        return _page("요청 검증 기록", source_review_view(base, saved, normal_available=available), user=user)
+        link=f'<p><a href="/projects/{show(project_id)}/reports/source/{show(review_id)}">사례·수정 안내·JSON/JUnit 보고서</a></p>'
+        return _page("요청 검증 기록", link+source_review_view(base, saved, normal_available=available), user=user)
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/recheck")
     async def prepare_source_recheck(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request,
@@ -590,7 +649,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     def run(project_id: str, run_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         result = store.get_run(project_id, run_id)
-        return _page("저장된 실행 결과", run_detail(result), user=user)
+        link=f'<p><a href="/projects/{show(project_id)}/reports/run/{show(run_id)}">사례·수정 안내·JSON/JUnit 보고서</a></p>'
+        return _page("저장된 실행 결과", link+run_detail(result), user=user)
 
     @app.get("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}")
     def evidence(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):

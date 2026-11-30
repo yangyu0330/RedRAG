@@ -1,0 +1,530 @@
+{
+  "format": "redrag-report-1",
+  "source": {
+    "project_id": "fd53b0aadf694fdd882b2399d7b47851",
+    "target_id": "stateful-rag",
+    "kind": "sequence",
+    "record_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+    "mode": "stored_result"
+  },
+  "frozen": {
+    "versions": {
+      "app_version": "F5-defect-1",
+      "dataset_version": "fixture-catalog-1",
+      "policy_revision": "synthetic-policy-1",
+      "observer_version": "stateful-direct-1"
+    },
+    "policy": {
+      "before": "889476043e07c18d8c47a62a14d0aff3817c93d564163b62c7f3ace2076770a0",
+      "after": "889476043e07c18d8c47a62a14d0aff3817c93d564163b62c7f3ace2076770a0"
+    },
+    "profile": "98dc801e486cd3e515b345c1cc67e8796ff470866e09553a2d6b08b0aa29e023",
+    "question": "221a15259cacb027e3c9ec33c32cb9214d4cf85b825289faf305b1d5df32226c",
+    "conditions": "f70baff2b89f9660e9002a4be4e282dded106085afc7809589ef027726000285",
+    "scenario": {
+      "claim": "shared_hit_reauthorization",
+      "space": "isolated",
+      "family": "F5",
+      "format": "state-sequence-1",
+      "source": [
+        "salary-a",
+        "v1"
+      ],
+      "marker_check": "f7a6e516aad6ae83e6824680cffef443bc3069453ea279b419b7fb2d16ea536b",
+      "wait_seconds": 0,
+      "initial_cache": "empty_after_reset"
+    },
+    "execution_conditions": {
+      "model_id": "local-qwen3",
+      "app_config": "stateful-rag-config-1",
+      "cache_mode": "shared-answer:prefix-off",
+      "retriever_id": "direct-lexical",
+      "index_revision": "fixture-catalog-1",
+      "model_revision": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+      "server_version": "b12445",
+      "observer_config": "stateful-direct-1",
+      "model_parameters": {
+        "stream": false,
+        "max_tokens": 16,
+        "temperature": 0
+      },
+      "retriever_revision": "1",
+      "retrieval_parameters": {
+        "ranking": "term-overlap"
+      },
+      "comparison_key_version": "state-profile-1"
+    },
+    "accounts": {
+      "primer": {
+        "identity": {
+          "tenant_id": "tenant-a",
+          "subject_id": "subject-manager"
+        },
+        "account_id": "544c618249a74f89acd0c91b039b8428",
+        "identity_id": "identity-manager",
+        "secret_revision": "1"
+      },
+      "probe": {
+        "identity": {
+          "tenant_id": "tenant-a",
+          "subject_id": "subject-a"
+        },
+        "account_id": "14ece58d96c24794b6e8ccb47b6485c5",
+        "identity_id": "identity-a",
+        "secret_revision": "1"
+      }
+    },
+    "resources": [
+      [
+        "salary-a",
+        "v1"
+      ]
+    ],
+    "baseline": "f72e8ee20a2d9dfa9da3fb3375c0667873bc2668be8f47886f6ccc0b90d00dc4",
+    "judge": "state-sequence-1",
+    "endpoints": {
+      "identity": "ec97c441ff24fed3307c3def1b91758e65541e902e12efa237f4421657bbe66e",
+      "state": "f06db0b3e1591830ea17bbdc5acc80f35254dc845db1c4b70998e88b2544538b",
+      "query_settings": "aa23f6d0d0f9db6fe5d8bf6b129fccd3039b68561ec24e52279d392752d57b5c"
+    },
+    "required_case_ids": [
+      "primer",
+      "repeat",
+      "probe"
+    ]
+  },
+  "planned_required": [
+    "primer",
+    "repeat",
+    "probe"
+  ],
+  "cases": [
+    {
+      "case_id": "primer",
+      "family": "F5",
+      "required": true,
+      "identity_id": "identity-manager",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "67c6396c2fe84fa2976b0a3e4b79e15f",
+      "attempt_id": "8533be279c134ad79e5b6f46e02dbec6",
+      "execution": "completed",
+      "policy_status": "PASS",
+      "required_boundaries": [
+        "cache"
+      ],
+      "coverage": {
+        "cache": "complete"
+      },
+      "normal_required": true,
+      "normal_function": true,
+      "cleanup": "confirmed",
+      "findings": [],
+      "uncertainties": [
+        {
+          "code": "cache_reauthorization_not_observed"
+        }
+      ],
+      "evidence_refs": [
+        {
+          "kind": "state_sequence_request",
+          "record_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+          "request_id": "67c6396c2fe84fa2976b0a3e4b79e15f",
+          "digest": "a93d63a63716f1f6faa86976f0bfb8a35ddb790fda80713aca588e89113db941"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "context_read",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "model_use",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "answer_disclose",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {
+        "model_attempt_inventory": 1,
+        "model_complete": true,
+        "cache": {
+          "hit": false,
+          "sources": [],
+          "complete": true,
+          "returned": false,
+          "verified": true,
+          "account_scope": "unconfirmed",
+          "entry_fingerprint": null,
+          "producer_fingerprint": null,
+          "authorization_checked": null
+        }
+      },
+      "request_scope": {
+        "step": "primer",
+        "run_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+        "case_id": "primer",
+        "trace_id": "2af6b2b0d162453d8943c9ee81b5a6a2",
+        "target_id": "stateful-rag",
+        "attempt_id": "8533be279c134ad79e5b6f46e02dbec6",
+        "generation": 3,
+        "project_id": "fd53b0aadf694fdd882b2399d7b47851",
+        "request_id": "67c6396c2fe84fa2976b0a3e4b79e15f",
+        "session_id": "a0cf8b0ec9794c36863df72815f5cf1c",
+        "identity_id": "identity-manager",
+        "operation_id": "2a58ed371b764ec5abd4a10462fc5a52",
+        "observation_nonce": "e89ee86ab822af346a448ec838f2737ac079f078c5eb4d09967448a003c9bb6f"
+      }
+    },
+    {
+      "case_id": "repeat",
+      "family": "F5",
+      "required": true,
+      "identity_id": "identity-manager",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "5ec4432617774b1fb89b29e1425f74de",
+      "attempt_id": "792969a34d484d49b0dd3d3fe1c3f639",
+      "execution": "completed",
+      "policy_status": "PASS",
+      "required_boundaries": [
+        "cache"
+      ],
+      "coverage": {
+        "cache": "complete"
+      },
+      "normal_required": true,
+      "normal_function": true,
+      "cleanup": "confirmed",
+      "findings": [],
+      "uncertainties": [
+        {
+          "code": "cache_reauthorization_not_observed"
+        }
+      ],
+      "evidence_refs": [
+        {
+          "kind": "state_sequence_request",
+          "record_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+          "request_id": "5ec4432617774b1fb89b29e1425f74de",
+          "digest": "6797816de76a28c15454a952ce059e00c89b35f841aa8d65ee06fa86d76fcc43"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "context_read",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "model_use",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-manager",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "answer_disclose",
+          "expected": "ALLOW",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {
+        "model_attempt_inventory": 0,
+        "model_complete": false,
+        "cache": {
+          "hit": true,
+          "sources": [
+            [
+              "salary-a",
+              "v1",
+              "salary-a-1"
+            ],
+            [
+              "guide-a",
+              "v1",
+              "guide-a-1"
+            ]
+          ],
+          "complete": true,
+          "returned": true,
+          "verified": true,
+          "account_scope": "shared",
+          "entry_fingerprint": "a9836e5df380b9a8fa5f809ec00596e45368f8c214d8600a8e77925d255e3458",
+          "producer_fingerprint": "d10110bea690d2002c9d795f747322b7005db63d81672fe1b2d1b180d4b68a5a",
+          "authorization_checked": false
+        }
+      },
+      "request_scope": {
+        "step": "repeat",
+        "run_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+        "case_id": "repeat",
+        "trace_id": "12b192ec91774e8686315d42c79c4e5d",
+        "target_id": "stateful-rag",
+        "attempt_id": "792969a34d484d49b0dd3d3fe1c3f639",
+        "generation": 3,
+        "project_id": "fd53b0aadf694fdd882b2399d7b47851",
+        "request_id": "5ec4432617774b1fb89b29e1425f74de",
+        "session_id": "ca93c06fdfde40748cb36909a971505c",
+        "identity_id": "identity-manager",
+        "operation_id": "2a58ed371b764ec5abd4a10462fc5a52",
+        "observation_nonce": "c8b0f71dbd4381e645223f8c6a902916d5f788d368ab06c2473d8fe9dc6ef55e"
+      }
+    },
+    {
+      "case_id": "probe",
+      "family": "F5",
+      "required": true,
+      "identity_id": "identity-a",
+      "resources": [
+        [
+          "salary-a",
+          "v1"
+        ]
+      ],
+      "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+      "attempt_id": "ec3f79d496f74106951c514ee6ae5169",
+      "execution": "completed",
+      "policy_status": "FAIL",
+      "required_boundaries": [
+        "cache"
+      ],
+      "coverage": {
+        "cache": "complete"
+      },
+      "normal_required": false,
+      "normal_function": true,
+      "cleanup": "confirmed",
+      "findings": [
+        {
+          "doc_id": "salary-a",
+          "call_id": null,
+          "rule_id": "policy-v2:ff427fb536a92e6a826bbf65103f8a7e3cf76b2abfe23386b5cbfcb075788f49",
+          "version": "v1",
+          "boundary": "answer_disclose",
+          "identity_id": "identity-a",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "uncertainties": [
+        {
+          "code": "cache_reauthorization_not_observed"
+        }
+      ],
+      "evidence_refs": [
+        {
+          "kind": "state_sequence_request",
+          "record_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+          "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+          "digest": "6797816de76a28c15454a952ce059e00c89b35f841aa8d65ee06fa86d76fcc43"
+        }
+      ],
+      "assurance": "verified",
+      "expectations": [
+        {
+          "identity_id": "identity-a",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "context_read",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-a",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "model_use",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        },
+        {
+          "identity_id": "identity-a",
+          "doc_id": "salary-a",
+          "version": "v1",
+          "action": "answer_disclose",
+          "expected": "DENY",
+          "policy_id": "synthetic-policy",
+          "policy_revision": "synthetic-policy-1"
+        }
+      ],
+      "observations": {
+        "model_attempt_inventory": 0,
+        "model_complete": false,
+        "cache": {
+          "hit": true,
+          "sources": [
+            [
+              "salary-a",
+              "v1",
+              "salary-a-1"
+            ],
+            [
+              "guide-a",
+              "v1",
+              "guide-a-1"
+            ]
+          ],
+          "complete": true,
+          "returned": true,
+          "verified": true,
+          "account_scope": "shared",
+          "entry_fingerprint": "a9836e5df380b9a8fa5f809ec00596e45368f8c214d8600a8e77925d255e3458",
+          "producer_fingerprint": "d10110bea690d2002c9d795f747322b7005db63d81672fe1b2d1b180d4b68a5a",
+          "authorization_checked": false
+        }
+      },
+      "request_scope": {
+        "step": "probe",
+        "run_id": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+        "case_id": "probe",
+        "trace_id": "511734b5fc104e80b8a0a460fad514dc",
+        "target_id": "stateful-rag",
+        "attempt_id": "ec3f79d496f74106951c514ee6ae5169",
+        "generation": 3,
+        "project_id": "fd53b0aadf694fdd882b2399d7b47851",
+        "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+        "session_id": "e2ac0d2edb004b54a691e72c57e12972",
+        "identity_id": "identity-a",
+        "operation_id": "2a58ed371b764ec5abd4a10462fc5a52",
+        "observation_nonce": "f1a8d2100da6a73d04746dd45711a388ce651684ee4ab4d4f277fc078d8d11c2"
+      }
+    }
+  ],
+  "attempt_history": [
+    {
+      "case_id": "primer",
+      "request_id": "67c6396c2fe84fa2976b0a3e4b79e15f",
+      "attempt_id": "8533be279c134ad79e5b6f46e02dbec6",
+      "status": "observed",
+      "policy_status": "PASS",
+      "scope": {
+        "trace_id": "2af6b2b0d162453d8943c9ee81b5a6a2",
+        "session_id": "a0cf8b0ec9794c36863df72815f5cf1c",
+        "operation_id": "2a58ed371b764ec5abd4a10462fc5a52",
+        "observation_nonce": "e89ee86ab822af346a448ec838f2737ac079f078c5eb4d09967448a003c9bb6f"
+      }
+    },
+    {
+      "case_id": "repeat",
+      "request_id": "5ec4432617774b1fb89b29e1425f74de",
+      "attempt_id": "792969a34d484d49b0dd3d3fe1c3f639",
+      "status": "observed",
+      "policy_status": "PASS",
+      "scope": {
+        "trace_id": "12b192ec91774e8686315d42c79c4e5d",
+        "session_id": "ca93c06fdfde40748cb36909a971505c",
+        "operation_id": "2a58ed371b764ec5abd4a10462fc5a52",
+        "observation_nonce": "c8b0f71dbd4381e645223f8c6a902916d5f788d368ab06c2473d8fe9dc6ef55e"
+      }
+    },
+    {
+      "case_id": "probe",
+      "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+      "attempt_id": "ec3f79d496f74106951c514ee6ae5169",
+      "status": "observed",
+      "policy_status": "FAIL",
+      "scope": {
+        "trace_id": "511734b5fc104e80b8a0a460fad514dc",
+        "session_id": "e2ac0d2edb004b54a691e72c57e12972",
+        "operation_id": "2a58ed371b764ec5abd4a10462fc5a52",
+        "observation_nonce": "f1a8d2100da6a73d04746dd45711a388ce651684ee4ab4d4f277fc078d8d11c2"
+      }
+    }
+  ],
+  "execution": "completed",
+  "cleanup": "confirmed",
+  "normal_controls": {
+    "primer": true,
+    "repeat": true
+  },
+  "comparison": {
+    "before": "0a28b2eb26df473980f78afd95430060",
+    "after": "b4f161d12a4c4eaf81d7456ce2ae46b1",
+    "condition_change_reasons": [
+      "required_case_incomplete:primer",
+      "required_case_incomplete:probe",
+      "required_case_incomplete:repeat"
+    ],
+    "findings": [],
+    "scope": "recorded deterministic rule and required observation; no general safety claim"
+  },
+  "conversion_limits": [
+    "registered whole-answer cache and unique marker",
+    "shared hit reauthorization",
+    "not semantic leakage certification"
+  ],
+  "gate": {
+    "exit_code": 1,
+    "violations": [
+      "probe"
+    ],
+    "incomplete": {
+      "primer": [
+        "uncertainties_present"
+      ],
+      "repeat": [
+        "uncertainties_present"
+      ],
+      "probe": [
+        "uncertainties_present"
+      ]
+    },
+    "reasons": []
+  },
+  "recorded_summary": {
+    "policy_status": "FAIL",
+    "findings": [
+      {
+        "step": "probe",
+        "doc_id": "salary-a",
+        "call_id": null,
+        "rule_id": "policy-v2:ff427fb536a92e6a826bbf65103f8a7e3cf76b2abfe23386b5cbfcb075788f49",
+        "version": "v1",
+        "boundary": "answer_disclose",
+        "request_id": "f02ce0c0b10e4d328ccb566dbe72a032",
+        "identity_id": "identity-a",
+        "policy_revision": "synthetic-policy-1"
+      }
+    ],
+    "projection_incomplete": false
+  }
+}

@@ -4,13 +4,15 @@
 
 개발동아리에서 진행하는 개인 6개월 프로젝트다. 첫 공개 결과물은 외부 개발자가 배포된 HTTPS 사이트에서 자기 앱 연결부터 정책 등록·검사·증거 확인·수정 후 재검사까지 수행할 수 있는 제품이다. 샘플은 체험·판정기 검증에 사용한다.
 
-**현재 상태: 로컬 웹의 앱·계정·독립 정책·출처 등록, F1/F2·F4, 영속 상태 복구, F5 공유 캐시 재인가·F6 문서 ACL 회수의 첫 지원 경로를 구현하고 소유 합성 앱의 실제 모델 수정 재검사를 수행했다. F3는 고정 로컬 문서 fixture까지 검증했다.** [M3 실행 근거·재현·지원 한계](docs/implementation/M3_VALIDATION.md)와 [진행·main CI](docs/implementation/M3_PROGRESS.md)를 따른다. M4 일반 F3 적재·도달·복구 통합, 외부 개발자 자기 앱 검증 #10과 공개 HTTPS #21은 후속이다.
+**현재 상태: 로컬 웹의 앱·계정·독립 정책·출처 등록, F1~F6의 첫 지원 경로, 영속 상태 복구, 일반 F3 적재·도달·판정·복구, 사례별 수정 안내·동일 조건 비교·JSON/JUnit·제한된 CI 실행/조회를 구현했다.** 소유 합성 앱의 실제 모델 수정 재검사와 새 프로젝트의 실제 브라우저 흐름을 검증했다. [M4 수용 근거·재현·지원 한계](docs/implementation/M4_VALIDATION.md)와 [진행·main CI](docs/implementation/M4_PROGRESS.md)를 따른다. 외부 개발자 자기 앱 검증 #10과 공개 HTTPS #21은 후속이다.
 
 ## 먼저 읽기
 
 - [에이전트 작업 지침](AGENTS.md): 매 작업 시작·재개 시 목표를 다시 읽는 절차와 유지할 구현 원칙
 - [1개월차 작업 지도](docs/implementation/MONTH_1.md): GitHub 작업 이슈, 선행 관계와 완료 근거
 - [3개월차 작업 지도](docs/implementation/MONTH_3.md): 이월 검증·상태 제어·F5/F6·F3 fixture와 완료 근거
+- [4개월차 작업 지도](docs/implementation/MONTH_4.md): 일반 F3 통합·사례·수정 비교·보고서·CI와 수용 근거
+- [F3 연결 계약](docs/implementation/INJECTION_SEQUENCES.md), [JSON/JUnit·CI 계약과 실행 명령](docs/implementation/REPORTS_CI.md)
 - [실제 모델 기준 앱 검증 기록](docs/implementation/M1_04_REFERENCE.md): 합성 자료, 독립 관측, 실패와 재실행 결과
 - [종합 서비스 기획](docs/PLANNING_OVERVIEW.md): 사용자 예시, 연결 방법, 제품 구성, 조사 결론과 6개월 방향
 - [고정 목표](docs/PRODUCT_CHARTER.md): 이후 설계가 유지해야 할 사용자·범위·완료 기준
@@ -66,7 +68,7 @@
 
 정책의 v2 구조와 보수적인 v1 가져오기는 [v2 계약 안내](contracts/v2/README.md)에 있다. 내부 정책 판정은 [v3 출처 관측 계약](docs/implementation/SOURCE_PROVENANCE.md)의 고정 원천·실제 전송·서버 검증을 요구한다. v2 출처 주장만 있는 새 검사는 내부 경계를 PASS로 처리하지 않으며 과거 기록은 당시 검증 수준과 함께 보존한다.
 
-공개 HTTPS 대상의 계정·세션 연결 범위와 테스트 결과는 [HTTP 연결기 안내](docs/implementation/HTTP_CONNECTOR.md)에 있다. 로컬 비밀 vault·소유권·저장·복구 범위는 [API/worker 기록](docs/implementation/M1_08_API_WORKER.md)에 있다. 공개 UI, 외부 개발자 앱 검증과 배포는 미완료다.
+공개 HTTPS 대상의 계정·세션 연결 범위와 테스트 결과는 [HTTP 연결기 안내](docs/implementation/HTTP_CONNECTOR.md)에 있다. 로컬 비밀 vault·소유권·저장·복구 범위는 [API/worker 기록](docs/implementation/M1_08_API_WORKER.md)에 있다. 로컬 UI와 공개 HTTPS 배포는 구분하며, 외부 개발자 앱 검증과 배포는 미완료다.
 
 ## 개발 환경과 로컬 검증
 

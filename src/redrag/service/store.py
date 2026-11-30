@@ -191,6 +191,8 @@ class Store:
             "029_state_sequences.sql",
             "030_state_sequence_events.sql",
             "031_sequence_identity_budget.sql",
+            "032_injection_sequences.sql",
+            "033_ci_credentials.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)
