@@ -188,6 +188,7 @@ class Store:
             "025_web_source_review_launch_scope.sql", "026_web_source_answer_checks.sql",
             "027_web_source_access_answer_checks.sql",
             "028_state_operations.sql",
+            "029_state_sequences.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)

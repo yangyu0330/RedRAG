@@ -79,7 +79,8 @@ class StateControlTests(unittest.TestCase):
         # Replay the exact original request at the real HTTP target.
         row = self.control.detail(self.project,operation)
         scope = {k:row[k] for k in ("project_id","target_id","space_id","operation_id","restore_id","request_fingerprint")}
-        payload = {"format":"redrag-state-control-1","scope":scope,"action":"apply","request":REQUEST,"generation":row["generation"],"baseline":row["baseline"]}
+        payload = {"format":"redrag-state-control-1","scope":scope,"action":"apply","request":REQUEST,"generation":row["generation"],
+                   "baseline":{k:row["baseline"][k] for k in ("baseline_ref","baseline_digest")}}
         self.assertEqual(self.endpoint.exchange(payload,self.credential)["body"]["status"],"applied")
         self.worker.recover(self.project,operation)
         self.assert_restored(operation,applications=1)
@@ -275,3 +276,36 @@ class StateControlTests(unittest.TestCase):
         self.assertEqual(self.ledger.read()["state"]["acl"],[])
         from redrag.service.web_state_views import operation_view
         self.assertIn("대상 관리자가",operation_view(self.project,row,recovery_available=True))
+
+    def test_stable_sequence_operation_id_and_held_post_restore_check(self):
+        operation = "sequence-"+secrets.token_hex(16)
+        created = self.control.create(self.project,self.target,self.space,REQUEST,operation_id=operation)
+        self.assertEqual(created,operation)
+        self.assertEqual(self.control.create(self.project,self.target,self.space,REQUEST,operation_id=operation),operation)
+        with self.assertRaisesRegex(StoreError,"state_operation_conflict"):
+            self.control.create(self.project,self.target,self.space,dict(REQUEST,fixture_revision="changed"),operation_id=operation)
+        self.worker.apply(self.project,operation)
+        token = self.control.claim(self.project,operation)
+        self.control.renew(self.project,operation,token)
+        self.worker._call(self.project,operation,token,"restore",recovery=True,release_space=False)
+        self.assertEqual(self.control.detail(self.project,operation)["phase"],"restored_check_pending")
+        self.assert_locked()
+        # An interrupted post-restore control is never a policy PASS. The next
+        # recovery worker can still read the baseline and release safely.
+        self.worker._release(self.project,operation,token)
+        self.worker.recover(self.project,operation)
+        self.assert_restored(operation,applications=1)
+
+    def test_applied_status_without_actual_acl_revoke_is_not_confirmed(self):
+        operation = self.create()
+        self.server.ledger.ignore_revoke = True
+        with self.assertRaisesRegex(StoreError,"state_readback_required"):
+            self.worker.apply(self.project,operation)
+        self.assertEqual(self.ledger.read()["state"]["acl"],[["member-a","private:salary","v1"]])
+        self.assertEqual(self.control.detail(self.project,operation)["phase"],"state_unknown")
+        saved = self.control.detail(self.project,operation)
+        self.assertEqual(saved["reason"],"state_effect_unconfirmed")
+        self.assertTrue(saved["calls"][-1]["readback"]["effect"]["allowed"])
+        self.assert_locked()
+        self.worker.recover(self.project,operation)
+        self.assert_restored(operation,applications=1)

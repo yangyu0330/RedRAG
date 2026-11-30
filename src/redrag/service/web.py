@@ -618,6 +618,7 @@ def main():
     state_parser = subcommands.add_parser("register-state-space")
     for name in ("project","target","space","actions","credential_file","verifier_file"):
         state_parser.add_argument(name)
+    state_parser.add_argument("--effect-readback",action="store_true")
     recovery_parser = subcommands.add_parser("state-recovery-worker")
     recovery_parser.add_argument("--once",action="store_true")
     args = parser.parse_args()
@@ -660,7 +661,8 @@ def main():
             worker.vault.put(args.project,args.target,credential_ref,"1",_load_key_file(args.credential_file))
             worker.vault.put(args.project,args.target,verifier_ref,"1",_load_key_file(args.verifier_file))
             worker.control.register(args.project,args.target,args.space,worker.endpoint.fingerprint,
-                                    actions=args.actions.split(","),credential_ref=credential_ref,verifier_ref=verifier_ref)
+                                    actions=args.actions.split(","),credential_ref=credential_ref,verifier_ref=verifier_ref,
+                                    effect_readback=args.effect_readback)
             print("State space registered")
         elif args.command == "state-recovery-worker":
             worker = _local_state_worker(store,_local_identity(store))

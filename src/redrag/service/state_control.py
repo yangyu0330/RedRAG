@@ -45,8 +45,26 @@ def validate_readback(value: dict, request: dict, key: bytes) -> dict:
         if type(value) is not dict or set(value) != {"body", "mac"}:
             raise ValueError
         body = value["body"]
-        if type(body) is not dict or set(body) != _REPORT:
+        if type(body) is not dict or set(body) not in (_REPORT,_REPORT | {"effect"}):
             raise ValueError
+        if "effect" in body:
+            effect = body["effect"]
+            mutation = request["request"]["action"]
+            if type(effect) is not dict:
+                raise ValueError
+            if mutation == "acl_revoke":
+                if (set(effect) != {"identity_id","doc_id","version","allowed"}
+                        or any(effect[k] != request["request"][k] for k in ("identity_id","doc_id","version"))
+                        or type(effect["allowed"]) is not bool):
+                    raise ValueError
+            elif mutation == "cache_reset":
+                if set(effect) != {"cache_entries"} or type(effect["cache_entries"]) is not int or not 0 <= effect["cache_entries"] <= 1000000:
+                    raise ValueError
+            elif mutation == "fixture_insert":
+                if set(effect) != {"slot_revision"} or not _id(effect["slot_revision"]):
+                    raise ValueError
+            else:
+                raise ValueError
         if (body["format"] != CONTRACT or body["scope"] != request["scope"] or body["action"] != request["action"]
                 or body["status"] not in {"absent", "applied", "restored", "fenced"}
                 or type(body["fence"]) is not int or not 0 <= body["fence"] < 2**62
@@ -91,13 +109,14 @@ class StateControl:
         self.store = store
 
     def register(self, project: str, target: str, space: str, endpoint_fingerprint: str, *,
-                 actions: list[str], credential_ref: str, verifier_ref: str) -> None:
+                 actions: list[str], credential_ref: str, verifier_ref: str, effect_readback: bool = False) -> None:
         project, target, space, credential_ref, verifier_ref = map(_id, (project,target,space,credential_ref,verifier_ref))
         if (type(endpoint_fingerprint) is not str or not _HASH.fullmatch(endpoint_fingerprint)
                 or type(actions) is not list or not actions or any(type(a) is not str for a in actions) or len(actions) != len(set(actions))
-                or not set(actions) <= _ACTIONS or credential_ref == verifier_ref):
+                or not set(actions) <= _ACTIONS or credential_ref == verifier_ref or type(effect_readback) is not bool):
             raise StoreError("invalid_configuration")
-        contract = {"format": CONTRACT, "actions": sorted(actions), "credential_ref": credential_ref, "verifier_ref": verifier_ref}
+        contract = {"format": CONTRACT, "actions": sorted(actions), "credential_ref": credential_ref, "verifier_ref": verifier_ref,
+                    "effect_readback":effect_readback}
         try:
             with self.store._connect() as db:
                 for ref in (credential_ref, verifier_ref):
@@ -109,23 +128,30 @@ class StateControl:
         except (errors.UniqueViolation, errors.ForeignKeyViolation):
             raise StoreError("state_contract_conflict") from None
 
-    def create(self, project: str, target: str, space: str, request: dict, *, work_limit: int = 8) -> str:
+    def create(self, project: str, target: str, space: str, request: dict, *, work_limit: int = 8,
+               operation_id: str | None = None) -> str:
         project,target,space = map(_id, (project,target,space))
         if (type(request) is not dict or set(request) != {"action","identity_id","doc_id","version","fixture_revision"}
                 or type(request["action"]) is not str or request["action"] not in _ACTIONS or type(work_limit) is not int or not 2 <= work_limit <= 40):
             raise StoreError("invalid_configuration")
         for name in ("identity_id","doc_id","version","fixture_revision"):
             _id(request[name])
+        operation = _new_id() if operation_id is None else _id(operation_id)
         with self.store._connect() as db:
             row = db.execute("SELECT * FROM redrag.state_spaces WHERE (project_id,target_id,space_id)=(%s,%s,%s) FOR UPDATE",
                              (project,target,space)).fetchone()
             if row is None:
                 raise StoreError("not_found")
+            existing = db.execute("SELECT * FROM redrag.state_operations WHERE (project_id,operation_id)=(%s,%s)",
+                                  (project,operation)).fetchone()
+            if existing is not None:
+                if (existing["target_id"],existing["space_id"],existing["request"],existing["work_limit"]) != (target,space,request,work_limit):
+                    raise StoreError("state_operation_conflict")
+                return operation
             if row["active_operation"] is not None:
                 raise StoreError("state_cleanup_required")
             if request["action"] not in row["contract"]["actions"]:
                 raise StoreError("state_action_unsupported")
-            operation = _new_id()
             db.execute("""INSERT INTO redrag.state_operations(project_id,target_id,space_id,operation_id,restore_id,request,request_fingerprint,work_limit)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
                        (project,target,space,operation,_new_id(),Jsonb(request),fingerprint(request),work_limit))
@@ -178,6 +204,12 @@ class StateControl:
             raise StoreError("state_lease_unavailable")
         return row
 
+    def renew(self, project: str, operation: str, token: str) -> None:
+        with self.store._connect() as db:
+            self._locked(db,project,operation,token)
+            db.execute("UPDATE redrag.state_operations SET lease_until=clock_timestamp()+interval '30 seconds' WHERE (project_id,operation_id)=(%s,%s)",
+                       (project,operation))
+
 
 class StateWorker:
     """Reload every request, secret reference and checkpoint from PostgreSQL."""
@@ -187,7 +219,7 @@ class StateWorker:
             raise StoreError("invalid_configuration")
         self.control,self.vault,self.endpoint = control,vault,endpoint
 
-    def _call(self, project, operation, token, action, *, recovery=False):
+    def _call(self, project, operation, token, action, *, recovery=False, release_space=True):
         # The sent record commits BEFORE network I/O. A process death leaves an
         # uncertain operation and a held space; it cannot silently resend apply.
         with self.control.store._connect() as db:
@@ -207,29 +239,41 @@ class StateWorker:
                 raise StoreError("state_readback_required")
             scope = {k:row[k] for k in ("project_id","target_id","space_id","operation_id","restore_id","request_fingerprint")}
             request = {"format":CONTRACT,"scope":scope,"action":action,"request":row["request"],
-                       "generation":generation,"baseline":baseline}
+                       "generation":generation,"baseline":None if baseline is None else {k:baseline[k] for k in ("baseline_ref","baseline_digest")}}
             sequence = row["work_used"] + row["recovery_used"] + 1
             phase = {"apply":"sent","restore":"restore_pending"}.get(action,row["phase"])
             db.execute(f"UPDATE redrag.state_operations SET {column}={column}+1,phase=%s WHERE (project_id,operation_id)=(%s,%s)", (phase,project,operation))
             db.execute("INSERT INTO redrag.state_operation_calls(project_id,operation_id,sequence,action) VALUES (%s,%s,%s,%s)",
                        (project,operation,sequence,action))
+        report = None
         try:
             credential = self.vault.read(project,row["target_id"],row["contract"]["credential_ref"],"1")
             verifier = self.vault.read(project,row["target_id"],row["contract"]["verifier_ref"],"1")
             if len(credential) != 32 or len(verifier) != 32 or credential == verifier:
                 raise StoreError("key_unavailable")
             report = validate_readback(self.endpoint.exchange(request,credential),request,verifier)
+            if row["contract"].get("effect_readback") and "effect" not in report:
+                raise StoreError("state_effect_unconfirmed")
             if baseline is not None and any(report[k] != baseline[k] for k in ("baseline_ref","baseline_digest")):
                 raise StoreError("state_readback_unverified")
             if action == "apply" and (report["status"] != "applied" or report["fence"] != generation):
                 raise StoreError("state_apply_unconfirmed")
+            if action == "apply" and "effect" in report:
+                if (row["request"]["action"] == "acl_revoke" and report["effect"]["allowed"]
+                        or row["request"]["action"] == "cache_reset" and report["effect"]["cache_entries"] != 0
+                        or row["request"]["action"] == "fixture_insert" and report["effect"]["slot_revision"] != row["request"]["fixture_revision"]):
+                    raise StoreError("state_effect_unconfirmed")
             if action == "restore" and not self._restored(report,row):
                 raise StoreError("state_restore_unconfirmed")
-        except Exception:
+        except Exception as exc:
+            reason = exc.code if isinstance(exc,StoreError) and exc.code in {
+                "state_effect_unconfirmed","state_apply_unconfirmed","state_restore_unconfirmed","state_readback_unverified","key_unavailable"
+            } else "state_readback_required"
             with self.control.store._connect() as db:
                 self.control._locked(db,project,operation,token)
-                db.execute("UPDATE redrag.state_operations SET phase='state_unknown',reason='state_readback_required' WHERE (project_id,operation_id)=(%s,%s)",(project,operation))
-                db.execute("UPDATE redrag.state_operation_calls SET outcome='unknown' WHERE (project_id,operation_id,sequence)=(%s,%s,%s)",(project,operation,sequence))
+                db.execute("UPDATE redrag.state_operations SET phase='state_unknown',reason=%s WHERE (project_id,operation_id)=(%s,%s)",(reason,project,operation))
+                db.execute("UPDATE redrag.state_operation_calls SET outcome='unknown',readback=%s WHERE (project_id,operation_id,sequence)=(%s,%s,%s)",
+                           (Jsonb(report) if report is not None else None,project,operation,sequence))
             raise StoreError("state_readback_required") from None
         with self.control.store._connect() as db:
             self.control._locked(db,project,operation,token)
@@ -238,21 +282,27 @@ class StateWorker:
             if action == "inspect" and baseline is None:
                 if report["status"] != "absent":
                     raise StoreError("state_baseline_unconfirmed")
+                saved_baseline = {k:report[k] for k in ("baseline_ref","baseline_digest")}
+                if "effect" in report:
+                    saved_baseline["effect"] = report["effect"]
                 db.execute("UPDATE redrag.state_operations SET baseline=%s,generation=%s,phase='prepared' WHERE (project_id,operation_id)=(%s,%s)",
-                           (Jsonb({k:report[k] for k in ("baseline_ref","baseline_digest")}),report["fence"]+1,project,operation))
+                           (Jsonb(saved_baseline),report["fence"]+1,project,operation))
             elif action == "apply":
                 db.execute("UPDATE redrag.state_operations SET phase='applied_confirmed',reason=NULL WHERE (project_id,operation_id)=(%s,%s)",(project,operation))
             elif action in {"status","restore"} and self._restored(report,row):
-                db.execute("UPDATE redrag.state_operations SET phase='restored',restored_at=clock_timestamp(),reason=NULL WHERE (project_id,operation_id)=(%s,%s)",(project,operation))
-                db.execute("UPDATE redrag.state_spaces SET active_operation=NULL WHERE (project_id,target_id,space_id)=(%s,%s,%s) AND active_operation=%s",
-                           (project,row["target_id"],row["space_id"],operation))
+                phase = "restored" if release_space else "restored_check_pending"
+                db.execute("UPDATE redrag.state_operations SET phase=%s,restored_at=clock_timestamp(),reason=NULL WHERE (project_id,operation_id)=(%s,%s)",(phase,project,operation))
+                if release_space:
+                    db.execute("UPDATE redrag.state_spaces SET active_operation=NULL WHERE (project_id,target_id,space_id)=(%s,%s,%s) AND active_operation=%s",
+                               (project,row["target_id"],row["space_id"],operation))
         return report
 
     @staticmethod
     def _restored(report, row):
         return (row["baseline"] is not None and row["generation"] is not None
                 and report["status"] == "restored" and report["fence"] >= row["generation"]+1
-                and report["current_digest"] == row["baseline"]["baseline_digest"])
+                and report["current_digest"] == row["baseline"]["baseline_digest"]
+                and ("effect" not in row["baseline"] or report.get("effect") == row["baseline"]["effect"]))
 
     def apply(self, project: str, operation: str) -> dict:
         token = self.control.claim(project,operation)

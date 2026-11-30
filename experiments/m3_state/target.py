@@ -94,10 +94,11 @@ class TargetLedger:
                     pass
                 elif requested_fence <= fence or row["status"] == "restored":
                     db.execute("INSERT INTO audit(operation,action,status,fence,state_digest) VALUES (?,?,'fenced',?,?)",(operation,action,fence,sha(state)))
-                    return self.report(scope,action,"fenced",fence,expected,state)
+                    return self.report(scope,action,"fenced",fence,expected,state,request)
                 elif action == "apply":
                     if request["action"] == "acl_revoke":
-                        state["acl"].remove([request[k] for k in ("identity_id","doc_id","version")])
+                        if not getattr(self,"ignore_revoke",False):
+                            state["acl"].remove([request[k] for k in ("identity_id","doc_id","version")])
                     elif request["action"] == "cache_reset":
                         state["cache"] = {}
                     else:
@@ -111,11 +112,18 @@ class TargetLedger:
                     db.execute("UPDATE state SET value=?,fence=? WHERE id=1",(encode(state).decode(),fence))
             status = db.execute("SELECT status FROM operations WHERE id=?",(operation,)).fetchone()[0]
             db.execute("INSERT INTO audit(operation,action,status,fence,state_digest) VALUES (?,?,?,?,?)",(operation,action,status,fence,sha(state)))
-            return self.report(scope,action,status,fence,expected,state)
+            return self.report(scope,action,status,fence,expected,state,request)
 
-    def report(self, scope, action, status, fence, baseline, state):
+    def report(self, scope, action, status, fence, baseline, state, request):
+        if request["action"] == "acl_revoke":
+            effect = {k:request[k] for k in ("identity_id","doc_id","version")}
+            effect["allowed"] = [request[k] for k in ("identity_id","doc_id","version")] in state["acl"]
+        elif request["action"] == "cache_reset":
+            effect = {"cache_entries":len(state["cache"])}
+        else:
+            effect = {"slot_revision":state["slot"]}
         body = {"format":"redrag-state-control-1","scope":scope,"action":action,"status":status,"fence":fence,
-                **baseline,"current_digest":sha(state)}
+                **baseline,"current_digest":sha(state),"effect":effect}
         return {"body":body,"mac":hmac.new(self.verifier,b"redrag-state-readback-1\0"+encode(body),hashlib.sha256).hexdigest()}
 
 

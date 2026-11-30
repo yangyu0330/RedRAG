@@ -9,6 +9,7 @@ PHASES = {
     "preparing":"기준 상태 확인 대기", "prepared":"변경 전 저장 완료", "sent":"전송됨 · 적용 확인 필요",
     "applied_confirmed":"적용 확인", "state_unknown":"상태 불명 · 공간 잠금 유지",
     "restore_pending":"복구 대기 · 공간 잠금 유지", "restored":"fencing과 기준 상태로 복구 확인",
+    "restored_check_pending":"복구 확인 · 정상 대조와 최종 readback 대기 · 공간 잠금 유지",
 }
 
 
