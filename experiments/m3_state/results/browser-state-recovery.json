@@ -1,0 +1,45 @@
+{
+  "format": "m3-browser-state-audit-1",
+  "python": "3.12.10",
+  "postgresql": "17.11",
+  "browser": "Codex in-app browser via cua_repl",
+  "target": "owned synthetic TLS app",
+  "observed_ui": [
+    "login",
+    "project link",
+    "operation list",
+    "applied and locked detail",
+    "restore button",
+    "restored detail and 4 calls",
+    "logout"
+  ],
+  "project_id": "4582cafd144140699fe400a86720c021",
+  "operation_id": "caabc85d4d664a459593d8f1f8900bae",
+  "checks": {
+    "service_restored": true,
+    "target_restored": true,
+    "target_acl_baseline": true,
+    "single_apply_restore": true,
+    "fenced": true,
+    "history_preserved": true
+  },
+  "work_calls": 2,
+  "recovery_calls": 2,
+  "model_calls": 0,
+  "created_at": "2026-11-30T11:55:03.856230+00:00",
+  "restored_at": "2026-11-30T11:56:04.417803+00:00",
+  "audit_source_sha256": {
+    "src/redrag/service/state_control.py": "4a5e099a27f884de2e2b7c238def0747225f6783ccb4121bf724e22e1e4285e1",
+    "src/redrag/service/web.py": "2a23b9f3f6ae894dd92e4081b812d585d49af80e1085da7d8865c6c1c288046c",
+    "src/redrag/service/web_state_views.py": "d5f2ef72e11928860943d2f1910d0854ec7bd194add96791ce7660971425ef29",
+    "experiments/m3_state/target.py": "a42f7a278bb7eb8833cce8cec963458f6026056530d245e35d14a038abde362c",
+    "experiments/m3_state/crash_worker.py": "3f4ccd057a147f1549de18588b87aa6adff7cdede9d43a49364a00dc9c07b732",
+    "tests/test_state_control.py": "f07c4f5c8d2e9fb5910ed2f8714fdb1080eb320898c04ddc015a0c9acbccbd6d"
+  },
+  "source_note": "Hashes record audit-time source; subsequent docs/CI updates do not imply rerun browser mutations.",
+  "limits": [
+    "same-author synthetic target",
+    "not external developer validation",
+    "no public HTTPS deployment"
+  ]
+}

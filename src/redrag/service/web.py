@@ -6,6 +6,7 @@ import argparse
 import asyncio
 from contextlib import asynccontextmanager
 import getpass
+import hashlib
 from html import escape
 import logging
 import os
@@ -24,6 +25,8 @@ import uvicorn
 from redrag.service.secrets import SecretVault, read_vault_key
 from redrag.service.preference_retries import request_preference_retry
 from redrag.service.state_readbacks import attempt_recovery_history
+from redrag.service.state_control import LocalStateEndpoint, StateControl, StateWorker
+from redrag.service.web_state_views import operation_view, operations_view
 from redrag.service.store import Store, StoreError
 from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
@@ -107,7 +110,8 @@ async def _form(request: Request, expected: set[str], *, limit: int = 8192) -> d
     raise StoreError("invalid_form")
 
 
-def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) -> FastAPI:
+def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
+               state_worker: StateWorker | None = None) -> FastAPI:
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ValueError("Invalid local web port")
     host = f"127.0.0.1:{port}"
@@ -117,6 +121,9 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
     observations = WebObservations(store)
     source_reviews = WebSourceReviews(store)
     publication_reviews = WebPublicationReviews(store)
+    state_control = StateControl(store)
+    if state_worker is not None and state_worker.control.store is not store:
+        raise StoreError("invalid_configuration")
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -158,6 +165,9 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
 
     @app.exception_handler(StoreError)
     async def store_error(_request: Request, error: StoreError):
+        if error.code.startswith("state_"):
+            return _page("상태 확인·복구 필요",
+                         f'<p role="alert">{escape(error.code)}</p><p>공간 잠금을 유지합니다. 승인된 제어 계약과 원장 readback을 확인하고 복구를 다시 요청하세요.</p>',status=409)
         if error.code == "state_check_required":
             return _page("복구 확인 필요", '<p role="alert">이 작업의 최신 상태와 원상 복구를 확인해야 합니다.</p>', status=409)
         if error.code == "budget_exceeded":
@@ -292,13 +302,32 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None) 
         details = (
             f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>'
             f'<p><a href="{root}/connections">앱 연결</a> · <a href="{root}/history">과거 기록</a> · '
-            f'<a href="{root}/review-policies">독립 정책</a></p>'
+            f'<a href="{root}/review-policies">독립 정책</a> · <a href="{root}/state-operations">상태 변경·복구</a></p>'
         )
         return _page(row["display_name"], details + activity(project_id, workspace.runs(user, project_id, page), page), user=user)
 
     @app.get("/projects/{project_id}/connections")
     def connections(project_id: str, registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
         return _page("앱 연결", identity_targets(project_id, registered.identity_url, registered.targets(project_id)), user=user)
+
+    @app.get("/projects/{project_id}/state-operations")
+    def state_operations(project_id: str, page: int = Query(0,ge=0,le=1000000), user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        return _page("상태 변경·복구",operations_view(project_id,state_control.listing(project_id,page)),user=user)
+
+    @app.get("/projects/{project_id}/state-operations/{operation_id}")
+    def state_operation(project_id: str, operation_id: str, user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        return _page("상태 원장",operation_view(project_id,state_control.detail(project_id,operation_id),recovery_available=state_worker is not None),user=user)
+
+    @app.post("/projects/{project_id}/state-operations/{operation_id}/recover")
+    async def recover_state_operation(project_id: str, operation_id: str, user: str = Depends(require_user)):
+        await run_in_threadpool(workspace.project,user,project_id)
+        if state_worker is None:
+            raise StoreError("state_contract_unavailable")
+        await run_in_threadpool(state_control.cancel,project_id,operation_id)
+        await run_in_threadpool(state_worker.recover,project_id,operation_id)
+        return RedirectResponse(f"/projects/{project_id}/state-operations/{operation_id}",status_code=303)
 
     @app.post("/projects/{project_id}/connections")
     async def register_connection(project_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
@@ -557,6 +586,15 @@ def _local_identity(store: Store) -> WebIdentity | None:
     return WebIdentity(store, _local_vault(store), LocalIdentityEndpoint(identity_url, certificate, normal_url=normal_url))
 
 
+def _local_state_worker(store: Store, identity: WebIdentity | None) -> StateWorker | None:
+    url = os.environ.get("REDRAG_WEB_APP_STATE_URL")
+    if url is None:
+        return None
+    if identity is None:
+        raise StoreError("invalid_configuration")
+    return StateWorker(StateControl(store),identity.vault,LocalStateEndpoint(identity._endpoint,url))
+
+
 def main():
     parser = argparse.ArgumentParser(description="RedRAG local web workspace")
     subcommands = parser.add_subparsers(dest="command", required=True)
@@ -575,6 +613,11 @@ def main():
         publication_key_parser.add_argument(name)
     review_parser = subcommands.add_parser("review-worker")
     review_parser.add_argument("--once", action="store_true")
+    state_parser = subcommands.add_parser("register-state-space")
+    for name in ("project","target","space","actions","credential_file","verifier_file"):
+        state_parser.add_argument(name)
+    recovery_parser = subcommands.add_parser("state-recovery-worker")
+    recovery_parser.add_argument("--once",action="store_true")
     args = parser.parse_args()
     try:
         conninfo = os.environ.get("REDRAG_WEB_DATABASE_URL", "")
@@ -606,6 +649,27 @@ def main():
         elif args.command == "register-publication-key":
             WebPublicationReviews(store).register_key(_local_vault(store), args.project, args.target, _load_key_file(args.key_file))
             print("Publication observation key registered")
+        elif args.command == "register-state-space":
+            worker = _local_state_worker(store,_local_identity(store))
+            if worker is None:
+                raise StoreError("state_contract_unavailable")
+            suffix = hashlib.sha256(args.space.encode("utf-8")).hexdigest()[:32]
+            credential_ref,verifier_ref = "state-credential-"+suffix,"state-verifier-"+suffix
+            worker.vault.put(args.project,args.target,credential_ref,"1",_load_key_file(args.credential_file))
+            worker.vault.put(args.project,args.target,verifier_ref,"1",_load_key_file(args.verifier_file))
+            worker.control.register(args.project,args.target,args.space,worker.endpoint.fingerprint,
+                                    actions=args.actions.split(","),credential_ref=credential_ref,verifier_ref=verifier_ref)
+            print("State space registered")
+        elif args.command == "state-recovery-worker":
+            worker = _local_state_worker(store,_local_identity(store))
+            if worker is None:
+                raise StoreError("state_contract_unavailable")
+            while True:
+                for _,_,outcome in worker.recover_expired():
+                    print(outcome)
+                if args.once:
+                    break
+                time.sleep(1)
         elif args.command == "review-worker":
             reviews, vault = WebSourceReviews(store), _local_vault(store)
             if args.once:
@@ -615,7 +679,8 @@ def main():
                     if not reviews.verify_next(vault):
                         time.sleep(0.25)
         else:
-            app = create_web(store, port=args.port, identity=_local_identity(store))
+            identity = _local_identity(store)
+            app = create_web(store, port=args.port, identity=identity,state_worker=_local_state_worker(store,identity))
             uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False, access_log=False)
     except StoreError as error:
         raise SystemExit(error.code) from None
