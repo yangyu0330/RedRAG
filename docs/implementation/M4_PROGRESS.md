@@ -46,4 +46,12 @@
 
 ## main·CI
 
-구현과 로컬 검증을 마친 단위를 일반 main push한 뒤 정확한 SHA의 원격 CI를 확인하고 #95~98을 완료 조건별로 정리한다. 이 절은 최종 근거를 확인한 뒤 갱신한다. #10/#21과 별도 PR #19는 유지한다.
+main 구현 [`613ca71dc1201a8f4613b774de72e15d64934cc0`](https://github.com/yangyu0330/RedRAG/commit/613ca71dc1201a8f4613b774de72e15d64934cc0)을 일반 fast-forward push했다. [정확한 SHA의 원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46459115503)는 **306개/191.117초, OK, skip 0**과 합성 정책 예제 성공을 확인했다. 잠금 Python/uv 의존성과 실제 격리 PostgreSQL을 사용하는 CI이며 실제 Qwen 실험과 별도다.
+
+완료 조건·재현·실제 모델/브라우저·미지원·main/CI를 각 본문에 연결해 [#96 F3](https://github.com/yangyu0330/RedRAG/issues/96), [#97 사례·비교](https://github.com/yangyu0330/RedRAG/issues/97), [#98 보고서·CI](https://github.com/yangyu0330/RedRAG/issues/98), 이어 상위 [#95](https://github.com/yangyu0330/RedRAG/issues/95)를 완료 종료했다. #10/#21과 별도 PR #19는 유지한다.
+
+README·작업 지도·이 기록의 완료 상태 정리는 구현 이후 문서 변경이다. 구현과 실제 모델 결과는 위 SHA에서 고정된다. 최종 문서 head의 push CI도 종료 전에 확인하고 해당 SHA/CI는 [#95의 후속 완료 기록](https://github.com/yangyu0330/RedRAG/issues/95)에 남긴다.
+
+이 작업의 실행기·모델·worker·웹/API·브라우저 탭은 만든 것만 종료했다. 전용 PostgreSQL 컨테이너와 시험 DB/기록은 보존했다. 사용자 미커밋 검토 파일 3개와 `presentation/`은 커밋하지 않았다.
+
+다음 의존 작업은 공개 전 필수인 [#10 외부 개발자 자기 앱](https://github.com/yangyu0330/RedRAG/issues/10), [#21 HTTPS 배포](https://github.com/yangyu0330/RedRAG/issues/21), 동등 조건 도구 비교 실험이다. 이번 로컬 수용을 외부 사용자·배포·모든 의미적 유출의 안전성 검증으로 확대하지 않는다.

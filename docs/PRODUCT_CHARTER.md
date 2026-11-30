@@ -35,4 +35,4 @@
 
 `FIRST_PUBLIC_RELEASE.md`의 세 종류 범용 검사 제품 제안은 최신 목표를 대체하지 않는다. 기존 문서는 결정 이력으로 보존한다.
 
-현재 상태(2026-11-17): 로컬 F1/F2·출처 검증·인증 API/worker/DB와 두 합성 앱의 실제 모델 수정 재검사를 구현·검증했다. [월말 근거](implementation/M1_10_VALIDATION.md)와 [진행 상태](implementation/M1_PROGRESS.md)를 따른다. 공개 웹 UI·나머지 검사군·HTTPS 배포·실제 외부 개발자 앱 검증은 미완료다.
+현재 상태(M4 로컬 수용): 일반 앱·계정·독립 정책 등록, F1~F6의 첫 지원 경로와 영속 상태 복구, 사례·수정 안내·동일 조건 비교·JSON/JUnit·제한된 CI 실행/조회를 구현했다. 소유 합성 앱의 실제 모델 수정 재검사와 새 프로젝트의 실제 브라우저 흐름, 정확한 main 구현 SHA의 원격 CI를 확인했다. [수용 근거·지원 한계](implementation/M4_VALIDATION.md)와 [진행 상태](implementation/M4_PROGRESS.md)를 따른다. 공개 HTTPS #21·실제 외부 개발자 자기 앱 #10과 동등 조건 비교 실험은 미완료다.

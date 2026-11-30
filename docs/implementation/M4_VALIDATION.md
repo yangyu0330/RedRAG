@@ -62,4 +62,4 @@ python -m experiments.m4_injection.audit_reports
 
 첫 전체 회귀는 299개/641.072초, 기존 preference-retry TLS 시험의 Windows ReadError 1개였다. 관련 Astra 검토와 상한 본문 소비 보완·단독 1개/5.252초 통과를 [진행](M4_PROGRESS.md)에 남겼다. 보완 뒤 전체 회귀 **299개/654.392초, 실패·오류·skip 0**이다. 이후 추가한 F3 순수 판정 반례 4개와 최종 보고서 10개·projection/schema 2개·CI 2개도 통과했다. compileall과 합성 정책 예제 검증, 현재 schema를 적용한 기존 저장 결과 21/21 재검산도 통과했다. 공개하는 JSON/XML 산출물 58개의 등록 private/public 표식·질문·합성 계정 token·원문 sentinel 검사에서 일치 0이었다. 로컬 전체 실행의 진행/집계는 `experiments.m4_injection.regression`으로 재현한다. 이 수치를 별개의 실제 모델 호출로 계산하지 않는다.
 
-main의 정확한 SHA·원격 CI·이슈 종료는 [진행](M4_PROGRESS.md)의 확인된 근거를 따른다. 원격 CI 확인 전의 로컬 결과와 공개 HTTPS/외부 앱 검증을 구분한다.
+main 구현 `613ca71dc1201a8f4613b774de72e15d64934cc0`의 [원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46459115503)는 최종 **306개/191.117초, OK, skip 0**과 정책 예제 성공이다. 완료 근거를 연결해 #96/#97/#98과 상위 #95를 종료했다. [진행](M4_PROGRESS.md)은 구현 SHA와 이후 문서 정리 head를 구분한다. 최종 문서 head의 정확한 CI는 #95 후속 기록으로 연결한다. 공개 HTTPS/외부 앱/도구 비교 실험은 위 지원 한계대로 미실행이다.
