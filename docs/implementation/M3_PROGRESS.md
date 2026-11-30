@@ -46,7 +46,7 @@ main `a5e89bb5c65bab3e6f928f806b882e994b958dc5`의 [CI](https://github.com/yangy
 
 이 기반은 main `2d7fb73c3f7fe4d4010f1645dc553ec93cc6548c`의 [CI](https://github.com/yangyu0330/RedRAG/actions/runs/46421910522)가 성공했다. [지원 계약](STATE_SEQUENCES.md)에 제한된 cache lineage·초기 상태·복구 조건을 기록했다.
 
-## F5/F6·F3 통합: 로컬 실증 완료, 최종 main/CI 확인 중
+## F5/F6·F3 통합: main·CI·이슈 정리 완료
 
 저장 계획·비밀 참조·독립 정책으로 실제 TLS 앱에 질의하는 `state_sequence_worker.py`와 migration 030/031, 소유자 웹 계획/상세/취소/재검사, 별도 CLI worker를 구현했다. 실제 공유 cache·문서 ACL의 정상/결함/수정 adapter와 독립 원장·모델 wire·실제 응답 oracle을 추가했다. [완료 조건별 결과·반례·재현](M3_VALIDATION.md)을 따른다.
 
@@ -60,4 +60,10 @@ main `a5e89bb5c65bab3e6f928f806b882e994b958dc5`의 [CI](https://github.com/yangy
 
 최종 전체 로컬 회귀는 **278개, 329.699초, OK**다. 실행 시작 뒤 보완한 lease 단계 보호는 지연/재시작 2개 **14.533초**, 관측 header의 auth/Host 덮어쓰기·CRLF/크기 반례 1개 **0.554초**로 추가 확인했다. 합성 정책 예제 검증과 diff whitespace 검사도 통과했다. 원격 CI는 최종 **279개**를 확인한다.
 
-최종 단계: 검증 단위 main 직접 push → 정확한 SHA CI → #92/#93/#94/#90 실제 근거 정리. 공개 전 #10/#21과 M4 일반 F3 적재·도달·복구 통합은 후속으로 유지한다. 기존 미커밋 검토 파일·`presentation/`과 작업 도중 추가된 별도 `docs/reviews/2026-11-30-design-explained-sources.md`는 포함하지 않는다.
+main 구현 `dbe9d3904b1dee45c68696b20b14dc7e8697c094`를 일반 push했다. [정확한 SHA 원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46439491785)는 **279개, 111.373초, OK**와 합성 정책 예제 성공을 확인했다. 이 근거와 재현·지원 한계를 연결해 [#92](https://github.com/yangyu0330/RedRAG/issues/92)·[#93](https://github.com/yangyu0330/RedRAG/issues/93)·[#94](https://github.com/yangyu0330/RedRAG/issues/94), 이어 추적 [#90](https://github.com/yangyu0330/RedRAG/issues/90)을 완료 종료했다. 이월 #27·공통 #91도 각 main/CI 이후 종료한 상태다.
+
+실행기·모델·worker·시험 API와 임시 브라우저 탭은 이 작업이 만든 것만 종료했다. 전용 PostgreSQL 컨테이너/시험 자료는 보존했다. 기존 미커밋 검토 파일·`presentation/`과 작업 도중 추가된 별도 `docs/reviews/2026-11-30-design-explained-sources.md`는 커밋하지 않았다.
+
+README·작업 지도·이 기록의 완료 상태 정리는 구현 이후 문서 변경이다. 구현 소스·실제 모델 결과는 위 SHA에서 고정되어 있다. 최종 문서 반영 head의 push CI도 작업 종료 전에 확인한다.
+
+다음 의존 작업은 M4 일반 F3 자동 적재·도달·worker/웹·복구 전체 통합이다. 공개 전 [#10 외부 개발자 자기 앱](https://github.com/yangyu0330/RedRAG/issues/10)·[#21 HTTPS 배포](https://github.com/yangyu0330/RedRAG/issues/21)는 열린 필수 후속으로 유지한다. 이번 결과는 소유 합성 앱의 로컬 실증이며 일반 외부 앱·공개 운영·의미적 누출 전체 안전성을 검증한 결과가 아니다.

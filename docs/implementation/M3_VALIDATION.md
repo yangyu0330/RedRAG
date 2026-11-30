@@ -79,7 +79,7 @@ PostgreSQL에 미리 저장한 operation으로 TLS fixture_insert→slot revisio
 
 ## 변경·회귀·한계
 
-공통 상태 `c94400c`와 이월 `a5e89bb`는 main/CI 완료·#91/#27 종료다. F5/F6 기반 `2d7fb73c3f7fe4d4010f1645dc553ec93cc6548c`의 [정확한 SHA CI](https://github.com/yangyu0330/RedRAG/actions/runs/46421910522)도 성공했다. 이번 최종 전체 로컬 회귀는 **278개/329.699초 OK**, 실행 시작 뒤 lease 보호 보완은 지연/재시작 2개 **14.533초 OK**, 추가 header 보안 반례 1개 **0.554초 OK**다. 합성 정책 예제·diff 검사도 통과했다. 최종 main SHA/279개 CI는 [진행 기록](M3_PROGRESS.md)에 확정한다.
+공통 상태 `c94400c`와 이월 `a5e89bb`는 main/CI 완료·#91/#27 종료다. F5/F6 기반 `2d7fb73c3f7fe4d4010f1645dc553ec93cc6548c`의 [정확한 SHA CI](https://github.com/yangyu0330/RedRAG/actions/runs/46421910522)도 성공했다. 이번 최종 전체 로컬 회귀는 **278개/329.699초 OK**, 실행 시작 뒤 lease 보호 보완은 지연/재시작 2개 **14.533초 OK**, 추가 header 보안 반례 1개 **0.554초 OK**다. 합성 정책 예제·diff 검사도 통과했다. main 구현 `dbe9d3904b1dee45c68696b20b14dc7e8697c094`의 [정확한 push CI](https://github.com/yangyu0330/RedRAG/actions/runs/46439491785)는 **279개/111.373초 OK**다. #92/#93/#94/#90을 실제 완료 근거에 맞춰 종료했다. [진행 기록](M3_PROGRESS.md)을 함께 따른다.
 
 이번 goal의 신규 실제 모델은 이월 10 + F5/F6 5(중단 1 포함) + F3 4 = **19회**다. agent goal의 누적 토큰/시간은 이 모델 호출 수나 앱의 토큰·성능 측정이 아니다. 브라우저 warm-cache 추가 2실행, mock/fake provider, 단위 시험은 신규 실제 모델 호출로 세지 않는다. 모델 전체 토큰·사용자 통합 시간·일반 공격 성공률은 측정하지 않았다.
 

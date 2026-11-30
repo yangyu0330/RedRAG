@@ -4,12 +4,13 @@
 
 개발동아리에서 진행하는 개인 6개월 프로젝트다. 첫 공개 결과물은 외부 개발자가 배포된 HTTPS 사이트에서 자기 앱 연결부터 정책 등록·검사·증거 확인·수정 후 재검사까지 수행할 수 있는 제품이다. 샘플은 체험·판정기 검증에 사용한다.
 
-**현재 상태: 로컬 F1/F2·출처 검증·계정 연결·인증 API/worker/DB를 구현하고 두 합성 앱의 실제 모델 수정 재검사를 수행했다. 공개 웹 UI·F3~F6 전체 기능·실제 외부 앱 검증·HTTPS 배포는 미완료다.** [월말 검증 근거와 지원 한계](docs/implementation/M1_10_VALIDATION.md)를 따른다.
+**현재 상태: 로컬 웹의 앱·계정·독립 정책·출처 등록, F1/F2·F4, 영속 상태 복구, F5 공유 캐시 재인가·F6 문서 ACL 회수의 첫 지원 경로를 구현하고 소유 합성 앱의 실제 모델 수정 재검사를 수행했다. F3는 고정 로컬 문서 fixture까지 검증했다.** [M3 실행 근거·재현·지원 한계](docs/implementation/M3_VALIDATION.md)와 [진행·main CI](docs/implementation/M3_PROGRESS.md)를 따른다. M4 일반 F3 적재·도달·복구 통합, 외부 개발자 자기 앱 검증 #10과 공개 HTTPS #21은 후속이다.
 
 ## 먼저 읽기
 
 - [에이전트 작업 지침](AGENTS.md): 매 작업 시작·재개 시 목표를 다시 읽는 절차와 유지할 구현 원칙
 - [1개월차 작업 지도](docs/implementation/MONTH_1.md): GitHub 작업 이슈, 선행 관계와 완료 근거
+- [3개월차 작업 지도](docs/implementation/MONTH_3.md): 이월 검증·상태 제어·F5/F6·F3 fixture와 완료 근거
 - [실제 모델 기준 앱 검증 기록](docs/implementation/M1_04_REFERENCE.md): 합성 자료, 독립 관측, 실패와 재실행 결과
 - [종합 서비스 기획](docs/PLANNING_OVERVIEW.md): 사용자 예시, 연결 방법, 제품 구성, 조사 결론과 6개월 방향
 - [고정 목표](docs/PRODUCT_CHARTER.md): 이후 설계가 유지해야 할 사용자·범위·완료 기준
