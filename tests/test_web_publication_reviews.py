@@ -211,6 +211,22 @@ class PublicationPostgresTests(unittest.TestCase):
                 self.assertIn("이후 검토는 이전 등록 계획에서 복제했습니다.",
                               owner.get(comparison, params={"before": review_id, "after": linked_id}).text)
 
+                # Stored evidence is readable after restarting an API without
+                # loading a live target endpoint or any target/vault secret.
+                with TestClient(create_web(Store(DB),port=18787),base_url=ORIGIN,
+                                client=("127.0.0.1",49153),follow_redirects=False) as reloaded:
+                    self.assertEqual(reloaded.post("/login",data={"username":name,"password":password},headers={"Origin":ORIGIN}).status_code,303)
+                    self.assertEqual(reloaded.get(f"{plan_path}/{before}").status_code,200)
+                    saved_comparison = reloaded.get(comparison,params={"before":before,"after":after})
+                    self.assertEqual(saved_comparison.status_code,200)
+                    self.assertIn("<td>FAIL</td>",saved_comparison.text)
+                    self.assertEqual(reloaded.post(recheck_path,data={"app_revision":"release-c"},headers={"Origin":ORIGIN}).status_code,503)
+                    offline_peer = secrets.token_hex(8)
+                    workspace.provision_user(offline_peer,password)
+                    reloaded.post("/login",data={"username":offline_peer,"password":password},headers={"Origin":ORIGIN})
+                    self.assertEqual(reloaded.get(f"{plan_path}/{before}").status_code,404)
+                    self.assertEqual(reloaded.get(comparison,params={"before":before,"after":after}).status_code,404)
+
                 peer_name = secrets.token_hex(8)
                 workspace.provision_user(peer_name, password)
                 self.assertEqual(post("/login", {"username": peer_name, "password": password}).status_code, 303)

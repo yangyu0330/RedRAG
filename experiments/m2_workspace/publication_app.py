@@ -40,6 +40,9 @@ def publication_policy(project_id, target_id):
 
 
 class PublicationHandler(BaseHTTPRequestHandler):
+    def _permitted(self, roles, boundary):
+        return boundary in roles
+
     def log_message(self, *_args):
         pass
 
@@ -66,7 +69,7 @@ class PublicationHandler(BaseHTTPRequestHandler):
         if boundary is None:
             self._respond(404, "application/json", b'{"error":"not_found"}')
             return
-        permitted = boundary in roles
+        permitted = self._permitted(roles, boundary)
         reference = {name: _DOCUMENT[name] for name in ("doc_id", "version", "section")}
         request_id = self.headers.get("X-Request-Id")
         with self.server.observation_lock:

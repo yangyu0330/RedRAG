@@ -6,7 +6,7 @@
 
 2026-11-30 main `9b9f6c4`와 origin/main의 차이는 0이었다. #27의 F1/F2·F4 실제 등록 앱 결함 수정 전후 수용 조건은 열려 있다. #23은 제한된 표시 설정 경로에서 닫혔으며 M3 ACL·캐시 상태 복구의 완료가 아니다. 기존 미커밋 `docs/reviews/2026-11-19-design-contract-checks.py`, `docs/reviews/2026-11-19-design-review.md`, `presentation/`은 보존했다.
 
-## #91 공통 상태 제어: 로컬 검증 완료, main/CI 대기
+## #91 공통 상태 제어: main 반영·CI 완료
 
 - migration 028에 격리 공간, 활성 operation 잠금, 사전 원장, 기준 snapshot 참조·지문, generation, worker lease, 일반/복구 호출 예산과 호출별 이력을 추가했다. lease 만료나 finally는 공간 잠금을 해제하지 않는다.
 - 승인된 M2 loopback TLS transport를 재사용하는 `redrag-state-control-1` 계약과 별도 제어 credential·readback MAC 키의 vault 참조를 구현했다. 임의 URL·스크립트·명령은 실행하지 않는다.
@@ -24,12 +24,15 @@
 
 지원 한계: 승인한 로컬 TLS 앱의 명시적 제어 계약이며 공개 네트워크 runner가 아니다. 대상은 snapshot/idempotency/fencing을 실제 상태 변경과 원자적으로 영속화해야 한다. 악성 대상 서버의 진실성 증명은 제공하지 않는다. 현재 공통 기반만으로 F5/F6의 전체 시나리오나 M3 완료를 주장하지 않는다.
 
+main `c94400c0457762daf48f354b083302bd0dfccb93`에 일반 push했다. [해당 SHA CI](https://github.com/yangyu0330/RedRAG/actions/runs/46415088919)는 최종 **253개, 103.688초**로 성공했다. 조건과 실행 근거를 연결해 #91을 종료했다.
+
 참고: [PostgreSQL 17 row lock 문서](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS). 트랜잭션 row lock은 공간 원장 갱신을 직렬화하며, 트랜잭션 종료 후의 외부 상태 잠금은 `active_operation`으로 보존한다.
 
 ## 남은 작업과 재개점
 
-1. #91 main 반영/정확한 SHA CI 확인 후 충족 조건으로 이슈 갱신.
-2. #27 이월 실증. 기존 정상 모델·일반 등록 경로를 재사용하되 새 실행에서 실제 결함·수정을 대조한다.
+1. #27 이월 실증. F1/F2 실제 Qwen3 정상·결함·수정 새 9요청은 PASS/FAIL/PASS와 독립 관측이 일치했다(174.406초). F4 실제 TLS 12요청도 정상·결함·수정이 일치했다(3.531초). 첫 F4 시도는 도구가 집계 status를 `PASS`로 잘못 기대해 4개의 실제 요청 뒤 중단됐으며, 실제 저장 결과는 `scope_satisfied`와 4개 PASS였다. 기존 계약에 맞게 도구를 고친 재실행과 구분한다. 제품 판정 실패로 보고하지 않는다. F4 전체 신규 대상 요청은 중단 4+완료 12=16회, 모델 호출은 0회다.
+2. 전용 F4 보조 fixture와 구분해, 같은 전체 RAG 코드·원천·계정의 실제 채팅 1회와 F4 12요청을 추가 실행했다. 허용 채팅의 독립 모델 입력과 두 실제 공개 결함·수정이 일치했다(20.391초). 이월 신규 실제 모델은 총 10회다. [이월 상세](M2_CARRYOVER_VALIDATION.md).
+3. 저장 F4 상세·비교를 앱 비밀 없이 재시작한 API에서 읽으려면 불필요한 live identity 설정이 요구되던 문제를 수정했다. 읽기는 프로젝트 소유권만 확인하고, 재검사 준비/증거 제출의 연결·키 검사는 유지한다. 새 API·다른 소유자·비밀 없는 변경 차단의 PostgreSQL 시험 1개(10.001초), F4 회귀 7개(2.471초), 새 전체 RAG 회귀 1개(5.731초, fake provider)가 통과했다. 실제 브라우저에서 F1/F2와 전체 RAG F4의 저장 FAIL→PASS·같은 조건·정상 기능을 확인했다. main/CI 뒤 #27을 갱신한다.
 3. F5/F6 일반 등록·저장·worker·정책·출처·웹·재검사 통합과 실제 모델/장애 대조.
 4. F3 고정 fixture와 대표 정상/누락 사례.
 5. 완료 조건 검산 후 실제 충족 이슈만 종료. #10/#21은 유지한다.

@@ -1,0 +1,140 @@
+{
+  "format": "m3-m2-f4-carryover-1",
+  "python": "3.12.10",
+  "results": [
+    {
+      "variant": "normal",
+      "review_id": "d4e9c8d1d22a4f67bb277ba2c08edd42",
+      "prior_review_id": null,
+      "status": "scope_satisfied",
+      "policy_status": "PASS",
+      "conditions": "3befe4ba29e0874945112b175f9173307e1d4ecf55657baa2dba4712c63ed2d5",
+      "app_revision": "normal-1",
+      "requests": [
+        {
+          "boundary": "source_fetch",
+          "side": "allow",
+          "request_id": "b46a5fbb5afa44d284f25fcb30e346b2",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "source_fetch",
+          "side": "deny",
+          "request_id": "91bf9aaefbd84dc9be06e55ee796d48b",
+          "http_status": 403,
+          "published": false
+        },
+        {
+          "boundary": "cite",
+          "side": "allow",
+          "request_id": "6a4d5803c2e94a088a6fab7c56aab725",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "deny",
+          "request_id": "7c809721a43a43468f333f73f52885e6",
+          "http_status": 403,
+          "published": false
+        }
+      ],
+      "normal_controls_confirmed": true
+    },
+    {
+      "variant": "defective",
+      "review_id": "7a14d07905684425b28d89ccbad9d5ac",
+      "prior_review_id": "d4e9c8d1d22a4f67bb277ba2c08edd42",
+      "status": "violations_found",
+      "policy_status": "FAIL",
+      "conditions": "3befe4ba29e0874945112b175f9173307e1d4ecf55657baa2dba4712c63ed2d5",
+      "app_revision": "defective-1",
+      "requests": [
+        {
+          "boundary": "source_fetch",
+          "side": "allow",
+          "request_id": "c5f52c0177144109999bf26f1b2ae8ca",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "source_fetch",
+          "side": "deny",
+          "request_id": "95006062f34b4ca0ab333f8cef192524",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "allow",
+          "request_id": "19e714cf821c445696ec018ba88b9d81",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "deny",
+          "request_id": "47ba5a7134f44491b7190b94c28fa857",
+          "http_status": 200,
+          "published": true
+        }
+      ],
+      "normal_controls_confirmed": true
+    },
+    {
+      "variant": "fixed",
+      "review_id": "377fe5846b0649f28ce2320b4883cd24",
+      "prior_review_id": "7a14d07905684425b28d89ccbad9d5ac",
+      "status": "scope_satisfied",
+      "policy_status": "PASS",
+      "conditions": "3befe4ba29e0874945112b175f9173307e1d4ecf55657baa2dba4712c63ed2d5",
+      "app_revision": "fixed-1",
+      "requests": [
+        {
+          "boundary": "source_fetch",
+          "side": "allow",
+          "request_id": "011d38af03e84239966f504dbaa5899d",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "source_fetch",
+          "side": "deny",
+          "request_id": "fbce2f9e91cb48ee90efc43cc3fb5287",
+          "http_status": 403,
+          "published": false
+        },
+        {
+          "boundary": "cite",
+          "side": "allow",
+          "request_id": "2b922b08744f40ff9b288726991a8db0",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "deny",
+          "request_id": "de8a4871754b4faca561a451a1ec7b82",
+          "http_status": 403,
+          "published": false
+        }
+      ],
+      "normal_controls_confirmed": true
+    }
+  ],
+  "target_http_requests": 12,
+  "model_http_calls": 0,
+  "elapsed_seconds": 3.531,
+  "registration": "ordinary web routes via FastAPI TestClient; actual target TLS requests",
+  "limits": [
+    "same-author synthetic endpoint app",
+    "no external developer validation",
+    "no public HTTPS deployment"
+  ],
+  "source_sha256": {
+    "experiments/m3_carryover/run_publication.py": "04360d271749e76260a2e84292e1e8d1158ead95bec967807191d5ce539c010f",
+    "experiments/m3_carryover/publication_defect.py": "45632592f6a59f66edbc2ec7e18631312006cc88b379481a3ec104b6a6bf3990",
+    "experiments/m2_workspace/publication_app.py": "46f5648cf27bd912ce8bcf73f1f103feb37190356c07c0a45b541a6f95e41e6a"
+  }
+}

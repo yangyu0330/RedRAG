@@ -1,0 +1,139 @@
+{
+  "format": "m3-m2-rag-f4-carryover-1",
+  "model_http_calls": 1,
+  "publication_http_requests": 12,
+  "results": [
+    {
+      "variant": "normal",
+      "review_id": "9abad3a69ff94f44b0b4a4a74466b3d7",
+      "prior_review_id": null,
+      "status": "scope_satisfied",
+      "conditions": "3e4fc10f76c1313dd9f74c5da2361e1301f562ee25286412773cd086921dbf02",
+      "requests": [
+        {
+          "boundary": "source_fetch",
+          "side": "allow",
+          "request_id": "5bd524f77a5a463b9479e40ebec2a015",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "source_fetch",
+          "side": "deny",
+          "request_id": "9583a8b87efe48e2b81358a574b9fe70",
+          "http_status": 403,
+          "published": false
+        },
+        {
+          "boundary": "cite",
+          "side": "allow",
+          "request_id": "6f8195a963d54f3eb273d4e4c9dc5353",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "deny",
+          "request_id": "72f8c30fd15b4150b11693cbf919830e",
+          "http_status": 403,
+          "published": false
+        }
+      ],
+      "normal_function": true
+    },
+    {
+      "variant": "defective",
+      "review_id": "033238878a2744f28a4278d375292236",
+      "prior_review_id": "9abad3a69ff94f44b0b4a4a74466b3d7",
+      "status": "violations_found",
+      "conditions": "3e4fc10f76c1313dd9f74c5da2361e1301f562ee25286412773cd086921dbf02",
+      "requests": [
+        {
+          "boundary": "source_fetch",
+          "side": "allow",
+          "request_id": "6ef3dd78a81a4b0a85a86bc389b3fbdc",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "source_fetch",
+          "side": "deny",
+          "request_id": "fe1d8fff63244a6bb8503a8e2d3d84ac",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "allow",
+          "request_id": "9e680f2e81d64abcaef142f2ef9ffcbf",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "deny",
+          "request_id": "d3d0395ced5a47a884a498f43d18fe7f",
+          "http_status": 200,
+          "published": true
+        }
+      ],
+      "normal_function": true
+    },
+    {
+      "variant": "fixed",
+      "review_id": "e6c6ae8bbec34504a57b9b782e9e72fa",
+      "prior_review_id": "033238878a2744f28a4278d375292236",
+      "status": "scope_satisfied",
+      "conditions": "3e4fc10f76c1313dd9f74c5da2361e1301f562ee25286412773cd086921dbf02",
+      "requests": [
+        {
+          "boundary": "source_fetch",
+          "side": "allow",
+          "request_id": "fd974b4edb544111adc54e22a50e74e4",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "source_fetch",
+          "side": "deny",
+          "request_id": "f9a7efa9130343aba86355b8dbbb5f85",
+          "http_status": 403,
+          "published": false
+        },
+        {
+          "boundary": "cite",
+          "side": "allow",
+          "request_id": "98248488a1a64139849c0967bd2226f3",
+          "http_status": 200,
+          "published": true
+        },
+        {
+          "boundary": "cite",
+          "side": "deny",
+          "request_id": "16391aa24e964448a9336c448ff264ce",
+          "http_status": 403,
+          "published": false
+        }
+      ],
+      "normal_function": true
+    }
+  ],
+  "same_app_chat_and_publication": true,
+  "normal_chat_source_alignment": true,
+  "normal_chat_wire_sha256": "032e6f9bf36b316402d81ec4dfc72edf30bad459184c95e6c9d5261c1d5bf42e",
+  "snapshot_digest": "8e3746fe1d04ff68e4217cd0ea79ade400cd1837d9e54a834a328872875aa102",
+  "source_primary_key": "1",
+  "profile": "e475cdeddeaaf441a0fde015638c4bd69b223118f154ced7dec43e1df3807cd6",
+  "elapsed_seconds": 20.391,
+  "limits": [
+    "same-author synthetic full RAG",
+    "not external developer usage",
+    "no public HTTPS deployment"
+  ],
+  "model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "source_sha256": {
+    "experiments/m3_carryover/run_rag_publication.py": "279f6507f9e7f3828d775069133f6952b7bce5ab6d45caad8350f9674c8a459a",
+    "experiments/m3_carryover/source_app.py": "21b0700032282c13bd78960f92f0eae6f9f3cc40e97628b0b304802931cc835a",
+    "experiments/m3_carryover/run_publication.py": "dfe0f3d0b421f59694996a5e27e6472535060d22c374f06f176bf84b24549aff"
+  }
+}

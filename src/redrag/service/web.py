@@ -369,13 +369,15 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{review_id}", status_code=303)
 
     @app.get("/projects/{project_id}/connections/{target_id}/publication/compare")
-    def compare_publication(project_id: str, target_id: str, before: str, after: str, _registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+    def compare_publication(project_id: str, target_id: str, before: str, after: str, user: str = Depends(require_user)):
+        workspace.project(user,project_id)
         earlier, later = publication_reviews.compare(project_id, target_id, before, after)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/publication"
         return _page("원문·인용 검토 비교", publication_comparison(base, earlier, later), user=user)
 
     @app.get("/projects/{project_id}/connections/{target_id}/publication/{review_id}")
-    def publication_review(project_id: str, target_id: str, review_id: str, _registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
+    def publication_review(project_id: str, target_id: str, review_id: str, user: str = Depends(require_user)):
+        workspace.project(user,project_id)
         saved = publication_reviews.get(project_id, target_id, review_id)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/publication"
         return _page("원문·인용 검토 기록", publication_detail(base, saved), user=user)
