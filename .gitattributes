@@ -6,3 +6,5 @@
 *.ps1 text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
+/deploy/m5/** text eol=lf
+/experiments/m5_external/** text eol=lf

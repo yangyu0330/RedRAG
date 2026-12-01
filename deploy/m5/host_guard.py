@@ -68,7 +68,7 @@ After=network-pre.target
 OnFailure=redrag-m5-stop.service
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /opt/redrag-m5-source/deploy/m5/host_guard.py quota --directory /var/lib/redrag-m5-guard
+ExecStart=/usr/bin/python3 /var/lib/redrag-m5-guard/host_guard.py quota --directory /var/lib/redrag-m5-guard
 RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
