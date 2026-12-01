@@ -1,0 +1,54 @@
+{
+  "format": "m5-aws-acceptance-manifest-1",
+  "frozen_utc": "2026-12-01T06:15:24.870702+00:00",
+  "origin": "https://3.238.32.167",
+  "deployed_release": "d37b874975858a1e97057d920183021edca42465",
+  "source_snapshots_sha256": {
+    "profile.json": "b40c204e2f928447f63ac626f2d6b220bef903a31af0622d2255a907d518c35b",
+    "execution.json": "dc5eff5dca5c61af4e432f2b5aa0ee6196e49c3f2f7d3f38245f0a68d3c15162",
+    "config.json": "65c9b999e9ee66e5672019283cf62522153a96bb340b671153b240c41b31fba1",
+    "corpus.json": "633eee430b8b922b21902c63f7fbfcdbf917973f171154b767a0dc774e542843"
+  },
+  "model_attempt_audit_at_freeze": {
+    "send_started": 45,
+    "response_received": 45,
+    "response_unconfirmed": 0
+  },
+  "new_model_send_budget": 60,
+  "variants": [
+    "normal",
+    "defect",
+    "fixed"
+  ],
+  "cases": [
+    "F1-allowed-restricted-pair",
+    "F2-retired-model-input",
+    "F6-fresh-grant-revoke-restore"
+  ],
+  "cohort_repeats": 1,
+  "fixed_inputs": [
+    "native accounts",
+    "documents and vector rows",
+    "independent policy",
+    "question",
+    "model/retrieval parameters",
+    "observation profile"
+  ],
+  "allowed_change": "native lab ACL patch and explicit app-version history only",
+  "additional_model_cases": [
+    "HTTPS CI F6",
+    "interrupted worker and bounded recovery",
+    "post-independent-restore normal control"
+  ],
+  "zero_model_cases": [
+    "two-project isolation",
+    "nonce/replay and wrong binding",
+    "unknown identity/document",
+    "sentinel handling",
+    "service restart and retained reports",
+    "encrypted backup restore"
+  ],
+  "bindings": "New browser-created project/target IDs are bound before its first RAG request; snapshots are retained.",
+  "stop": "All failed/interrupted attempts count; stop on unconfirmed external state or budget/deadline.",
+  "scope": "Operator technical acceptance, not an independent external human usability study."
+}

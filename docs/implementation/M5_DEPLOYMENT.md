@@ -1,6 +1,6 @@
 # M5 HTTPS 배포와 복구
 
-[작업 #101](https://github.com/yangyu0330/RedRAG/issues/101) · [실제 수용 #21](https://github.com/yangyu0330/RedRAG/issues/21). 로컬 구현/리허설 완료, AWS 수용 미실행. 실제 주소·배포 SHA는 아직 없다.
+[작업 #101](https://github.com/yangyu0330/RedRAG/issues/101) · [실제 수용 #21](https://github.com/yangyu0330/RedRAG/issues/21). 로컬 구현/리허설 후 **AWS HTTPS 첫 배포를 실행했고 전체 수용은 진행 중**이다. 실제 시험 주소는 `https://3.238.32.167`, 이미지 릴리스 SHA는 `d37b874975858a1e97057d920183021edca42465`다. [초기 실제 근거](../../experiments/m5_external/results/aws-initial-deployment.json)는 후속 최종 수용/정리 근거와 구분한다.
 
 공개 ingress의 origin/신뢰 proxy/Secure session/CSRF와 사용자 등록 target의 egress DNS·실제 peer·TLS·제어 확인을 분리한다. 기존 loopback 시험 연결의 fingerprint와 저장 결과를 보존한다. DB·관리·모델 포트는 공개하지 않는다.
 
@@ -9,6 +9,10 @@
 deploy/m5/Dockerfile은 digest 고정 Python3.12·Docker CLI와 uv0.9.30/locked service 의존성을 사용한다. 전용 dockerignore로 src/pyproject/uv.lock만 build context에 포함한다. prepare.py는 새 Linux 디렉터리에 root-owned file-only DB/vault/backup keys와 compose/Caddy를 생성한다. 서비스 UID10001·read-only FS·cap drop·no-new-privileges, 운영 ops만 Docker socket을 갖는다. PG는 비superuser 앱 role, loopback55451과 read-only cluster identity grant를 사용한다. app worker는 단일 프로세스 지원이다.
 
 AWS 생성은 aws_trial.py plan→사용자의 구체 승인→watchdog/create→status 순서다. 앱 준비 전 mark-deployment를 기록한다. 승인 전 plan만 AWS 읽기를 수행한다. immutable launch payload, 첫 부팅 기한/egress, partial creation reconciliation은 [비용 계획](M5_AWS_COSTS.md)을 따른다. bootstrap.sh는 승인된 절대 기한과 origin을 받는다. certificate.sh는 pinned Certbot5.10의 IP/shortlived 플래그를 사용한다. 실제 공개 CA 발급은 승인 후에만 수행한다. source archive/릴리스 SHA를 instance에 기록하며 AWS credential을 VM에 복사하지 않는다.
+
+실제 Ubuntu24.04/aarch64·Docker29.1.3·Compose2.40.3에서 build/migrate/서비스 기동을 확인했다. source archive SHA256는 `e6be0c17ad297853be1890cd01c2a2ea1260f501ac141dfe598633290c80c2ca`이고 VM에서도 대조했다. Let's Encrypt YE1 IP SAN 인증서는 공개 trust store로 검증했으며 초기 만료는 2026-12-07 21:00:26 GMT다. 인증서 수명과 승인된 VM 가동 기간은 별개다. VM/EBS는 2026-12-01 **22:38:24 KST 이전**에 정리한다.
+
+Windows 운영자는 ignored trial locator의 경로를 `deploy/m5/remote.py --directory`에 전달한다. pin은 AWS 인증 console fingerprint↔ED25519 scan을 대조하며 이후 SSH/SCP/tunnel은 strict known_hosts만 사용한다. run은 root0600 임시 script로 완전히 전달한 뒤 stdin을 닫아 실행한다. 임의 원격 stdout은 보호된 로컬 로그에만 보존한다. owner/outsider 암호와 독립 backup key도 stdout에 표시하지 않고 보호된 ignored 파일로 직접 받는다.
 
 ## 공개 경계
 
@@ -34,4 +38,4 @@ rewrap은 drain과 admission/vault lock, 기존 key fingerprint를 검산하며 
 
 [22/22 결과](../../experiments/m5_external/results/local-deployment-rehearsal.json): 실제 Caddy/TLS web·CI/cookie/Origin7개, 암호화 pg_dump→새 DB pg_restore/이전 인증 철회/ownership/vault/수동 resume12개, 실제 복원 뒤 config 기록 실패와 stale baseline·marker 우회 차단3개. 복원 후 UID10001 readiness, 실제 web/CI 재기동과 TLS health200/CI401을 확인했다. [실제 native inventory16](../../experiments/m5_external/results/native-inventory-checks.json)은 별도 native space·동시/서명 반례 근거다.
 
-로컬은 Docker Desktop Linux **amd64·사설 시험 CA**, DB 복원 리허설의 native enrollment는 empty다. AWS ARM64·공개 CA·새 프로젝트 전체 브라우저 흐름·AWS 장애/분리 복원·sentinel은 이 결과로 대체하지 않는다. storage power-loss를 주입하지 않았다. 전체 로컬 회귀333/616.675초·skip0, 이후 trial guard API fault 모의3개도 통과했다. 원격 정확한 SHA CI는 아직 미확인이다.
+로컬은 Docker Desktop Linux **amd64·사설 시험 CA**, DB 복원 리허설의 native enrollment는 empty다. AWS ARM64·공개 CA는 위의 별도 초기 배포 근거로 확인했지만 새 프로젝트 전체 브라우저 흐름·AWS 장애/분리 복원·sentinel은 이 결과로 대체하지 않는다. storage power-loss를 주입하지 않았다. 전체 로컬 회귀333/616.675초·skip0, 이후 trial guard API fault 모의3개도 통과했다. 실제 배포 SHA의 [원격 CI336/167.789초·skip0](https://github.com/yangyu0330/RedRAG/actions/runs/46584035077)는 성공했고, 이후 최종 main SHA는 별도로 확인한다.

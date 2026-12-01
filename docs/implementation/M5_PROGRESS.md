@@ -2,11 +2,21 @@
 
 [작업 지도](MONTH_5.md) · [추적 #99](https://github.com/yangyu0330/RedRAG/issues/99)
 
-## 최신 상태: 로컬 수용·AWS 생성 전 (2026-12-01)
+## 최신 상태: AWS HTTPS 배포·본 수용 진행 중 (2026-12-01)
 
 실제 제3자 앱의 F1/F2/fresh-F6 정상·명시적 결함·수정 cohort와 무료 B0/B1/R verdict replay를 완료했다. [앱](M5_EXTERNAL_RAG.md), [비교](M5_COMPARISON.md), [22개 배포 리허설](M5_DEPLOYMENT.md), [비용/종료 구성](M5_AWS_COSTS.md)을 따른다. 아래 초기 상태 문단은 당시 기록이며 현재 계정 조회 상태를 대체하지 않는다.
 
-기존 personal AWS 인증과 credit·가격·관련 자원을 읽었으며, 사용자가 크레딧 우선·8시간·사용료USD1·예비현금1,000원·기한 VM/EBS 삭제를 승인했다. 생성 전 상태이며 실제 AWS/공개 CA/새 프로젝트 전체 흐름은 미완료다. main3979006의 원격 CI는 통과했고 #100/#102는 기술 근거로 종료했다. #10/#21/#99/#101과 배포 후 최종 SHA 확인은 남아 있다.
+기존 personal AWS 인증과 credit·가격·관련 자원을 읽었으며, 사용자가 크레딧 우선·8시간·사용료USD1·예비현금1,000원·기한 VM/EBS 삭제를 승인했다. **실제 AWS 단일 t4g.small에 공개 CA HTTPS 배포를 시작했다.** 배포 SHA `d37b874975858a1e97057d920183021edca42465`, [해당 원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46584035077)는 **336개/167.789초·skip0** 성공이다. [초기 배포 근거](../../experiments/m5_external/results/aws-initial-deployment.json)와 [실행 전 manifest](../../experiments/m5_external/results/aws-acceptance-manifest.json)를 보존했다. 새 프로젝트 전체 흐름·AWS 경유 실제 RAG·장애/독립 복원·정리는 아직 미완료이며 이 시점의 AWS 추가 모델 호출은0이다. #100/#102는 기술 근거로 종료했고 #10/#21/#99/#101은 열려 있다.
+
+## 실제 AWS 첫 기동과 운영 도구 수정
+
+자원 생성은 **2026-12-01 05:38:24 UTC**에 시작했다. 종료 절대 기한은 **13:38:24 UTC/22:38:24 KST**다. 실제 aarch64·첫 boot quota slot1·guard 준비·절대 timer 활성과 고정 source archive hash를 확인했다. Docker29.1.3/Compose2.40.3의 ARM64 image build, DB migration, 비root web/CI/worker와 Caddy 기동이 성공했다. 공개 주소는 `https://3.238.32.167`, Let's Encrypt YE1의 IP SAN 인증서를 실제 public TLS 검증으로 확인했다. health/login/control 각200, 비인증 CI401이며 정적 health만으로 전체 수용을 주장하지 않는다.
+
+Windows의 승인 JSON CP949 해석 실패는 AWS 생성 전에 발생했고 UTF-8 읽기로 수정했다. AWS CLI console JSON의 Unicode 출력은 공식 `AWS_CLI_OUTPUT_ENCODING`/`AWS_CLI_FILE_ENCODING`으로 고쳤다. stock Windows OpenSSH9.5p2 keyscan의 PQC 협상 오류는 설치된 Git for Windows OpenSSH10.0p2를 사용하고, 인증된 EC2 console의 ED25519 fingerprint와 정확히 대조한 뒤 strict host pin으로 연결했다. 검증 실패 시 키를 신뢰하지 않는다.
+
+최초 `ssh sudo bash -se` 실행은 compose 뒤 명령이 수행되지 않았는데 exit0이었다. 실제 컨테이너·파일·인증서 상태를 대조해 부분 기동임을 확인했다. compose의 기본 interactive 설정에 따른 stdin 공유 가능성이 있으나, 실제 fd0 소비 명령은 추적 확정하지 않았다. SSH stdin을 root0600 임시 script에 완전히 기록한 뒤 `bash -e -- file`을 stdin DEVNULL로 실행하고, compose에도 `--interactive=false -T`를 명시했다. 파일 실행에 `-s`를 남기면 stdin만 읽어 다시 exit0일 수 있다는 Astra02 지적도 반영했다. 기존 DB/이미지를 보존한 재개에서 사용자 생성·공개 인증서·전 서비스 기동과 릴리스 marker를 검산했다. 오류·초기 부분 실행 로그도 ignored 원장에 남겼다. 이 Windows/SSH 경계 문제와 최소 수정은 기존 **gpt-6-astra/xhigh Astra02**에 읽기 전용 후속 검토를 요청했다.
+
+보호된 owner 암호 파일을 사용자에게 로컬 경로로 안내하고 실제 Chrome HTTPS 로그인 화면에서 인증 수동 제어를 요청했다. 반환 전 브라우저를 조작하지 않는다. 별도의 outsider 테스트 계정은 일반 HTTPS form 요청으로 별도 프로젝트를 만들었으며 Secure/HttpOnly/SameSite strict/__Host cookie와 자기 프로젝트 조회를 확인했다. 이는 브라우저 owner 흐름이나 아직 수행하지 않은 프로젝트 간 거부 시험을 대신하지 않는다.
 
 ## 후속 실제 연동·판정 수정
 

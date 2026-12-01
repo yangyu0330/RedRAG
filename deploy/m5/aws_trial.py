@@ -26,7 +26,8 @@ AMI='ami-06091221e434950ae'
 
 
 def aws(*args):
-    result=subprocess.run(['aws','--profile',PROFILE,'--region',REGION,'--no-cli-pager',*args,'--output','json'],capture_output=True,timeout=60)
+    environment={**os.environ,'AWS_CLI_OUTPUT_ENCODING':'UTF-8','AWS_CLI_FILE_ENCODING':'UTF-8'}
+    result=subprocess.run(['aws','--profile',PROFILE,'--region',REGION,'--no-cli-pager',*args,'--output','json'],capture_output=True,timeout=60,env=environment)
     if result.returncode:
         # CLI stderr can contain account/target identifiers. Keep it only in the
         # protected local operator log, never in public evidence or exceptions.
@@ -68,7 +69,7 @@ def plan(directory,ssh_cidr):
 
 
 def approval(root,record,path):
-    value=json.loads(Path(path).read_text())
+    value=json.loads(Path(path).read_text(encoding='utf-8'))
     if (value.get('format')!='redrag-aws-trial-approval-1' or value.get('run')!=record['run']
             or value.get('user_approved') is not True or value.get('profile')!=PROFILE or value.get('region')!=REGION
             or type(value.get('gross_limit_usd')) not in (int,float) or not .35<=value['gross_limit_usd']<=1
@@ -85,7 +86,7 @@ def create(root,record,approved):
     path=root/'ledger.json'
     if aws('sts','get-caller-identity')['Account']!=record['account']:raise ValueError('AWS account changed')
     if path.exists():
-        ledger=json.loads(path.read_text())
+        ledger=json.loads(path.read_text(encoding='utf-8'))
         if ledger['run']!=record['run'] or ledger['approval']!=approved:raise ValueError('Existing trial differs from approval')
         reconcile_resources(root,ledger)
     else:
@@ -245,7 +246,7 @@ def cleanup(root,record):
     # Approval is for the new trial resources; backups must already be copied
     # off-host and verified before destruction of the sole DB volume.
     receipt=root/'independent-restore-verified.json'
-    proof=json.loads(receipt.read_text()) if receipt.exists() else {}
+    proof=json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else {}
     verified=proof.get('run')==record['run'] and proof.get('verified') is True and bool(proof.get('backup_sha256'))
     expired=time.time()>=record['deadline_unix'] and record['approval']['trial_data_at_deadline']=='terminate_and_delete'
     if not verified and not expired and record.get('deployment_started'):
@@ -277,10 +278,13 @@ def watchdog(root,record):
     # Run this in the current task's supervised long-running exec cell before
     # create. The guest's first-boot timer is an independent second mechanism.
     while time.time()<record['deadline_unix']:
+        current=json.loads((root/'ledger.json').read_text(encoding='utf-8'))
+        if current.get('cleanup',{}).get('group_and_key_deleted_unix'):
+            print('Trial cleanup already verified; deadline watcher finished');return
         time.sleep(min(30,max(.01,record['deadline_unix']-time.time())))
     for _ in range(10):
         try:
-            record=json.loads((root/'ledger.json').read_text());cleanup(root,record)
+            record=json.loads((root/'ledger.json').read_text(encoding='utf-8'));cleanup(root,record)
             print('Absolute trial deadline cleanup requested');return
         except Exception:time.sleep(10)
     raise RuntimeError('Deadline cleanup unconfirmed; inspect task ledger immediately')
@@ -296,7 +300,7 @@ def main():
         while not (root/'ledger.json').exists():
             if time.time()>wait_until:raise RuntimeError('No creation ledger appeared; watchdog stopped without mutation')
             time.sleep(1)
-    path=root/('plan.json' if args.command=='create' else 'ledger.json');record=json.loads(path.read_text())
+    path=root/('plan.json' if args.command=='create' else 'ledger.json');record=json.loads(path.read_text(encoding='utf-8'))
     if args.command=='create':return create(root,record,approval(root,record,args.approval_file))
     if args.command=='mark-deployment':record['deployment_started']=time.time();save(root/'ledger.json',record);return
     globals()[args.command](root,record)

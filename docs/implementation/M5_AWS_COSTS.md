@@ -1,6 +1,6 @@
 # M5 AWS 구성·비용·정리
 
-2026-12-01 KST 착수. **사용자가 크레딧 우선·최대8시간·사용료USD1·예비 현금1,000원을 승인했다.** 기한에 시험 VM/EBS를 삭제하는 조건을 함께 확인했다. 실제 자원은 생성 후 기록한다.
+2026-12-01 KST 착수. **사용자가 크레딧 우선·최대8시간·사용료USD1·예비 현금1,000원을 승인했다.** 기한에 시험 VM/EBS를 삭제하는 조건을 함께 확인했다. 실제 생성은 **05:38:24 UTC/14:38:24 KST**, 절대 종료 기한은 **13:38:24 UTC/22:38:24 KST**다. 초기 배포 확인 시 VM1·encrypted gp3 12GiB·일반 IPv4 1개가 가동 중이며 정리/최종 청구는 아직 미확정이다.
 
 ## 읽기 전용 계정 확인
 
@@ -20,6 +20,7 @@
 | :-- | :-- | --: |
 | EC2 t4g.small | 1대×8h×0.0168 | USD0.1344 |
 | encrypted gp3 기본성능 | 12GiB×8h, 730h/month 환산 | USD0.0106 |
+| EBS AWS managed KMS | 고객 관리 키 없음, 소수 API 요청 수는 미측정 | 키 월정액0·API 미소액은 위 예상 여유에 포함 |
 | 일반 public IPv4 | 1개×8h×0.005 | USD0.0400 |
 | 인터넷/공인IP 전송 | 일반1GiB+SSH128MiB 총 outbound 제어, 무료100GB 혜택 미산입 | USD0.1200 여유 포함 |
 | 세금 예비치 | 위 총액에10%를 가정한 여유, 실제 세액 미확정 | 약USD0.0305 |
@@ -27,7 +28,9 @@
 | RDS/NAT/LB/Redis/GPU/CW 수집/ECR/S3/snapshot/도메인 | 사용하지 않음 | 0 |
 | 인증서·로컬 암호화 백업·로컬 모델 | 무료 ACME/기존 장비, 전력비 미측정 | AWS/API 청구0 |
 
-[AWS credit 약관7](https://aws.amazon.com/awscredits/)은 거래세 적용을 제외한다. [AWS Korea 안내](https://aws.amazon.com/legal/awsk/)는10% VAT를 설명한다. 이 계정의 최종 과세 기준과 credit 적용 후 세액을 확정하지 못했으므로 **현금0원을 보장하지 않는다**. 목표 현금0원, credit 차감 전 사용 한도USD1, 예비 현금 한도·기간은 자원 생성 직전 사용자 응답으로 확정한다. 원화 청구 환산/반영도 미확정이다.
+[AWS credit 약관7](https://aws.amazon.com/awscredits/)은 거래세 적용을 제외한다. [AWS Korea 안내](https://aws.amazon.com/legal/awsk/)는10% VAT를 설명한다. 이 계정의 최종 과세 기준과 credit 적용 후 세액을 확정하지 못했으므로 **현금0원을 보장하지 않는다**. 목표 현금0원, credit 차감 전 사용 한도USD1·예비 현금1,000원·최대8시간은 자원 생성 직전 사용자 응답으로 확정했다. 원화 청구 환산/반영도 미확정이다.
+
+2026-12-01 [KMS 공식 가격](https://aws.amazon.com/kms/pricing/)을 추가 확인했다. EBS의 AWS managed key는 생성·저장 월정액이 없지만 API 요청은 별도 사용 항목이다. 월20,000 무료 요청의 실제 잔여는 미확정으로 두며, 고객 관리 KMS key·CloudHSM·별도 CloudTrail trail은 만들지 않았다. 암호화 EBS 최초 준비/부팅의 소수 요청은 실제 KMS 청구 집계 전까지 미측정으로 남긴다. 이 확인은 자원 확장이나 승인 한도 변경이 아니다.
 
 ## 종료·정리
 
@@ -35,4 +38,4 @@
 
 종료10분 전 신규 작업 차단→worker 중단/상태 readback·restore→독립 로컬 암호화 백업·빈 환경 복원을 목표로 한다. **기한에는 백업 실패 여부와 무관하게 이 시험의 VM/EBS를 삭제**하는 일회성 시험 조건을 승인 문구에 포함한다. 백업 실패를 숨기지 않고 M5 수용 실패로 남긴다. 기존 로컬 DB·모델·다른 AWS 자원은 삭제하지 않는다. 별도 현재-task watchdog도 절대 기한을 감시한다.
 
-SG/키/instance는 고유 run ID·client token과 사전 intent·불변 launch payload/hash·정확한 ID 원장으로 추적한다. 응답 유실은 해당 name/VPC/tag/client-token으로 다시 찾는다. SG/키만 생긴 부분 실패도 정리할 수 있다. 종료 후 exact volume IDs·publicIP해제·SG/key삭제를 읽기 전용으로 재확인한다. 종료 기한·승인·실제 자원/청구는 생성 후 기록한다. **현재 생성 자원0, 지출0, 배포 미실행**이다.
+SG/키/instance는 고유 run ID·client token과 사전 intent·불변 launch payload/hash·정확한 ID 원장으로 추적한다. 응답 유실은 해당 name/VPC/tag/client-token으로 다시 찾는다. SG/키만 생긴 부분 실패도 정리할 수 있다. 종료 후 exact volume IDs·publicIP해제·SG/key삭제를 읽기 전용으로 재확인한다. [초기 실제 배포 근거](../../experiments/m5_external/results/aws-initial-deployment.json)에 승인·시각·수량·첫 guard·릴리스/HTTPS를 남겼다. **현재 시험 자원이 가동 중이며 관측 사용료·최종 credit/세금/현금 청구는 아직 확정하지 않았다.** 완료 후 정리 근거를 추가한다.

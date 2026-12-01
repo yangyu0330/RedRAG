@@ -1,0 +1,106 @@
+{
+  "format": "m5-aws-initial-deployment-1",
+  "recorded_utc": "2026-12-01T06:16:06.715482+00:00",
+  "origin": "https://3.238.32.167",
+  "resource_creation_started_utc": "2026-12-01T05:38:24.225649+00:00",
+  "absolute_termination_deadline_utc": "2026-12-01T13:38:24.225649+00:00",
+  "approved": {
+    "hours_max": 8,
+    "gross_usd_max": 1,
+    "cash_reserve_krw_max": 1000,
+    "credits_first": true,
+    "deadline_disposition": "terminate trial VM and delete its EBS regardless of backup success"
+  },
+  "resources": {
+    "region": "us-east-1",
+    "instances": 1,
+    "instance_type": "t4g.small",
+    "encrypted_gp3_gib": 12,
+    "public_ipv4": 1,
+    "elastic_ip": 0,
+    "iam_instance_role": false
+  },
+  "first_boot": {
+    "first_boot_guard_ready": true,
+    "boot_slots_used": 1,
+    "remaining_seconds": 28182,
+    "architecture": "aarch64",
+    "absolute_timer_active": true
+  },
+  "deployment": {
+    "release_label": "d37b874975858a1e97057d920183021edca42465",
+    "docker_version": "29.1.3",
+    "compose_version": "2.40.3+ds1-0ubuntu1~24.04.1"
+  },
+  "source_archive_sha256": "e6be0c17ad297853be1890cd01c2a2ea1260f501ac141dfe598633290c80c2ca",
+  "https": {
+    "/healthz": {
+      "status": 200,
+      "bytes": 18
+    },
+    "/login": {
+      "status": 200,
+      "bytes": 1514
+    },
+    "/.well-known/redrag-control": {
+      "status": 200,
+      "bytes": 0
+    },
+    "/v1/ci/projects/no/sequence/no/report": {
+      "status": 401,
+      "bytes": 24
+    },
+    "certificate": {
+      "issuer": [
+        [
+          [
+            "countryName",
+            "US"
+          ]
+        ],
+        [
+          [
+            "organizationName",
+            "Let's Encrypt"
+          ]
+        ],
+        [
+          [
+            "commonName",
+            "YE1"
+          ]
+        ]
+      ],
+      "not_after": "Dec  7 21:00:26 2026 GMT",
+      "ip_san_matches": true,
+      "sha256": "9625fa3a46092b81f644cfa84b7cdbf3644c15e74f56d0128c4ffd92ab04d30f"
+    }
+  },
+  "main_ci": {
+    "sha": "d37b874975858a1e97057d920183021edca42465",
+    "run": 46584035077,
+    "job": 142425409470,
+    "tests": 336,
+    "seconds": 167.789,
+    "skipped": 0,
+    "conclusion": "success"
+  },
+  "separate_https_outsider": {
+    "__host-redrag": true,
+    "secure": true,
+    "httponly": true,
+    "samesite=strict": true,
+    "path=/": true,
+    "own_project_readback": true
+  },
+  "additional_model_sends_at_this_checkpoint": 0,
+  "pending": [
+    "browser-created project full flow",
+    "AWS-path RAG normal/defect/fixed",
+    "cross-project/replay/sentinel cases",
+    "restart/interruption/redeployment",
+    "independent encrypted backup restore",
+    "final resource cleanup and final main CI"
+  ],
+  "billing": "Gross estimate USD0.35 at the eight-hour ceiling; final credit/tax/cash settlement is delayed and unconfirmed."
+}
