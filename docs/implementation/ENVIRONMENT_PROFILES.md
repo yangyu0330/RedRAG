@@ -38,3 +38,7 @@ AWS 시험 자원은 M5 검증 후 정리된 상태다. 새로 승인받아 배�
 2026-12-01 Windows 실행 확인: 새 전용 DB에서 로그인·프로젝트 생성 → `local down` → `local up` 후 새 로그인303·동일 프로젝트200, 같은 암호·vault 키, 웹/CI health와 세 서비스 준비 상태를 확인했다. DB만 실행되고 PID 기록이 없는 부분 기동에서도 재시작했다. `use local -NoOpen`의 선택과 미등록 AWS의 `not_configured`도 확인했다. 실행 요약은 로컬 ignored 경로 `.cache/environments/local/restart-check-before.json`·`restart-check-after.json`에 있다. 이 확인의 실제 모델 호출과 새 AWS 자원 생성은 모두 0회다. 새로운 공개 AWS 연결의 end-to-end 전환은 아직 실행하지 않았다.
 
 `tests/test_environment_profiles.py`의 12개 회귀는 환경별 데이터 분리, 공개 설정의 HTTP 강등 거부, 공개 URL·예산 검증, 준비 실패 시 선택 거부, PID 재사용 거부, 부분 기동의 종료·재기동, 독립 원장의 축소·재연결·복원 후 확장·quarantine 덮어쓰기 거부를 확인한다. 실제 외부 RAG 앱의 검사·수정·재검증 근거는 별도의 [M5 수용 기록](M5_VALIDATION.md)을 따른다.
+
+운영 확인의 한계도 보존한다. 구현 커밋 `72025187336b4abbaa42f50e6afa6d098e3bcdba`의 [원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46643387202)는 358개 전체·skip0을 통과했다. Windows 연속 회귀는 357개 완료 후 마지막 케이스에서 실행 세션이 비정상 종료됐고 원인은 미확정이다. 마지막 케이스는 새 임시 DB에서 별도 1개·18.848초·OK로 확인했으며, 이를 Windows 연속 전체 성공으로 합산하지 않는다. 중단 당시 progress·불완전 stack dump·로그는 ignored 경로 `.cache/environments/local/interrupted-regression/`에 보존했다.
+
+로컬 유휴 worker의 일회성 종료도 관측했다. 당시 웹·DB는 실행 중이었고 worker 로그는 고정 unavailable 범주만 남겨 종료 원인을 확정할 수 없다. 이후 현재 DB 연결·유휴 poll 정상과 `local down` → `local up` 복구를 확인했다. 호스트 Python 프로세스의 자동 재시작은 구현하지 않았다. `local status`가 `partial`이면 `local down`으로 drain·복구 확인 후 `local up`을 실행한다. 복구 확인에 실패하면 강제 종료나 원장 재생성 대신 기존 기록을 보존한다. 이 로컬 실행기를 상시 무인 운영의 가용성 검증으로 해석하지 않는다.
