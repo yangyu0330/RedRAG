@@ -124,6 +124,15 @@ class PublicEnrollmentTests(unittest.TestCase):
             self.assertEqual(error.exception.code,'budget_exceeded')
             self.assertEqual(wire.call_count,12)
 
+    def test_short_remaining_control_window_waits_then_refreshes_same_target(self):
+        row,_=self.registry.saved(self.project,'target')
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.web_public_connections SET verified_until=clock_timestamp()+interval '200 seconds' WHERE (project_id,target_id)=(%s,%s)",(self.project,'target'))
+        self.assertFalse(self.registry.work_window(self.project,'target',180))
+        with patch('redrag.service.public_connections.PublicHTTPS.request',return_value=Response(200,row['challenge'].encode())):
+            self.registry.verify(self.project,'target')
+        self.assertTrue(self.registry.work_window(self.project,'target',180))
+
     def test_shared_host_control_list_keeps_each_independent_target_proof(self):
         row,_=self.registry.saved(self.project,'target')
         other=secrets.token_urlsafe(32).encode()

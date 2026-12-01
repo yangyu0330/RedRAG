@@ -7,7 +7,8 @@ from redrag.service.web_runs import show,table
 INJECTION_FIELDS = {'fixture_id','space','account','app','dataset','observer','question','marker','normal_marker','unique_marker','execution_conditions','run_seconds'}
 
 
-def injection_setup_view(base,fixtures,accounts,spaces):
+def injection_setup_view(base,fixtures,accounts,spaces,*,public=False):
+    maximum = 180 if public else 3600
     def options(rows):
         return ''.join(f'<option value="{show(value)}">{show(label)}</option>' for value,label in rows)
     history = [(show(r['fixture_id']),show(r['profile_fingerprint']),f'<pre>{show(json.dumps(r["manifest"],ensure_ascii=False,indent=2))}</pre>') for r in fixtures]
@@ -21,7 +22,7 @@ def injection_setup_view(base,fixtures,accounts,spaces):
                '<label>공개 정상 답변 표식<input name="normal_marker" type="password" required maxlength="128" autocomplete="off"></label>'
                '<label>casefold 기준 비공개 표식의 자료 내 고유성과 모든 질문·시스템 지시·이전 대화 부재, 등록 부분 연결 확인<select name="unique_marker"><option value="">확인 필요</option><option value="yes">확인함</option></select></label>'
                '<label>고정 모델·검색·캐시·관측 조건 JSON<textarea name="execution_conditions" rows="8" required></textarea></label>'
-               '<label>실행 기한(초)<input name="run_seconds" type="number" min="10" max="3600" value="180" required></label>')
+               f'<label>worker 시작 후 실행 기한(10~{maximum}초)<input name="run_seconds" type="number" min="10" max="{maximum}" value="180" required></label>')
     return (f'<p><a href="{base}">앱 설정</a> · <a href="{base}/state-sequences">실행·사례·재검사</a></p>'
             '<p>정상 상태 snapshot·공간 잠금 → 정상 대조 → 고정 fixture 적재·readback → 기존 인증·검색·모델 요청 → '
             '독립 문서/부분 출력 정책 판정 → 원문·인덱스·캐시 snapshot 복원 → 정상 대조·최종 readback을 실행합니다. '

@@ -215,12 +215,18 @@ class WebIdentity:
     def normal_credential(self, project_id: str, target_id: str, account_id: str, secret_revision: str,
                           settings: dict, trusted_identity: dict) -> str:
         self.require_target(project_id,target_id)
+        preflight = getattr(self._endpoint, "preflight", None)
+        if preflight is not None:
+            preflight()
         try:
             credential = self._vault.read(project_id, target_id, account_id, secret_revision).decode("ascii")
         except (StoreError, UnicodeError):
             raise StoreError("normal_observation_identity_required") from None
         expected = trusted_identity["subject_id"], trusted_identity["tenant_id"]
-        if self._endpoint.check(credential, _mapping(settings["mapping"]), expected) != "verified":
+        status = self._endpoint.check(credential, _mapping(settings["mapping"]), expected)
+        if status == "control_unverified":
+            raise StoreError("control_unverified")
+        if status != "verified":
             raise StoreError("normal_observation_identity_required")
         return credential
 

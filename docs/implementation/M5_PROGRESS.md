@@ -110,3 +110,12 @@ main과 원격 main은 `7c2c795fb554ae020f059e4602ed22b075f562b0`로 일치한�
 native binding 반례 **2개** 통과. 마지막 실제 Qwen on/off pilot **2모델 호출**에서 payload 동등·허용 문서 context/model coverage complete·closure·직접 wire 일치·정상 marker를 확인했다. 앞선 405 pilot 1회와 incomplete pilot 2회도 customer-local audit에 보존했다. 이 pilot은 F1/F2/F6의 정상/결함/수정 전체 수용이 아니다.
 
 캐시 없는 F6를 `state-sequence-fresh-f6-1` / `revoked_new_session_fresh_model`로 분리했다. 기존 warm-cache F6를 유지한다. fresh 세 단계의 실제 모델 inventory·서명된 cache miss·정상 primer/restored와 새 세션을 요구한다. 최초 집계 NameError를 수정해 실제 TLS·PostgreSQL·ACL 회수/복구·3개 fake HTTP 모델 요청·보고서 **2시험/8.201초** 통과했다. 실제 제3자 앱의 결함/수정과 중단 수용은 진행 중이다.
+
+
+## 실제 HTTPS 브라우저 코호트와 제어 안내 수정 (2026-12-01 10:40 UTC)
+
+C90 릴리스의 새 owner 프로젝트에서 독립 V2 native KB/파일/벡터 자료와 실제 계정·정책·출처를 웹으로 등록한 뒤 F1/F2/fresh-F6의 정상·명시적 ACL 결함·원래 ACL 복원 후 재검사 **18개 실제 모델 응답**을 확인했다. 각 코호트6/6, unconfirmed0, gate 정상0·결함1·수정0, 필수 coverage와 허용 정상 기능 충족, 두 native 공간 readback 복구 확인이다. 결과는 `experiments/m5_external/results/aws-browser-{normal,defect,fixed}-results.json`에 보존한다. AWS 수용 시작 이후 추가 전송은38회/상한60회, 전체 독립 wire응답93회(이전 로컬55 포함)다.
+
+F6는 이전 결함과 동일 조건·기준 상태에서 새1회에 세 경계 finding이 재현되지 않았다. F1/F2 source 보고서는 초기 상태·모델 호출 대응을 비교용으로 보존하지 않아 개별 PASS와 별도로 비교 불가를 유지한다. Astra03(gpt-6-astra/xhigh)의 읽기 전용 검토로 이 한계를 확인했으며 사후 baseline을 넣거나 판정을 완화하지 않았다. 브라우저 JSON/JUnit 다운로드 도구는 continuation 오류로 완료 미확인이고, HTTPS 아카이브 두 형식은 성공했다.
+
+제어 확인 만료로 F1 시작이 모델 전송 전에 차단됐으나 UI가 신분 오류로 합쳐 표시했다. 동일 미시작 계획에서 제어 확인만 갱신 후 실행했다. Astra03 후속 검토를 반영해 credential 읽기 전 preflight와 control 오류 분리, 공개 신규 F3/F5/F6·재검사·CI의 공통180초 제한, local3600초 유지, 정확한 fresh-F6 설명과 원인을 단정하지 않는 queued 안내를 추가했다. 기존 저장 계획·복구 경로·보고서 판정은 유지한다. 신규 경계4시험 통과, 격리 PostgreSQL을 포함한 공개 회귀30개/14.222초·skip0 통과했다. 이 시점 최종 두 공간 독립 복원·최종 저장 audit·자원 삭제·최종 main CI와 이슈 정리는 아직 남아 있다.

@@ -113,7 +113,7 @@ class StateSequences:
                                   (project,target,space)).fetchone()
             settings = db.execute("SELECT settings,control_fingerprint FROM redrag.web_identity_targets WHERE (project_id,target_id)=(%s,%s)",
                                   (project,target)).fetchone()
-            if 'public_profile' in settings['settings'] and run_seconds>240:
+            if 'public_profile' in settings['settings'] and run_seconds>180:
                 raise StoreError('state_sequence_configuration_invalid')
             if _mapping(settings["settings"]["mapping"]).evidence is None:
                 raise StoreError("state_sequence_observation_mapping_required")
@@ -148,6 +148,10 @@ class StateSequences:
     @staticmethod
     def _insert(db,project,target,sequence,operation,plan,run_seconds,prior=None):
         from redrag.service.admission import require_admission
+        # Shared by initial plans, F3, browser rechecks and atomic CI launch.
+        # Keep existing persisted plans intact; recovery must remain available.
+        if 'public_profile' in plan['settings'] and run_seconds > 180:
+            raise StoreError('state_sequence_configuration_invalid')
         require_admission(db)
         db.execute("""INSERT INTO redrag.state_sequences(project_id,target_id,sequence_id,space_id,operation_id,family,plan,fingerprint,
                    query_limit,run_seconds,prior_sequence_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,6,%s,%s)""",

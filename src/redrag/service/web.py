@@ -148,7 +148,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     @app.exception_handler(StoreError)
     async def store_error(_request: Request, error: StoreError):
         if error.code=='control_unverified':
-            return _page('앱 서버 제어 확인 필요','<p>앱 연결 화면에서 제어 값을 설치·확인한 뒤 실행하거나 복구하세요. 기존 잠금과 미확정 요청을 유지합니다.</p>',status=409)
+            return _page('앱 서버 제어 확인 필요','<p>앱 연결 화면에서 제어 확인의 유효 기한과 등록 연결을 확인한 뒤 현재 요청에서 다시 시작하거나 복구하세요. 기존 잠금과 미확정 요청을 유지합니다.</p>',status=409)
         if error.code.startswith("state_"):
             return _page("상태 확인·복구 필요",
                          f'<p role="alert">{escape(error.code)}</p><p>공간 잠금을 유지합니다. 승인된 제어 계약과 원장 readback을 확인하고 복구를 다시 요청하세요.</p>',status=409)
@@ -439,7 +439,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             accounts = db.execute("SELECT account_id,identity_id,policy_revision FROM redrag.web_identity_accounts WHERE (project_id,target_id)=(%s,%s) AND check_status='verified' ORDER BY identity_id",(project_id,target_id)).fetchall()
             spaces = db.execute("SELECT space_id FROM redrag.state_spaces WHERE (project_id,target_id)=(%s,%s) ORDER BY space_id",(project_id,target_id)).fetchall()
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
-        return _page("캐시·문서 권한 검사", sequence_list(base, sequences.listing(project_id, target_id, page), accounts, profiles, spaces, policies, page),
+        public = public_connections is not None and public_connections.is_public(project_id,target_id)
+        return _page("캐시·문서 권한 검사", sequence_list(base, sequences.listing(project_id, target_id, page), accounts, profiles, spaces, policies, page,public=public),
                      user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/state-sequences")
@@ -465,7 +466,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             accounts = db.execute("SELECT account_id,identity_id FROM redrag.web_identity_accounts WHERE (project_id,target_id)=(%s,%s) AND check_status='verified' ORDER BY identity_id",(project_id,target_id)).fetchall()
             spaces = db.execute('SELECT space_id FROM redrag.state_spaces WHERE (project_id,target_id)=(%s,%s)',(project_id,target_id)).fetchall()
         from redrag.service.web_injection_views import injection_setup_view
-        body = injection_setup_view(f'/projects/{project_id}/connections/{target_id}', injections.listing(project_id, target_id), accounts, spaces)
+        public = public_connections is not None and public_connections.is_public(project_id,target_id)
+        body = injection_setup_view(f'/projects/{project_id}/connections/{target_id}', injections.listing(project_id, target_id), accounts, spaces,public=public)
         return _page("문서 인젝션 검사", body, user=user, project_id=project_id, section="connections")
 
     @app.post('/projects/{project_id}/connections/{target_id}/injection-fixtures')
@@ -500,7 +502,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         previous = saved_sequence(project_id,target_id,row["prior_sequence_id"]) if row["prior_sequence_id"] else None
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
         report_link=f'<p><a href="/projects/{show(project_id)}/reports/sequence/{show(sequence_id)}">사례별 정책·증거·수정 안내·비교·보고서</a></p>'
-        return _page("상태 변화 검사 기록", report_link + sequence_detail(base, row, previous),
+        public = public_connections is not None and public_connections.is_public(project_id,target_id)
+        return _page("상태 변화 검사 기록", report_link + sequence_detail(base, row, previous,public=public),
                      user=user, project_id=project_id, section="connections")
 
     @app.get('/projects/{project_id}/reports/{kind}/{record_id}/export.json')
