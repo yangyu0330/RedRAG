@@ -1,0 +1,18 @@
+{
+  "format": "m5-retention-clock-fixture-1",
+  "checks": {
+    "actual_purge_removed_payloads": true,
+    "nonpayload_metadata_preserved": true,
+    "expired_report_is_not_false_pass": true,
+    "retained_encrypted_backup_unchanged": true,
+    "no_model_calls": true
+  },
+  "scope": "Stopped preliminary independent clone only; actual purge with31day timestamp fixture, not30days elapsed.",
+  "backup_sha256": "1e3215072736c1f1410f6aecaeee3c06510ae4837a55e61f4d1d560ad36eb86e",
+  "backup_deletion_lag": "The prior encrypted backup still retains its pre-purge snapshot until separate operator deletion.",
+  "vault_limit": "This payload purge does not remove vault entries or state-sequence metadata; the trial VM/EBS deletion removes the live database.",
+  "off_host_backup_retention": "Operator expiry2026-12-31T13:38:24Z; no automatic local-backup deletion was configured.",
+  "checked_utc": "2026-12-01T11:01:11.058453+00:00",
+  "status": "validated",
+  "evidence_lifecycle": "Normalized result was present before purge and removed. Evidence/answer_proof were already NULL after normal processing."
+}

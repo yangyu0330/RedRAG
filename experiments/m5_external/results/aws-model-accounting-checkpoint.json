@@ -1,0 +1,26 @@
+{
+  "format": "m5-aws-model-accounting-checkpoint-1",
+  "recorded_utc": "2026-12-01T09:02:59.235294+00:00",
+  "attempt_anchor": {
+    "send_started": 45,
+    "response_received": 45,
+    "response_unconfirmed": 0
+  },
+  "attempt_counts_now": {
+    "send_started": 65,
+    "response_received": 65,
+    "response_unconfirmed": 0
+  },
+  "new_since_original_anchor": {
+    "send_started": 20,
+    "response_received": 20,
+    "response_unconfirmed": 0
+  },
+  "new_send_limit": 60,
+  "current_customer_wire_responses": 75,
+  "historical_pre_aws_wire_responses": 55,
+  "execution_location": "First17 new sends: AWS worker. Next3: independent local restore worker through public AWS HTTPS target. Browser V2 adds separately counted new calls.",
+  "journal_limit": "The first ten historical responses predate attempt journaling; original45 anchor is never reset.",
+  "embedding_calls": "not measured",
+  "goal_tokens": "separate from product model accounting"
+}

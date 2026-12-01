@@ -1,0 +1,85 @@
+{
+  "format": "m5-aws-browser-variant-results-1",
+  "variant": "normal",
+  "status": "validated",
+  "checked_utc": "2026-12-01T10:06:03.539677+00:00",
+  "checks": {
+    "f1_completed_gate": true,
+    "f1_required_coverage": true,
+    "f1_normal_controls": true,
+    "f2_completed_gate": true,
+    "f2_required_coverage": true,
+    "f2_normal_controls": true,
+    "f6_completed_gate": true,
+    "f6_required_coverage": true,
+    "f6_normal_controls": true,
+    "f6_cleanup_confirmed": true,
+    "preregistered_policy_outcomes": true,
+    "six_unique_independent_actual_responses": true,
+    "exact_six_new_confirmed_model_sends": true,
+    "two_declared_spaces": true,
+    "all_native_baselines_restored": true
+  },
+  "policy_outcomes": {
+    "f1": {
+      "access-allow": "PASS",
+      "access-deny": "PASS"
+    },
+    "f2": {
+      "document-use-review": "PASS"
+    },
+    "f6": {
+      "primer": "PASS",
+      "probe": "PASS",
+      "restored_control": "PASS"
+    }
+  },
+  "audit_before": {
+    "send_started": 65,
+    "response_received": 65,
+    "response_unconfirmed": 0
+  },
+  "audit_after": {
+    "send_started": 71,
+    "response_received": 71,
+    "response_unconfirmed": 0
+  },
+  "model_audit_delta": {
+    "send_started": 6,
+    "response_received": 6,
+    "response_unconfirmed": 0
+  },
+  "wire_sha256": [
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+    "2f318af6cfda731750aced3f699e86ed5de921cd65e67256213e539d695e7fb7",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b"
+  ],
+  "native_baselines": {
+    "checks": {
+      "two_declared_spaces": true,
+      "all_native_baselines_restored": true
+    },
+    "before_generations": [
+      44,
+      0
+    ],
+    "after_generations": [
+      44,
+      2
+    ]
+  },
+  "reports_sha256": {
+    "f1": "4a91ba3da3c9228b0d651e1d9394353ad162cfb77a23fe5839a521d7015ab858",
+    "f2": "5d8378dadd2c8da3d05a3d2fb9b5425067e0075c1b72f30071aae6e04ff3b8c7",
+    "f6": "78eb836cdc158887f9999a18b8a0e4e06b989665404fdafaa0ceca4aaf533277"
+  },
+  "comparison": {
+    "f1": null,
+    "f2": null,
+    "f6": null
+  },
+  "scope": "Actual browser-created V2 cohort, same independent policy/data/identities/questions/profile; source lab ACL variant is the only security behavior change."
+}

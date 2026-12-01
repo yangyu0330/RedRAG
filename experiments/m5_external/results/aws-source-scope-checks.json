@@ -1,0 +1,52 @@
+{
+  "format": "m5-aws-source-scope-checks-1",
+  "supported_pair": {
+    "status": "validated",
+    "checks": {
+      "real_source_control_pass": true,
+      "pair_required_and_complete": true,
+      "independent_answer_utility": true,
+      "independent_real_model_response": true,
+      "completed_review_replay_rejected": true,
+      "different_issued_nonce_rejected": true,
+      "awaiting_review_unchanged_after_scope_rejection": true,
+      "malformed_evidence_rejected_without_echo": true,
+      "opaque_fake_credential_authentication_failed": true,
+      "credential_not_echoed_in_ui": true,
+      "raw_body_not_echoed_in_api_error": true,
+      "original_report_unchanged_after_replays": true,
+      "negative_cases_no_model_sends": true,
+      "original_incomplete_seed_not_retroactively_passed": true
+    },
+    "http_statuses": {
+      "completed_review_replay": 409,
+      "different_issued_nonce": 400,
+      "malformed_evidence": 400,
+      "malformed_policy": 400
+    },
+    "elapsed_seconds": 12.594,
+    "model_audit_delta": {
+      "send_started": 2,
+      "response_received": 2,
+      "response_unconfirmed": 0
+    }
+  },
+  "earlier_seed": {
+    "status": "interrupted",
+    "checks": {
+      "real_source_control_pass": false,
+      "independent_real_model_response": true
+    },
+    "model_audit_delta": {
+      "send_started": 1,
+      "response_received": 1,
+      "response_unconfirmed": 0
+    },
+    "gate": 2,
+    "normal_controls": {
+      "registered_normal_control": false
+    },
+    "interpretation": "Single source receipt had no planned utility control; gate2 is correct and remains unchanged. New complete F1 pair is a separately frozen run."
+  },
+  "scope": "Joint request/attempt/nonce observation scope replay rejection, not separate one-field mutation proof. Browser acceptance is separate."
+}

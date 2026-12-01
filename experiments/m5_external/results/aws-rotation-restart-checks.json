@@ -1,0 +1,104 @@
+{
+  "format": "m5-aws-rotation-restart-checks-1",
+  "rotation_runtime": {
+    "format": "m5-aws-rotation-runtime-1",
+    "observed_utc": "2026-12-01T07:47:57.883805+00:00",
+    "active_key_revisions": [
+      "m5-2"
+    ],
+    "current_key": "m5-2",
+    "retired_key_root_only": true,
+    "states": {
+      "redrag-m5-db": {
+        "running": true,
+        "uid": "",
+        "started_at": "2026-12-01T07:45:44.621444718Z"
+      },
+      "redrag-m5-web": {
+        "running": true,
+        "uid": "10001:10001",
+        "started_at": "2026-12-01T07:45:52.233677134Z"
+      },
+      "redrag-m5-ci": {
+        "running": true,
+        "uid": "10001:10001",
+        "started_at": "2026-12-01T07:45:52.235977984Z"
+      },
+      "redrag-m5-worker": {
+        "running": true,
+        "uid": "10001:10001",
+        "started_at": "2026-12-01T07:45:52.22914685Z"
+      },
+      "redrag-m5-proxy": {
+        "running": true,
+        "uid": "",
+        "started_at": "2026-12-01T05:59:02.188110504Z"
+      }
+    },
+    "postgres_start_unix": 1796111144.820621,
+    "rotation": {
+      "format": "m5-aws-vault-rotation-checks-1",
+      "entries": 13,
+      "checks": {
+        "same_secret_ids_and_values": true,
+        "all_rows_current_revision": true,
+        "entries_nonempty": true,
+        "current_revision_selected": true
+      }
+    }
+  },
+  "persistence": {
+    "format": "m5-aws-restart-persistence-checks-1",
+    "checks": {
+      "normal_report_exactly_preserved": true,
+      "interrupted_report_exactly_preserved": true,
+      "fresh_recheck_report_exactly_preserved": true,
+      "native_credentials_decrypt_after_rotation": true,
+      "public_web_health": true,
+      "ci_still_requires_own_credential": true,
+      "no_new_model_sends": true
+    },
+    "model_audit_delta": {
+      "send_started": 0,
+      "response_received": 0,
+      "response_unconfirmed": 0
+    }
+  },
+  "post_rotation_ordinary_api_control": {
+    "status": "validated",
+    "checks": {
+      "fresh_sequence": true,
+      "completed": true,
+      "cleanup_confirmed": true,
+      "gate0": true,
+      "required_three_steps": true,
+      "complete_passing_cases": true,
+      "normal_controls": true,
+      "old_execution_stays_interrupted": true,
+      "old_gate_stays2": true,
+      "old_policy_stays_inconclusive": true,
+      "no_security_fix_claim": true,
+      "fresh_request_ids": true,
+      "independent_three_actual_model_responses": true,
+      "junit_export": true
+    },
+    "model_audit_delta": {
+      "send_started": 3,
+      "response_received": 3,
+      "response_unconfirmed": 0
+    },
+    "elapsed_seconds": 14.297,
+    "wire_sha256": [
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072",
+      "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072"
+    ]
+  },
+  "raw_path_positive_control": {
+    "ordinary_api_response_packets": 3,
+    "customer_raw_answer_source_marker_positive_controls": 2,
+    "normalized_evidence_source_marker_matches": 0,
+    "interpretation": "Ordinary API answers were transiently received by the AWS worker. Customer raw synthetic audit stays local; normalized evidence and SaaS stored outputs exclude those raw markers."
+  },
+  "log_scope": "Only current post-rotation containers were retained/scanned; removed old containers and absent APM are excluded."
+}

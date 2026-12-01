@@ -1,0 +1,22 @@
+{
+  "format": "m5-aws-precleanup-shutdown-1",
+  "status": "validated",
+  "checks": {
+    "cancel_accepted": true,
+    "cancelled_before_dispatch": true,
+    "cancel_not_false_pass": true,
+    "junit_export": true,
+    "both_native_spaces_idle_unchanged": true,
+    "no_unresolved_state_operations": true,
+    "no_model_calls": true,
+    "all_original_writers_stopped": true
+  },
+  "checked_utc": "2026-12-01T11:09:04.505731+00:00",
+  "native_generations": [
+    44,
+    8
+  ],
+  "new_model_sends": 0,
+  "cancel_scope": "Actual HTTPS queued cancellation before dispatch; applied-operation crash/recovery is covered separately.",
+  "backup_cutoff": "The final restored backup preserves the20 materialized reports at its cutoff. This later zero-call cancellation JSON/JUnit is retained separately off-host."
+}

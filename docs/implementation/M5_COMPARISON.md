@@ -23,3 +23,8 @@ attempt01은 Windows file URL 해석 때문에 ENOENT18건이었다. basePath+�
 [B1 음성14개](../../experiments/m5_external/results/b1-negative-checks.json)는 MAC 변조·nonce/profile/source 오연결·call/closure 누락·cache/state MAC·session 재사용·wrong generation·답변 거절과 다른 불확실성 속 알려진 금지 model_use 보존을 확인했다. 모델 호출0.
 
 재현: `.venv/Scripts/python.exe -m experiments.m5_external.comparison_install`, 이어서 `comparison_run --attempt 3`. ignored customer-local 원래 execution 자료와 키가 필요하다. 공개 결과만으로 private MAC을 다시 검산할 수 없다. 새 attempt ID만 허용한다. 유료 B2·대규모432/720 시퀀스·외부 사람 사용성은 실행하지 않았다.
+
+
+## 이후 AWS 브라우저 검증과의 관계
+
+새 V2 자료의 실제 HTTPS 브라우저 정상·결함·수정18응답과 독립 최종 복원의3응답은 별도 제품/운영 수용이다. 이를 이 비교의 새 표본이나 Promptfoo 반복으로 합산하지 않는다. B0/B1/R의 고정9 verdict 단위는 그대로이며 B1=R 동점이다. source 보고서의 초기 상태·호출 대응 비교 한계도 사후 제거하지 않는다. 도구가 제공한 기능과 연구자 제작 oracle·계측·상태 glue의 부담, 개발 replay·작은 표본의 한계는 그대로 유지한다.

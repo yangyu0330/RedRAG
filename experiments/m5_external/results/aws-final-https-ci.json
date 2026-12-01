@@ -1,0 +1,57 @@
+{
+  "format": "m5-final-https-export-ci-1",
+  "status": "validated",
+  "checks": {
+    "deployed_public_180_range": true,
+    "deployed_fresh_f6_explanation": true,
+    "deployed_f3_180_range": true,
+    "normal_f1_report_unchanged": true,
+    "normal_f1_junit_unchanged": true,
+    "normal_f2_report_unchanged": true,
+    "normal_f2_junit_unchanged": true,
+    "normal_f6_report_unchanged": true,
+    "normal_f6_junit_unchanged": true,
+    "defect_f1_report_unchanged": true,
+    "defect_f1_junit_unchanged": true,
+    "defect_f2_report_unchanged": true,
+    "defect_f2_junit_unchanged": true,
+    "defect_f6_report_unchanged": true,
+    "defect_f6_junit_unchanged": true,
+    "fixed_f1_report_unchanged": true,
+    "fixed_f1_junit_unchanged": true,
+    "fixed_f2_report_unchanged": true,
+    "fixed_f2_junit_unchanged": true,
+    "fixed_f6_report_unchanged": true,
+    "fixed_f6_junit_unchanged": true,
+    "scoped_ci_actual_json_and_junit": true,
+    "readonly_same_kind_cannot_launch": true,
+    "ci_foreign_project_denied": true,
+    "ci_wrong_record_denied": true,
+    "actual_cli_fetch_gate0": true,
+    "revoked_token_denied": true,
+    "no_model_calls": true
+  },
+  "release": {
+    "release_sha": "4ccc1cffcc1a1342201a29750cd4cef9dfa233ca",
+    "source_archive_sha256": "5b3c989e54b03a9900a2c3368db97fb269e89c3e1da68262d9287d0c70b0af8e",
+    "prior_release_sha": "c90ee3c54841f971539248a36e18eaab38fc15e7",
+    "checked_utc": "2026-12-01T10:50:26.062064+00:00",
+    "service_revisions": {
+      "web": "4ccc1cffcc1a1342201a29750cd4cef9dfa233ca",
+      "ci": "4ccc1cffcc1a1342201a29750cd4cef9dfa233ca",
+      "worker": "4ccc1cffcc1a1342201a29750cd4cef9dfa233ca"
+    },
+    "internal_health_statuses": [
+      200,
+      200
+    ],
+    "schema_changed": false
+  },
+  "checked_utc": "2026-12-01T11:04:50.604296+00:00",
+  "model_audit_delta": {
+    "send_started": 0,
+    "response_received": 0,
+    "response_unconfirmed": 0
+  },
+  "scope": "Actual trusted HTTPS and CLI fetch. Browser views/tests were actual; browser file download completion was not confirmed."
+}

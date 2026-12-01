@@ -1,0 +1,69 @@
+{
+  "format": "m5-aws-final-cleanup-costs-1",
+  "status": "validated",
+  "checks": {
+    "instance_terminated": true,
+    "public_ipv4_detached": true,
+    "all_known_task_ebs_absent": true,
+    "exact_security_group_absent": true,
+    "exact_key_pair_absent": true,
+    "cleanup_before_approved_deadline": true,
+    "complete_two_space_independent_restore": true,
+    "off_host_final_backup_unchanged": true,
+    "within_approved_gross_usage_limit_estimate": true
+  },
+  "checked_utc": "2026-12-01T11:14:50.779621+00:00",
+  "region": "us-east-1",
+  "created_configuration": {
+    "instance": "t4g.small",
+    "instance_count": 1,
+    "encrypted_gp3_gib": 12,
+    "public_ipv4_count": 1,
+    "eip": false,
+    "cpu_credits": "standard"
+  },
+  "started_utc": "2026-12-01T05:38:24.225649+00:00",
+  "termination_requested_utc": "2026-12-01T11:10:10.274297+00:00",
+  "cleanup_verified_utc": "2026-12-01T11:13:15.568631+00:00",
+  "approved_deadline_utc": "2026-12-01T13:38:24.225649+00:00",
+  "runtime_to_absence_observation_hours_upper": 5.6074,
+  "estimate_rounded_hours": 6,
+  "estimated_gross_before_credits_usd": 0.2846,
+  "estimate_components_usd": {
+    "ec2": 0.1008,
+    "gp3": 0.00789,
+    "public_ipv4": 0.03,
+    "data_transfer_reserve": 0.12
+  },
+  "tax_reserve_fraction": 0.1,
+  "credit_before_usd": {
+    "amount": 9.52,
+    "unit": "USD"
+  },
+  "credit_after_read_only_usd": {
+    "amount": 9.52,
+    "unit": "USD"
+  },
+  "approved_gross_usage_limit_usd": 1,
+  "approved_cash_reserve_krw": 1000,
+  "final_invoice_usd": null,
+  "final_cash_invoice_krw": null,
+  "billing_status": "Unconfirmed. Credit/account API and earlier zero/no-data Bills are delayed snapshots, not a finalized usage/tax invoice. No paid Cost Explorer API used.",
+  "data_transfer": "Final billed/actual bytes unmeasured; estimate includes full configured transfer reserve, no free allocation assumed.",
+  "remaining_aws_task_resources": {
+    "running_instances": 0,
+    "ebs_volumes": 0,
+    "attached_public_ipv4": 0,
+    "security_groups": 0,
+    "key_pairs": 0
+  },
+  "expected_residual_aws_task_cost_usd": 0,
+  "models_after_aws_acceptance_anchor": {
+    "send_started": 41,
+    "response_received": 41,
+    "response_unconfirmed": 0
+  },
+  "off_host_retention_expiry_utc": "2026-12-31T13:38:24Z",
+  "off_host_expiry_enforcement": "Operator deletion; no automatic local-backup deletion configured.",
+  "limits": "Exact ledger resources only. Existing VPC/subnet and all unrelated resources preserved. API resource absence does not finalize delayed billing."
+}

@@ -1,0 +1,10 @@
+{
+  "format": "m5-local-trial-shutdown-1",
+  "checks": {
+    "native_idle_before_stop": true,
+    "only_named_task_services_stopped": true
+  },
+  "services_stopped": 7,
+  "volumes_and_model_files_retained": true,
+  "scope": "Task-only services; existing local M4/user containers and all data preserved."
+}

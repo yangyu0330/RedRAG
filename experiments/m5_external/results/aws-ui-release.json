@@ -1,0 +1,18 @@
+{
+  "release_sha": "c90ee3c54841f971539248a36e18eaab38fc15e7",
+  "source_archive_sha256": "ed0284320faf1f28256c3a2453c0a3cee2e6c0e6dd7a46a431808b7b13eb2df9",
+  "prior_release_sha": "d37b874975858a1e97057d920183021edca42465",
+  "checked_utc": "2026-12-01T09:02:14.850874+00:00",
+  "service_revisions": {
+    "web": "c90ee3c54841f971539248a36e18eaab38fc15e7",
+    "ci": "c90ee3c54841f971539248a36e18eaab38fc15e7",
+    "worker": "c90ee3c54841f971539248a36e18eaab38fc15e7"
+  },
+  "internal_health_statuses": [
+    200,
+    200
+  ],
+  "schema_changed": false,
+  "credential_file_js_sha256": "ad3e17ca50f66934e713ce9e59b8d9a4ebd331ed1a65a5f79ebb2a2643ed7816",
+  "credential_file_js_https_status": 200
+}

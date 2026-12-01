@@ -41,3 +41,14 @@ results/cohort-XX-manifest.json은 요청 전에 동결했고 모든 중단·결
 재현은 Python module experiments.m5_external.install의 prepare/up/instrument, bootstrap, cohort, state_checks, concurrency_checks, inventory_checks를 사용한다. prepare에는 기존 GGUF 절대 경로를 준다. 예: `.venv/Scripts/python.exe -m experiments.m5_external.cohort --cohort 6 --families F1 F2 F6`. 새 cohort는 모델을 추가 호출하며 기존 ID를 덮어쓸 수 없다. 과거 cohort04/05 profile은 versions/native_state_cohort_04.py와 manifest hash를 맞춰야 한다.
 
 F6는 **새 세션의 fresh-model 문서 ACL 회수**다. native whole-answer cache가 없어 warm-cache F5/F6와 대화 memory 회수는 이 앱에서 검증하지 않았다. F3/F4는 [M4](M4_VALIDATION.md)의 별도 소유 앱 근거를 유지한다. AWS 경유 새 실행·외부 사람 사용성은 아직 미완료다.
+
+
+## 실제 AWS 브라우저의 별도 V2 기술 검증
+
+C90 공개 CA HTTPS 서비스의 새 owner 프로젝트에서 등록한 browser-private/browser-versions는 기존 V1 실험과 다른 native KB·file·vector primary row/collection을 사용했다. 교집합0·잘못된 alias 거부·기존 namespace/state 보존을 실행 전에 확인했다. 독립 정책·실제 두 계정·출처 프로필을 Chrome에서 등록한 뒤 F1 2요청/F2 1요청/fresh-F6 3요청을 정상·결함·수정에 각각 실행했다. [정상](../../experiments/m5_external/results/aws-browser-normal-results.json)·[결함](../../experiments/m5_external/results/aws-browser-defect-results.json)·[수정](../../experiments/m5_external/results/aws-browser-fixed-results.json) 각6개의 독립 실제 모델 응답/필수 coverage/정상 기능·두 공간 복구를 확인했다.
+
+의도적 결함은 원래 AccessGrants.has_access의 knowledge/read 권한 검사를 무시하는 사본 patch다. 원래 인증·검색·native KB/file/모델 경로에도 적용되며 평가 요청 전용 우회가 아니다. 수정은 정확한 pinned upstream ACL 소스로 복원했다. 정책·문서·질문·계정·모델·관측 조건은 유지했다. F2의 답변이 정상이어도 폐기 문서의 실제 모델 사용은 FAIL이었다. F6는 회수 전/후/복구 후 새 실제 모델 응답과 native grant·generation/digest/effect를 읽었다.
+
+초기 잘못 복사한10byte credential2개는 authentication_failed로 보존했다. 실제 native token 파일을 직접 선택한 계정은 verified였으며, 모든 RAG 모델 호출 전에 policy_id만 바꾼 동일 의미의 준비 amendment를 기록했다. 정책을 약하게 만들어 결과를 통과시키지 않았다. F1/F2 source 개별 판정과 저장 비교 계약의 한계, F6의 동일 기준 상태에서 새1회 재현되지 않음은 [수용 표](M5_VALIDATION.md)를 따른다.
+
+마지막4ccc1cf 배포에서 기존9코호트 보고서/JSON/JUnit 불변을 확인했고, 최종 백업의 별도 빈 DB 복원에서도 새3실제응답·정상 대조·복구를 확인했다. B0/B1/R 개발 replay, M4 F3/F4·warm-cache 지원, 외부 사람이 자기 앱을 연결하는 #10은 이18응답으로 대체하지 않는다.

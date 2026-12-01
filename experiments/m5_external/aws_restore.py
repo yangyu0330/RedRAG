@@ -32,15 +32,16 @@ def docker(root, label, *arguments, timeout=60):
     return result.stdout
 
 
-def prepare(trial):
-    root = REPO / '.cache/m5/independent-restore'
+def prepare(trial, *, directory=None, name=NAME, sha=SHA, archive_sha=ARCHIVE_SHA, archive=None, db_port=DB_PORT):
+    NAME,FILES,SHA,ARCHIVE_SHA,IMAGE,DB_PORT = name,name+'-files',sha,archive_sha,name+':'+sha[:7],db_port
+    root = Path(directory) if directory is not None else REPO / '.cache/m5/independent-restore'
     root.mkdir(exist_ok=False)
     # All prior task containers/volumes, including failed rehearsals, remain.
     existing = docker(root, 'existing-containers', 'ps', '-a', '--format', '{{.Names}}').decode().splitlines()
     volumes = docker(root, 'existing-volumes', 'volume', 'ls', '--format', '{{.Name}}').decode().splitlines()
     if any(name.startswith(NAME) for name in existing) or any(name.startswith(NAME) for name in volumes):
         raise RuntimeError('Independent restore names already exist; preserve existing data')
-    archive = REPO / '.cache/m5/deployment/source-d37b874.tar'
+    archive = Path(archive) if archive is not None else REPO / '.cache/m5/deployment/source-d37b874.tar'
     if hashlib.sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA:
         raise RuntimeError('Deployed source archive mismatch')
     source = root / 'source'
@@ -79,8 +80,9 @@ r=load_runtime(Path('/lab/restore/runtime/runtime.json'))
 with r.store._connect() as db:
  empty=db.execute("SELECT to_regnamespace('redrag') IS NULL AS empty").fetchone()['empty']
 if not empty:raise SystemExit(2)
-print(json.dumps({'clean_application_database':True,'database_port':55455,'migrations_applied':False}))
+print(json.dumps({'clean_application_database':True,'database_port':DB_PORT,'migrations_applied':False}))
 """
+    code = code.replace('DB_PORT',str(DB_PORT))
     clean = json.loads(docker(root, 'empty-database', 'run', '--rm', '--network', 'host', '--user', '0',
                       '--entrypoint', 'python', '--mount', 'type=volume,source=' + FILES + ',target=/lab', IMAGE, '-c', code))
     save(root / 'prepared.json', {'format': 'm5-independent-restore-preparation-1',

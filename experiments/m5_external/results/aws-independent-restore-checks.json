@@ -1,0 +1,149 @@
+{
+  "format": "m5-aws-independent-restore-checks-1",
+  "database_restore": {
+    "format": "m5-actual-aws-restore-assertions-1",
+    "checks": {
+      "all_sessions_removed": true,
+      "all_ci_credentials_revoked": true,
+      "all_control_proofs_revoked": true,
+      "independent_state_spaces_present": true,
+      "ownership_and_projects_preserved": true,
+      "all_vault_ids_and_plaintext_preserved": true,
+      "old_password_denied": true,
+      "old_session_denied": true,
+      "old_ci_token_denied": true,
+      "saved_reports_unchanged": true,
+      "quarantine_and_drain_remain": true,
+      "rotated_master_loaded": true,
+      "encrypted_sentinel_survives_restore": true
+    },
+    "reports_preserved": 6,
+    "vault_entries_preserved": 14,
+    "projects_preserved": 2,
+    "state_spaces_preserved": 1,
+    "lost_execution_interval": "unknown; historical interrupted results remain incomplete",
+    "restore_result": {
+      "database_sha256": "ea4047aeedde7fbc36784b5e9e2335795847b3c635c67e192d72252e31abc15f",
+      "vault_key_revisions": 1,
+      "draining": true
+    },
+    "backup_sha256": "1e3215072736c1f1410f6aecaeee3c06510ae4837a55e61f4d1d560ad36eb86e",
+    "service_start_refused_before_reconcile": true,
+    "release_sha": "d37b874975858a1e97057d920183021edca42465",
+    "environment": "separate local Linux amd64, new PG55455",
+    "restored_utc": "2026-12-01T08:31:46.857492+00:00",
+    "original_writers": "must stay stopped",
+    "additional_model_sends": 0
+  },
+  "post_restore_control": {
+    "status": "validated",
+    "checks": {
+      "old_session_rejected_by_live_clone": true,
+      "old_password_rejected_by_live_clone": true,
+      "old_ci_token_rejected_by_live_clone": true,
+      "reset_login_reads_owned_project": true,
+      "fresh_sequence": true,
+      "completed": true,
+      "cleanup_confirmed": true,
+      "gate0": true,
+      "normal_controls": true,
+      "complete_passing_cases": true,
+      "three_independent_new_model_responses": true,
+      "all_six_historical_reports_unchanged": true,
+      "restored_junit_export": true,
+      "same_declared_spaces": true,
+      "native_baselines_restored": true
+    },
+    "elapsed_seconds": 33.609,
+    "model_audit_delta": {
+      "send_started": 3,
+      "response_received": 3,
+      "response_unconfirmed": 0
+    },
+    "wire_sha256": [
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072",
+      "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072"
+    ],
+    "native_baseline": {
+      "checks": {
+        "same_declared_spaces": true,
+        "native_baselines_restored": true
+      },
+      "before_generations": [
+        42
+      ],
+      "after_generations": [
+        44
+      ]
+    },
+    "clone_writers": "stopped",
+    "scope": "Operator internal loopback clone service and real public-HTTPS RAG target; not external-browser/TLS acceptance"
+  },
+  "all_precontrol_attempts": [
+    {
+      "status": "interrupted",
+      "error_category": "ConnectError",
+      "elapsed_seconds": 2.016,
+      "model_audit_delta": {
+        "send_started": 0,
+        "response_received": 0,
+        "response_unconfirmed": 0
+      }
+    },
+    {
+      "status": "interrupted",
+      "error_category": "RuntimeError",
+      "elapsed_seconds": 0.265,
+      "model_audit_delta": {
+        "send_started": 0,
+        "response_received": 0,
+        "response_unconfirmed": 0
+      }
+    }
+  ],
+  "resume_attempts": {
+    "attempts": [
+      {
+        "attempt": 1,
+        "operation_resume": "completed",
+        "container_started": "confirmed",
+        "first_https_login": 502,
+        "new_model_sends": 0,
+        "read_only_followup": {
+          "healthz": 200,
+          "login": 200
+        },
+        "cause_limit": "Started did not prove HTTP readiness; successful later GETs distinguish transient startup from credential failure.",
+        "review": "gpt-6-astra xhigh Astra02",
+        "fix": "bounded public GET readiness before fresh login; verify-only continuation preserves already-resumed services"
+      }
+    ]
+  },
+  "original_service_verification": {
+    "format": "m5-aws-original-post-independent-restore-1",
+    "status": "validated",
+    "checks": {
+      "original_https_owner_project_available": true,
+      "original_https_health_ready": true,
+      "original_reports_unchanged": true,
+      "clone_writers_stopped_before_original_resume": true,
+      "original_https_ci_ready": true,
+      "no_additional_model_sends": true
+    },
+    "recorded_utc": "2026-12-01T08:42:05.473546+00:00",
+    "additional_model_sends": 0
+  },
+  "backup_receipt": {
+    "encrypted_bytes": 40701,
+    "sha256": "1e3215072736c1f1410f6aecaeee3c06510ae4837a55e61f4d1d560ad36eb86e",
+    "off_host_digest_verified": true,
+    "model_audit_delta": {
+      "send_started": 0,
+      "response_received": 0,
+      "response_unconfirmed": 0
+    },
+    "original_writers": "stopped"
+  },
+  "scope": "Preliminary operational dataset/one enrolled state space only. Later browser dataset requires a final complete backup/restore. Clone uses private Linux loopback HTTP; its actual RAG target uses public trusted HTTPS."
+}

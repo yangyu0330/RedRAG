@@ -1,0 +1,52 @@
+{
+  "format": "m5-aws-storage-audit-1",
+  "checks": {
+    "sentinel_vault_roundtrip": true,
+    "sentinel_authentication_failed": true,
+    "nonce_rejection_left_database_awaiting": true,
+    "all_vault_values_decrypt": true,
+    "all_vault_values_meet_scan_minimum": true,
+    "two_valid_measured_session_hashes": true,
+    "no_plain_credentials_source_or_body_in_database": true,
+    "no_plain_credentials_source_or_body_in_current_logs": true,
+    "no_measured_sessions_in_storage_or_logs": true,
+    "off_host_encrypted_snapshot_decrypts_with_matching_sizes": true,
+    "additional_model_sends_zero": true,
+    "report_json_and_junit_known_needles_absent": true
+  },
+  "vault_entries": 28,
+  "vault_values_excluded_below_12_bytes": 0,
+  "scan_minimum_bytes": 1,
+  "vault_values_shorter_than_12_bytes": 2,
+  "session_hashes_measured": 2,
+  "bytes_scanned": {
+    "database-plain-dump": 426791,
+    "db-current-log": 17692,
+    "web-current-log": 0,
+    "ci-current-log": 0,
+    "worker-current-log": 0,
+    "proxy-current-log": 0
+  },
+  "matches": {
+    "database-plain-dump": [],
+    "db-current-log": [],
+    "web-current-log": [],
+    "ci-current-log": [],
+    "worker-current-log": [],
+    "proxy-current-log": []
+  },
+  "session_hash_matches": {
+    "database-plain-dump": [],
+    "db-current-log": [],
+    "web-current-log": [],
+    "ci-current-log": [],
+    "worker-current-log": [],
+    "proxy-current-log": []
+  },
+  "scope": "Known exact/raw, hex, base64 and base64url needles in retained current-five-container logs and a logical plain pg_dump. Removed historical containers, physical DB/WAL, other encodings and absent APM excluded.",
+  "encrypted_snapshot_sha256": "d17a1138d23443924b73ba7bd6eb65eae372abc7df283c98b316463aa75c1964",
+  "recorded_utc": "2026-12-01T11:05:43.193460+00:00",
+  "additional_model_sends": 0,
+  "export_files_scanned": 41,
+  "status": "validated"
+}

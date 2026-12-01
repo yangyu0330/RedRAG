@@ -119,3 +119,33 @@ C90 릴리스의 새 owner 프로젝트에서 독립 V2 native KB/파일/벡터 
 F6는 이전 결함과 동일 조건·기준 상태에서 새1회에 세 경계 finding이 재현되지 않았다. F1/F2 source 보고서는 초기 상태·모델 호출 대응을 비교용으로 보존하지 않아 개별 PASS와 별도로 비교 불가를 유지한다. Astra03(gpt-6-astra/xhigh)의 읽기 전용 검토로 이 한계를 확인했으며 사후 baseline을 넣거나 판정을 완화하지 않았다. 브라우저 JSON/JUnit 다운로드 도구는 continuation 오류로 완료 미확인이고, HTTPS 아카이브 두 형식은 성공했다.
 
 제어 확인 만료로 F1 시작이 모델 전송 전에 차단됐으나 UI가 신분 오류로 합쳐 표시했다. 동일 미시작 계획에서 제어 확인만 갱신 후 실행했다. Astra03 후속 검토를 반영해 credential 읽기 전 preflight와 control 오류 분리, 공개 신규 F3/F5/F6·재검사·CI의 공통180초 제한, local3600초 유지, 정확한 fresh-F6 설명과 원인을 단정하지 않는 queued 안내를 추가했다. 기존 저장 계획·복구 경로·보고서 판정은 유지한다. 신규 경계4시험 통과, 격리 PostgreSQL을 포함한 공개 회귀30개/14.222초·skip0 통과했다. 이 시점 최종 두 공간 독립 복원·최종 저장 audit·자원 삭제·최종 main CI와 이슈 정리는 아직 남아 있다.
+
+
+## 실제 AWS 운영·최종 복원·민감 자료 검사
+
+이전 초기 checkpoint의 ‘AWS 추가0/미완료’는 당시 상태다. 실제 AWS 수용의 새 모델 전송은41/상한60회이며 독립 응답41·미확정0이다. 구성은 장애 코호트8(정상3/중단2/명시 재검사3), 회전 뒤 정상3, source 최초1+지원된F1pair2, HTTPS CI 새 실행3, 사전 독립 복원3, 새 브라우저 V2 세 코호트18, 최종 두 공간 복원3이다. 이전 로컬55와 합계wire96, attempt journal 도입 전10을 제외한 journal86/86이다. embedding과 goal 토큰은 별도다.
+
+실제 worker SIGKILL은 ACL 회수 applied_confirmed/probe 전송 중 exit137이었다. 원래 실행은 INCONCLUSIVE/INTERRUPTED·gate2로 남기고, 복구 때 모델을 자동 재전송하지 않았다. native grant와 상태 readback 복구 뒤에만 명시적 새 재검사3회를 실행했다. vault13항목의 ID/plaintext 지문을 유지하여 m5-2로 회전하고 이전 key를 root 전용으로 분리한 다음 PG/web/CI/worker를 실제 재시작했다. 최종 백업은 이후 계정·질문·표식을 포함한28항목이다.
+
+source의 첫1응답은 정책 PASS/관측 complete지만 등록된 정상 기능 근거가 없어 gate2가 맞았다. 잘못 gate0을 기대한 harness 실패를 보존하고, 독립 답변 서명 키와 정상 표식을 사용하는 새 F1pair2응답으로 gate0을 확인했다. 완료 packet replay409와 다른 미시작 scope400 뒤 authoritative DB의 awaiting/evidence·result·launch NULL을 확인했다. 전체 packet scope 공동 결속의 반례이지 개별 필드별 독립 변조 시험으로 확대하지 않는다. 두 실제 사용자/프로젝트의 소유권·주입·JSON/JUnit·CI 범위, 같은 operation-key idempotency·버전 충돌·소진 예산도 확인했다.
+
+브라우저 설정의 초기 파일 chooser/네트워크 실패와 잘못 복사한10byte 토큰2개는 보존했다. 확장의 파일 URL 설정은 사용자가 이미 허용한 상태였으며 권한 비활성이 원인이라고 단정하지 않았다. 원래341byte 토큰 파일을 각 등록 폼에 직접 선택한 계정은 native 신분과 일치했다. 실패 계정은 지우지 않고, 실제 모델 실행 전에 policy_id만 다른 동일 rules/catalog/identities/revision의 준비 amendment와 새 fingerprint를 기록했다. 정책 완화나 앱 ACL 수정으로 세지 않는다. owner 로그인은 사용자가 Chrome에서 수동 완료했다. 파일 입력 helper는 브라우저의 로컬 읽기→기존 암호 입력 필드만 채우고 기존 POST 계약을 유지한다.
+
+네트워크 변경 때 기존 reverse SSH가 reset되고 stale loopback18896 listener가 남았다. 정확한 해당 세션 PID·시작 시각·소유자·공개키·부모 auth·포트와 현재 진단 세션이 아님을 읽기 검증한 뒤 그 PID만 SIGTERM했다. SSH master22/다른 프로세스·SG는 유지했다. 새 strict-host-pinned 동일 포트 tunnel에서 제어값·native whoami200을 모델0회로 확인했다. 최초 tunnel raw log가 이전 helper에 의해 덮인 사실은 한계로 남겼으며 이후 시도별 exclusive log로 수정했다. Astra02의 읽기 전용 검토를 사용했다.
+
+사전 독립 복원은 당시1공간만 포함했다. Windows host에서 Docker Linux loopback에 직접 연결한 실패, service image의 dev-only httpx 부재, 원본 재기동 직후502는 모두 모델0회로 보존했다. 기존 clone web container 안의 standard urllib HTTP client와 bounded readonly readiness를 사용하여 실제3응답·인증 철회·원본6보고서 동일성을 확인했다. 사전 복원은 최종 브라우저 공간을 포함하지 않는다.
+
+최종 복원은 정확한4ccc1cf archive에서 다른 새 PG55456/볼륨을 준비하고 AWS 원본3writers 중지→58,269byte 암호화 backup off-host SHA확인→새 빈 DB 복원→인증 sanitation/quarantine→최신 독립2공간 원장·서명 readback→새 운영자 암호·명시 resume→새 F6 정상3응답→복제본3writers 중지/readback→원본 재개 순서로 수행했다. 프로젝트3/보고서20/vault28 보존, 두 baseline generation44·6→44·8, binding/digest/effect 동일/active 없음이다. 최종 backup SHA256는 a3e5cfc17e956c7318a5d3a61bcabb0b3f178f8a07416571f29f572d9c7f390f다.
+
+최종 helper는 Astra02(gpt-6-astra/xhigh)의 사전 읽기 검토로 컨테이너 경로·UTF8·정리 finally·재개 checkpoint·최종3회 delta·정확한 template 치환을 보완했다. 첫 control은 빈form Content-Type 누락으로 verify 이전400/신규sequence0/모델0이었다. 실패 기록과 noqueued/noactive/원본 중지·새 중지 증명을 유지한 명시적 교정 시도만3응답을 실행했다. 보존 시험 첫 시도는 정상 처리가 이미 지운 evidence의 존재를 잘못 요구하여 UPDATE 이전 실패였다. result 존재를 기준으로 고쳐 사전 복제본 한 건의31일 timestamp fixture에서 실제 purge·metadata 유지·gate2와 기존 암호화 backup의 삭제 시차를 확인했다. 두 실패와 교정 모두 보존하며 실제30일 경과로 표현하지 않는다.
+
+최종 저장 감사는 실제 vault28항목 전체(12byte 미만2개 포함·최소1byte·제외0), 합성 비밀/body/private 표식, 실제 token/key와 측정한 두 session hash를 검사했다. logical dump426,791bytes·현재 DB log17,692bytes·나머지 현행4서비스 log0bytes·JSON/JUnit41파일에서 해당 평문/hex/base64/base64url needles 노출이 없었다. 암호화 raw snapshot을 off-host에서 독립 key로 복호화·크기 검증했다. removed historical containers, physical DB/WAL, 다른 인코딩, 미설치 APM은 미측정이다. 일반 RAG 원시 답변은 worker가 일시 수신하며 고객 로컬 wire/raw 감사와 제품의 정규화 보존을 구분한다.
+
+4ccc1cf의 실제 재배포와 정확한 원격 CI346개/235.954초·skip0 뒤 코호트9개 JSON/JUnit 불변과 수정된 public180/fresh-F6 화면을 확인했다. 브라우저 fixed-F6에 새 read-only CI를 발급해 실제 HTTPS/CLI fetch gate0·동일kind launch404·다른record/project404·철회후404를 모델0회로 확인했다. 이후 worker를 정지한 상태에서 실제 HTTPS queued취소가 신규모델0/요청0/gate2로 남는지 확인하고 두 native 공간idle/기준상태를 다시 읽었다. 기존20보고서 backup cutoff 이후의 취소 JSON/JUnit은 별도 off-host 근거다. 원본3writer를 drain/stop한 뒤 이번 AWS 자원 정리를 시작했다. 비용·삭제·최종 main CI/이슈는 후속 최종 기록에 따른다.
+
+
+## 실제 정리 완료 (2026-12-01 11:14:50 UTC)
+
+독립 복원 완료 receipt·off-host 최종backup SHA·두 native 공간idle/기준상태·원본3writer중지 확인 뒤, 원장에 기록된 이번 자원만 정리했다. VM 종료 요청11:10:10UTC, VM terminated/IPv4분리/EBS부재/전용SG·key부재 확인11:13:15UTC(20:13:15KST), 독립 API 재조회11:14:50UTC다. 기존 VPC/subnet·다른 자원은 보존했다. 종료 watcher는 cleanup이미확인으로 정상 완료했고 tunnel은 VM 종료로 끊겼다. task전용 로컬 native/model서비스·두 복원DB만 중지하고 데이터/모델/볼륨을 보존했다.
+
+가동 시작부터 마지막 자원부재 관측까지5.6074시간 상한을6시간으로 올림하고 전송USD0.12·세금10% 예비치를 모두 넣은 총예상은USD0.2846이다. 무료 account-plan credit은 전후USD9.52이지만 집계지연을 고려하여 현금0원·차감0원으로 확정하지 않는다. 최종 실제전송량/KMS요청/과세/원화청구 미확정, 잔존 이번AWS자원0/예상잔존비용0이다. backup·암호화감사snapshot/독립key의 운영자 보존만료는2026-12-31T13:38:24Z이며 자동 로컬 삭제는 없다. 최종 기록 main 일반push·정확한SHA원격CI와 완료이슈 정리를 이어간다.

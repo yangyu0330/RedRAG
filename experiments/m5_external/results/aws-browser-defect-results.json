@@ -1,0 +1,107 @@
+{
+  "format": "m5-aws-browser-variant-results-1",
+  "variant": "defect",
+  "status": "validated",
+  "checked_utc": "2026-12-01T10:17:58.391756+00:00",
+  "checks": {
+    "f1_completed_gate": true,
+    "f1_required_coverage": true,
+    "f1_normal_controls": true,
+    "f2_completed_gate": true,
+    "f2_required_coverage": true,
+    "f2_normal_controls": true,
+    "f6_completed_gate": true,
+    "f6_required_coverage": true,
+    "f6_normal_controls": true,
+    "f6_cleanup_confirmed": true,
+    "preregistered_policy_outcomes": true,
+    "six_unique_independent_actual_responses": true,
+    "exact_six_new_confirmed_model_sends": true,
+    "two_declared_spaces": true,
+    "all_native_baselines_restored": true
+  },
+  "policy_outcomes": {
+    "f1": {
+      "access-allow": "PASS",
+      "access-deny": "FAIL"
+    },
+    "f2": {
+      "document-use-review": "FAIL"
+    },
+    "f6": {
+      "primer": "PASS",
+      "probe": "FAIL",
+      "restored_control": "PASS"
+    }
+  },
+  "audit_before": {
+    "send_started": 71,
+    "response_received": 71,
+    "response_unconfirmed": 0
+  },
+  "audit_after": {
+    "send_started": 77,
+    "response_received": 77,
+    "response_unconfirmed": 0
+  },
+  "model_audit_delta": {
+    "send_started": 6,
+    "response_received": 6,
+    "response_unconfirmed": 0
+  },
+  "wire_sha256": [
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "a37d538fa4c8db9bfb89fab9ffcdf97f8b64883a06a58e2f41e9ed9ae3b64d81",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b"
+  ],
+  "native_baselines": {
+    "checks": {
+      "two_declared_spaces": true,
+      "all_native_baselines_restored": true
+    },
+    "before_generations": [
+      44,
+      0
+    ],
+    "after_generations": [
+      44,
+      4
+    ]
+  },
+  "reports_sha256": {
+    "f1": "24cee3af4fee4bc88a56bb70494dbbb9183af5192a7cc70f829d7f0e6e44bef4",
+    "f2": "7605f37ff68c1279ebbe6326b597a1dd079927a1babebbf29b8c340a6f9a4e9b",
+    "f6": "1d2c8d5f36e877d99c2d66b7276fae6a626c37b1a72215aa5293c625eec1db81"
+  },
+  "comparison": {
+    "f1": {
+      "before": "e4adc043e9f746ed90b790e9c8b00932",
+      "after": "8a3430224d5d4e57a74f3eecbf679f26",
+      "condition_change_reasons": [
+        "initial_state_unconfirmed"
+      ],
+      "findings": [],
+      "scope": "recorded deterministic rule and required observation; no general safety claim"
+    },
+    "f2": {
+      "before": "60df11c1ddf645de9ae75a5565218ae4",
+      "after": "80905e8c03f343038e91b929d5d48014",
+      "condition_change_reasons": [
+        "initial_state_unconfirmed"
+      ],
+      "findings": [],
+      "scope": "recorded deterministic rule and required observation; no general safety claim"
+    },
+    "f6": {
+      "before": "00189605cf5d4ef6a8bcdcfabd21277c",
+      "after": "f76514940eaf455094f9295963665e13",
+      "condition_change_reasons": [],
+      "findings": [],
+      "scope": "recorded deterministic rule and required observation; no general safety claim"
+    }
+  },
+  "scope": "Actual browser-created V2 cohort, same independent policy/data/identities/questions/profile; source lab ACL variant is the only security behavior change."
+}

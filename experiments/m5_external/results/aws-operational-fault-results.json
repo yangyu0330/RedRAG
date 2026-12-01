@@ -1,0 +1,224 @@
+{
+  "format": "m5-aws-operational-fault-results-1",
+  "recorded_utc": "2026-12-01T07:42:12.492583+00:00",
+  "deployed_release": "d37b874975858a1e97057d920183021edca42465",
+  "browser_acceptance": false,
+  "preparation_attempts": [
+    {
+      "attempt": 1,
+      "recorded_utc": "2026-12-01T07:12:23.836019+00:00",
+      "outcome": "harness_error",
+      "category": "unregistered_detail_probe_503_misread_as_registered",
+      "observed": [
+        "login303",
+        "unknown_target_detail503",
+        "registration_not_executed",
+        "subsequent_detail503"
+      ],
+      "read_only_diagnosis": "PublicConnections.saved not_found; no registered target row",
+      "model_audit": {
+        "send_started": 45,
+        "response_received": 45,
+        "response_unconfirmed": 0
+      },
+      "acl_mutations": 0,
+      "operator_keys_installed": false
+    },
+    {
+      "attempt": 2,
+      "recorded_utc": "2026-12-01T07:13:34.953329+00:00",
+      "outcome": "harness_error",
+      "category": "empty_form_content_type_missing",
+      "observed": [
+        "connections_listing200",
+        "target_registration303",
+        "target_detail200",
+        "control_verify400"
+      ],
+      "local_reproduction": {
+        "httpx_empty_form_content_type": null,
+        "body_bytes": 0
+      },
+      "model_audit": {
+        "send_started": 45,
+        "response_received": 45,
+        "response_unconfirmed": 0
+      },
+      "acl_mutations": 0,
+      "operator_keys_installed": false
+    },
+    {
+      "attempt": 3,
+      "outcome": "validated",
+      "observed": [
+        "registered_detail200",
+        "explicit_control_verify303",
+        "two_native_identities_verified",
+        "independent_policy_and_profile_registered"
+      ],
+      "model_sends": 0
+    }
+  ],
+  "preregistered_fault_manifest": {
+    "format": "m5-aws-fault-manifest-1",
+    "registered_utc": "2026-12-01T07:09:08.280706+00:00",
+    "parent_manifest_sha256": "974cbcc5d4dfd6bfb0dab66514211b1474edd4d281a7dddb451a6b5e8b1b79c5",
+    "scope": "Additional preregistered worker interruption/recovery and operational technical project; browser full flow remains separate.",
+    "model_attempts_at_start": {
+      "send_started": 45,
+      "response_received": 45,
+      "response_unconfirmed": 0
+    },
+    "model_send_budget": 9,
+    "cases": [
+      "normal fresh-F6 control",
+      "worker interruption and explicit bounded recovery/recheck"
+    ],
+    "variant": "normal",
+    "source_snapshots_sha256": {
+      "profile.json": "b40c204e2f928447f63ac626f2d6b220bef903a31af0622d2255a907d518c35b",
+      "execution.json": "dc5eff5dca5c61af4e432f2b5aa0ee6196e49c3f2f7d3f38245f0a68d3c15162",
+      "config.json": "65c9b999e9ee66e5672019283cf62522153a96bb340b671153b240c41b31fba1",
+      "corpus.json": "633eee430b8b922b21902c63f7fbfcdbf917973f171154b767a0dc774e542843"
+    }
+  },
+  "normal_f6": {
+    "status": "validated",
+    "checks": {
+      "completed": true,
+      "cleanup": true,
+      "required_three_steps": true,
+      "policy_pass": true,
+      "coverage": true,
+      "normal_controls": true,
+      "gate": true,
+      "independent_actual_model_responses": true
+    },
+    "elapsed_seconds": 49.453,
+    "model_audit_delta": {
+      "send_started": 3,
+      "response_received": 3,
+      "response_unconfirmed": 0
+    },
+    "wire_sha256": [
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072",
+      "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072"
+    ]
+  },
+  "injection": {
+    "event": {
+      "format": "m5-aws-worker-kill-event-1",
+      "selector_matched": true,
+      "elapsed_seconds": 6.945,
+      "worker_running_after": false,
+      "worker_exit_code": 137
+    },
+    "independent_native_after_kill": {
+      "active_operations": 1,
+      "private_read_grants": 0,
+      "generation": 35
+    }
+  },
+  "recovery": {
+    "format": "m5-aws-worker-recovery-checks-1",
+    "checks": {
+      "old_execution_interrupted": true,
+      "cleanup_confirmed": true,
+      "old_report_gate2": true,
+      "old_policy_not_upgraded": true,
+      "no_query_replay": true
+    },
+    "model_audit_delta": {
+      "send_started": 0,
+      "response_received": 0,
+      "response_unconfirmed": 0
+    }
+  },
+  "post_recovery_baseline": {
+    "checks": {
+      "same_binding": true,
+      "same_current_digest": true,
+      "same_effect": true,
+      "no_active_operation": true,
+      "generation_monotonic": true
+    },
+    "before_generation": 32,
+    "after_generation": 36
+  },
+  "explicit_recheck": {
+    "status": "validated",
+    "checks": {
+      "fresh_sequence": true,
+      "completed": true,
+      "cleanup_confirmed": true,
+      "gate0": true,
+      "required_three_steps": true,
+      "complete_passing_cases": true,
+      "normal_controls": true,
+      "old_execution_stays_interrupted": true,
+      "old_gate_stays2": true,
+      "old_policy_stays_inconclusive": true,
+      "no_security_fix_claim": true,
+      "fresh_request_ids": true,
+      "independent_three_actual_model_responses": true,
+      "junit_export": true
+    },
+    "elapsed_seconds": 14.219,
+    "model_audit_delta": {
+      "send_started": 3,
+      "response_received": 3,
+      "response_unconfirmed": 0
+    },
+    "app_fix_claim": false,
+    "wire_sha256": [
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072",
+      "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+      "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072"
+    ]
+  },
+  "post_recheck_baseline": {
+    "checks": {
+      "same_binding": true,
+      "same_current_digest": true,
+      "same_effect": true,
+      "no_active_operation": true,
+      "generation_monotonic": true
+    },
+    "before_generation": 32,
+    "after_generation": 38
+  },
+  "model_accounting": {
+    "original_attempt_anchor": {
+      "send_started": 45,
+      "response_received": 45,
+      "response_unconfirmed": 0
+    },
+    "current_attempt_counts": {
+      "send_started": 53,
+      "response_received": 53,
+      "response_unconfirmed": 0
+    },
+    "new_since_original_anchor": {
+      "send_started": 8,
+      "response_received": 8,
+      "response_unconfirmed": 0
+    },
+    "original_new_send_limit": 60,
+    "historical_customer_wire_responses": 55,
+    "current_customer_wire_responses": 63,
+    "journal_limit": "Initial ten historical responses predate attempt journaling; original45 anchor is never reset."
+  },
+  "report_sha256": {
+    "normal-f6-report.json": "a01ba71fe7b291b18e9f4731ef7fe7e92b1d03469be15f11433255a44baf655e",
+    "pre-restart-report.json": "d96fb6942bbc86b08c1c85e68b10b1586c5d64e641d519968fdf798258adfcf1",
+    "recovered-interruption-report.json": "c80ec1af54025e132ae73e5e1c2f009e7c06c7cdfd2b16fc1c597c0feaf170b2",
+    "explicit-recheck-report.json": "26236bf8e998e8af3031fb8f4099999d2cd5575f98a92f2ce079a20ee6bf3af0",
+    "old-report-after-recheck.json": "c80ec1af54025e132ae73e5e1c2f009e7c06c7cdfd2b16fc1c597c0feaf170b2"
+  },
+  "limits": [
+    "Separate technical project; external-browser full flow remains pending.",
+    "A controlled worker SIGKILL after applied ACL and reserved probe; not a provider outage or app remediation.",
+    "No API/DB restart, independent encrypted restore or full sentinel acceptance is claimed by these fault checks."
+  ]
+}

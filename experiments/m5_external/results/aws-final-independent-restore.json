@@ -1,0 +1,74 @@
+{
+  "format": "m5-final-independent-restore-1",
+  "status": "validated",
+  "checks": {
+    "original_owner_login": true,
+    "original_project_ready": true,
+    "original_ci_ready": true,
+    "no_additional_models": true,
+    "clone_writers_stopped": true,
+    "all_historical_reports_unchanged": true
+  },
+  "release_sha": "4ccc1cffcc1a1342201a29750cd4cef9dfa233ca",
+  "checked_utc": "2026-12-01T11:03:01.754639+00:00",
+  "backup_sha256": "a3e5cfc17e956c7318a5d3a61bcabb0b3f178f8a07416571f29f572d9c7f390f",
+  "database_checks": {
+    "all_sessions_removed": true,
+    "all_ci_credentials_revoked": true,
+    "all_control_proofs_revoked": true,
+    "independent_state_spaces_present": true,
+    "ownership_and_projects_preserved": true,
+    "all_vault_ids_and_plaintext_preserved": true,
+    "old_password_denied": true,
+    "old_session_denied": true,
+    "old_ci_token_denied": true,
+    "saved_reports_unchanged": true,
+    "quarantine_and_drain_remain": true,
+    "rotated_master_loaded": true,
+    "encrypted_sentinel_survives_restore": true
+  },
+  "control_checks": {
+    "old_session_denied_live": true,
+    "old_password_denied_live": true,
+    "old_ci_token_denied_live": true,
+    "fresh_owner_reads_project": true,
+    "fresh_sequence": true,
+    "completed": true,
+    "cleanup_confirmed": true,
+    "gate0": true,
+    "normal_controls": true,
+    "all_cases_complete_pass": true,
+    "three_independent_wire_responses": true,
+    "junit_export": true,
+    "all_historical_reports_unchanged": true,
+    "both_declared_spaces": true,
+    "both_native_baselines_restored": true,
+    "exact_three_confirmed_new_models": true,
+    "all_clone_writers_stopped": true
+  },
+  "projects_preserved": 3,
+  "reports_preserved": 20,
+  "declared_native_spaces": 2,
+  "native_baselines": {
+    "checks": {
+      "both_declared_spaces": true,
+      "both_native_baselines_restored": true
+    },
+    "before_generations": [
+      44,
+      6
+    ],
+    "after_generations": [
+      44,
+      8
+    ]
+  },
+  "new_model_audit_delta": {
+    "send_started": 3,
+    "response_received": 3,
+    "response_unconfirmed": 0
+  },
+  "clone_writers": "stopped",
+  "original_writers": "resumed",
+  "limits": "Independent local Docker Linux operator recovery check, not a second external browser; historical interrupted interval remains inconclusive."
+}

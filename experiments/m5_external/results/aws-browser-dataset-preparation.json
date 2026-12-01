@@ -1,0 +1,16 @@
+{
+  "format": "m5-browser-independent-dataset-1",
+  "checks": {
+    "physical_kb_file_rows_collections_disjoint": true,
+    "same_physical_alias_negative_rejected": true,
+    "operational_config_unchanged": true,
+    "operational_native_state_unchanged": true,
+    "two_independent_native_spaces": true,
+    "marker_unique_in_new_corpus": true,
+    "no_model_sends": true
+  },
+  "native_rows": 6,
+  "new_native_knowledge_files": 3,
+  "additional_model_sends": 0,
+  "scope": "Physically separate V2 KB/file/vector rows and marker snapshot; no browser RAG models executed at this preparation checkpoint."
+}

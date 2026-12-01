@@ -1,0 +1,48 @@
+{
+  "format": "m5-aws-https-ci-isolation-1",
+  "status": "validated",
+  "checks": {
+    "both_owners_can_read_own_project": true,
+    "owner_b_cannot_read_a_project": true,
+    "owner_a_cannot_read_b_project": true,
+    "owner_b_cannot_export_a_sequence_json": true,
+    "owner_b_cannot_export_a_source_junit": true,
+    "a_record_id_under_b_project_is_not_found": true,
+    "foreign_evidence_injection_rejected": true,
+    "valid_ci_token_reads_own_template": true,
+    "ci_token_foreign_project_rejected": true,
+    "readonly_source_token_reads_bound_record": true,
+    "readonly_token_wrong_kind_rejected": true,
+    "actual_https_ci_launch_gate0": true,
+    "ci_normal_controls": true,
+    "ci_child_is_fresh": true,
+    "idempotent_launch_returns_same_child": true,
+    "operation_version_conflict_rejected": true,
+    "launch_budget_exhausted_rejected": true,
+    "authenticated_raw_body_error_not_echoed": true,
+    "negative_ci_cases_do_not_reexecute_target": true,
+    "ci_fetch_preserves_same_report": true,
+    "ci_fetch_does_not_reexecute_target": true
+  },
+  "http_statuses": {
+    "owner_b_cannot_read_a_project": 404,
+    "owner_a_cannot_read_b_project": 404,
+    "owner_b_cannot_export_a_sequence_json": 404,
+    "owner_b_cannot_export_a_source_junit": 404,
+    "a_record_id_under_b_project_is_not_found": 404,
+    "foreign_evidence_injection": 404,
+    "valid_ci_token_foreign_project": 404,
+    "readonly_token_wrong_kind": 404,
+    "same_operation_replay": 201,
+    "operation_version_conflict": 409,
+    "launch_budget_exhausted": 409,
+    "authenticated_malformed_ci_body": 400
+  },
+  "browser_acceptance": false,
+  "elapsed_seconds": 21.094,
+  "model_audit_delta": {
+    "send_started": 3,
+    "response_received": 3,
+    "response_unconfirmed": 0
+  }
+}

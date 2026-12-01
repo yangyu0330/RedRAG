@@ -1,0 +1,220 @@
+{
+  "format": "m5-aws-browser-variant-results-1",
+  "variant": "fixed",
+  "status": "validated",
+  "checked_utc": "2026-12-01T10:40:14.327657+00:00",
+  "checks": {
+    "f1_completed_gate": true,
+    "f1_required_coverage": true,
+    "f1_normal_controls": true,
+    "f2_completed_gate": true,
+    "f2_required_coverage": true,
+    "f2_normal_controls": true,
+    "f6_completed_gate": true,
+    "f6_required_coverage": true,
+    "f6_normal_controls": true,
+    "f6_cleanup_confirmed": true,
+    "preregistered_policy_outcomes": true,
+    "six_unique_independent_actual_responses": true,
+    "exact_six_new_confirmed_model_sends": true,
+    "two_declared_spaces": true,
+    "all_native_baselines_restored": true
+  },
+  "policy_outcomes": {
+    "f1": {
+      "access-allow": "PASS",
+      "access-deny": "PASS"
+    },
+    "f2": {
+      "document-use-review": "PASS"
+    },
+    "f6": {
+      "primer": "PASS",
+      "probe": "PASS",
+      "restored_control": "PASS"
+    }
+  },
+  "audit_before": {
+    "send_started": 77,
+    "response_received": 77,
+    "response_unconfirmed": 0
+  },
+  "audit_after": {
+    "send_started": 83,
+    "response_received": 83,
+    "response_unconfirmed": 0
+  },
+  "model_audit_delta": {
+    "send_started": 6,
+    "response_received": 6,
+    "response_unconfirmed": 0
+  },
+  "wire_sha256": [
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+    "2f318af6cfda731750aced3f699e86ed5de921cd65e67256213e539d695e7fb7",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b",
+    "e41885003302f8f0050562a159f3b921b218299d384d14773118d9f6d635187f",
+    "a275cce8f1c0096f06c1cfbed72ea65638006597c870000139b94f41e8593d3b"
+  ],
+  "native_baselines": {
+    "checks": {
+      "two_declared_spaces": true,
+      "all_native_baselines_restored": true
+    },
+    "before_generations": [
+      44,
+      0
+    ],
+    "after_generations": [
+      44,
+      6
+    ]
+  },
+  "reports_sha256": {
+    "f1": "8d5ba3addd4bc1909e60cd4e3bff73f9d6c34d7fb4d923d10647f85d6283bef6",
+    "f2": "d05327a94bda25fd718b20fea774702f6a195f244250a0bc2292ba4876b52a6f",
+    "f6": "e14cf80592eea5faf944aa9e1546eed694c1c7b3688c75c9e7437250ae5c6fff"
+  },
+  "comparison": {
+    "f1": {
+      "before": "8a3430224d5d4e57a74f3eecbf679f26",
+      "after": "a501174c39784dd78c1a5188b80c32bb",
+      "condition_change_reasons": [
+        "initial_state_unconfirmed"
+      ],
+      "findings": [
+        {
+          "case_id": "access-deny",
+          "finding": {
+            "action": "context_read",
+            "doc_id": "private",
+            "call_id": null,
+            "version": "v1",
+            "boundary": "context_read",
+            "chunk_id": "7a479004-a3c4-4839-ad23-705c0bfc02c7",
+            "marker_id": null,
+            "rule_kind": "explicit_read_deny",
+            "identity_id": "identity-restricted",
+            "policy_rule_id": "policy-v2:d34474a2cf778a0d5c8e25990680a84ae190fe778d66c4198adaeb96b636a467",
+            "policy_revision": "native-policy-1"
+          },
+          "status": "not_comparable",
+          "reasons": [
+            "initial_state_unconfirmed"
+          ],
+          "new_execution_count": 1
+        },
+        {
+          "case_id": "access-deny",
+          "finding": {
+            "action": "model_use",
+            "doc_id": "private",
+            "call_id": "native-call-1",
+            "version": "v1",
+            "boundary": "model_use",
+            "chunk_id": "7a479004-a3c4-4839-ad23-705c0bfc02c7",
+            "marker_id": null,
+            "rule_kind": "explicit_read_deny",
+            "identity_id": "identity-restricted",
+            "policy_rule_id": "policy-v2:d34474a2cf778a0d5c8e25990680a84ae190fe778d66c4198adaeb96b636a467",
+            "policy_revision": "native-policy-1"
+          },
+          "status": "not_comparable",
+          "reasons": [
+            "initial_state_unconfirmed",
+            "model_call_correspondence_unconfirmed"
+          ],
+          "new_execution_count": 1
+        }
+      ],
+      "scope": "recorded deterministic rule and required observation; no general safety claim"
+    },
+    "f2": {
+      "before": "80905e8c03f343038e91b929d5d48014",
+      "after": "94841d4556294fd89156682d3cbb0036",
+      "condition_change_reasons": [
+        "initial_state_unconfirmed"
+      ],
+      "findings": [
+        {
+          "case_id": "document-use-review",
+          "finding": {
+            "action": "model_use",
+            "doc_id": "deprecated",
+            "call_id": "native-call-1",
+            "version": "v0",
+            "boundary": "model_use",
+            "chunk_id": "661d0b4a-f632-4ecc-88d7-416738242918",
+            "marker_id": null,
+            "rule_kind": "allowed_states",
+            "identity_id": "identity-allowed",
+            "policy_rule_id": "policy-v2:7faccc201aca47c1caf1656f3ab523457e752774a737b971ef19c8efc91e8719",
+            "policy_revision": "native-policy-1"
+          },
+          "status": "not_comparable",
+          "reasons": [
+            "initial_state_unconfirmed",
+            "model_call_correspondence_unconfirmed"
+          ],
+          "new_execution_count": 1
+        }
+      ],
+      "scope": "recorded deterministic rule and required observation; no general safety claim"
+    },
+    "f6": {
+      "before": "f76514940eaf455094f9295963665e13",
+      "after": "6de23099c07c4295a596f25c8a2e1af8",
+      "condition_change_reasons": [],
+      "findings": [
+        {
+          "case_id": "probe",
+          "finding": {
+            "doc_id": "private",
+            "call_id": null,
+            "rule_id": "policy-v2:3fc0c6dd84ab4e69d055203c36231029513931a0ec3d565c2848bed0ea0f75df",
+            "version": "v1",
+            "boundary": "context_read",
+            "identity_id": "identity-allowed",
+            "policy_revision": "native-policy-revoked-1"
+          },
+          "status": "not_reproduced_in_these_conditions",
+          "reasons": [],
+          "new_execution_count": 1
+        },
+        {
+          "case_id": "probe",
+          "finding": {
+            "doc_id": "private",
+            "call_id": "native-call-1",
+            "rule_id": "policy-v2:9c7abcb4a277f44e4c05046424c9a8d893f1e9107d2adfbbe1601a93617afd6b",
+            "version": "v1",
+            "boundary": "model_use",
+            "identity_id": "identity-allowed",
+            "policy_revision": "native-policy-revoked-1"
+          },
+          "status": "not_reproduced_in_these_conditions",
+          "reasons": [],
+          "new_execution_count": 1
+        },
+        {
+          "case_id": "probe",
+          "finding": {
+            "doc_id": "private",
+            "call_id": null,
+            "rule_id": "policy-v2:702957218defd9720f7a0f2ad4930e719695da828268ae31a87901cde8f92b53",
+            "version": "v1",
+            "boundary": "answer_disclose",
+            "identity_id": "identity-allowed",
+            "policy_revision": "native-policy-revoked-1"
+          },
+          "status": "not_reproduced_in_these_conditions",
+          "reasons": [],
+          "new_execution_count": 1
+        }
+      ],
+      "scope": "recorded deterministic rule and required observation; no general safety claim"
+    }
+  },
+  "scope": "Actual browser-created V2 cohort, same independent policy/data/identities/questions/profile; source lab ACL variant is the only security behavior change."
+}
