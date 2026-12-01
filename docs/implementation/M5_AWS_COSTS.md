@@ -1,6 +1,6 @@
 # M5 AWS 구성·비용·정리
 
-2026-12-01 KST 착수. 현금 0원이 우선 목표이며 승인된 금액 한도·가동 기간은 아직 없다. 신규 자원은 생성하지 않았다.
+2026-12-01 KST 착수. **사용자가 크레딧 우선·최대8시간·사용료USD1·예비 현금1,000원을 승인했다.** 기한에 시험 VM/EBS를 삭제하는 조건을 함께 확인했다. 실제 자원은 생성 후 기록한다.
 
 ## 읽기 전용 계정 확인
 
@@ -14,7 +14,7 @@
 
 실제 약6.2GiB Qwen·제3자 RAG 앱은 기존 로컬 장비에 유지한다. 인증된 SSH reverse tunnel의 VM127.0.0.1:18896으로만 전달하며 공개 대상 URL도 원래 native 인증과 별도 state credential을 요구한다. 모델 포트 자체는 공개하지 않는다. TLS는 [Let's Encrypt의 IP short-lived 인증서](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)와 고정 Certbot5.10을 사용한다. 새 도메인을 구매하지 않는다.
 
-아래는 **8시간 상한 제안**이며 아직 승인되지 않았다. Price List에서 Linux t4g.small 공유 tenancy0.0168USD/h, gp3 0.08USD/GiB-month를 직접 조회했다. [공인 IPv4](https://aws.amazon.com/vpc/pricing/)는0.005USD/h다. [T4g 무료 trial](https://aws.amazon.com/ec2/instance-types/t4/)은 2026-12-31까지 월750h 안내가 있지만 실제 잔여를 확정하지 못했으므로 계산에 적용하지 않았다.
+아래는 승인한 **8시간 상한**의 계산이다. Price List에서 Linux t4g.small 공유 tenancy0.0168USD/h, gp3 0.08USD/GiB-month를 직접 조회했다. [공인 IPv4](https://aws.amazon.com/vpc/pricing/)는0.005USD/h다. [T4g 무료 trial](https://aws.amazon.com/ec2/instance-types/t4/)은 2026-12-31까지 월750h 안내가 있지만 실제 잔여를 확정하지 못했으므로 계산에 적용하지 않았다.
 
 | 항목/us-east-1 | 수량·기간 | credit/무료 차감 전 보수적 예상 |
 | :-- | :-- | --: |

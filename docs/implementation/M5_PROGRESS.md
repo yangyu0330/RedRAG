@@ -6,7 +6,7 @@
 
 실제 제3자 앱의 F1/F2/fresh-F6 정상·명시적 결함·수정 cohort와 무료 B0/B1/R verdict replay를 완료했다. [앱](M5_EXTERNAL_RAG.md), [비교](M5_COMPARISON.md), [22개 배포 리허설](M5_DEPLOYMENT.md), [비용/종료 구성](M5_AWS_COSTS.md)을 따른다. 아래 초기 상태 문단은 당시 기록이며 현재 계정 조회 상태를 대체하지 않는다.
 
-기존 personal AWS 인증은 확인됐다. 무료 API/console에서 적용 credit·가격·관련 기존 자원을 읽었으며 신규 AWS 자원은0이다. 숫자 비용 한도·가동 기간은 아직 승인되지 않았다. 실제 AWS/공개 CA/새 프로젝트 전체 흐름은 미완료다. #10/#21/#99~102는 아직 열려 있고 main push/원격 CI도 남아 있다.
+기존 personal AWS 인증과 credit·가격·관련 자원을 읽었으며, 사용자가 크레딧 우선·8시간·사용료USD1·예비현금1,000원·기한 VM/EBS 삭제를 승인했다. 생성 전 상태이며 실제 AWS/공개 CA/새 프로젝트 전체 흐름은 미완료다. main3979006의 원격 CI는 통과했고 #100/#102는 기술 근거로 종료했다. #10/#21/#99/#101과 배포 후 최종 SHA 확인은 남아 있다.
 
 ## 후속 실제 연동·판정 수정
 
@@ -28,6 +28,14 @@ B1은 원래 cache/answer proof와 TLS relay의 원래 state MAC을 독립 JS로
 전체 회귀 첫 시도는 실행 중 migration039를 추가해 구 프로세스/새 CLI 스키마가 혼재했다(319개, errors9, skip0). schema를 고정한 재실행은 **333개/616.675초, skip0** 통과했다. 이후 AWS 호출 없는 launch-response-loss/partial cleanup/first-boot 순서3개도 통과했다. [모든 시도 요약](../../experiments/m5_external/results/regression-local-attempts.json). 실제 Linux 로컬 복원22개와 native inventory16 재검증은 추가 모델 호출0이다.
 
 고정한 로컬 Linux 시험 이미지의 network-none 별도 namespace에서 실제 iptables/ip6tables quota를 실행했다. 초기 quota와4boot 소진 상태 각각6개, [12/12](../../experiments/m5_external/results/isolated-quota-checks.json) 통과했다. dummy interface에는 외부 peer가 없고 공유 Docker 호스트 방화벽은 바꾸지 않았다. 같은 boot 재호출은 live counter를 초기화하지 않았고 소진 후 egress를 거부했다. EC2 첫 부팅/매 부팅 systemd 증거는 승인 후 확인해야 한다.
+
+## main 반영·비용 승인·IP TLS 사전 검사
+
+main e2e6ab91ecbcc5dc7954a032a8f505d3cfc0d788의 CI336/240.675초·skip0, 후속3979006a49784885107552b87c435ba3a6037b00의 [CI336/211.171초·skip0](https://github.com/yangyu0330/RedRAG/actions/runs/46582316802), policy example와 모든 job step 성공을 확인했다. 기술 검증 #100과 verdict replay #102를 해당 근거로 종료했다. #10/#21/#99/#101은 미완료다. 사용자 UI 변경도 보존·통합했으며 별도 검토/발표/corpus 미커밋 자료는 건드리지 않았다.
+
+자원 생성 직전 확인에서 사용자가 **크레딧 우선·8시간·사용료USD1·예비 현금1,000원** 및 기한 VM/EBS 삭제를 승인했다. 최초 "크레딧으로 최대한"만으로 현금 한도를 승인했다고 가정하지 않고 필요한 숫자만 다시 확인했다. 이전10월 발행 청구는0원,11/12월은 자료 없음이었으며 미래 세액 보장은 하지 않았다.
+
+추가 로컬 IP certificate 시험이 TLS internal alert로 실패했다. Astra02는 IP 클라이언트의 SNI 부재와 socket IP/public cert 불일치를 고정 Caddy/CertMagic 소스로 확인했다. canonical default_sni를 넣어 IP SAN 검증을 유지했고, Host 미매칭의 빈200은 proxy 없는 catch-all404로 명시했다. [모든 시도](../../experiments/m5_external/results/local-ip-tls-checks.json): 정상200·잘못된IP인증서거부·잘못된Host404/보호본문미도달, 실제 전체 DNS proxy health200/CI401 통과. 공개 CA 발급/실제 AWS 수용과는 구분한다. 검토 에이전트는 소스만 읽었고 실제 실행은 메인에서 했다.
 
 ## 시작 상태 (2026-12-01 KST)
 

@@ -101,6 +101,7 @@ def caddy_config(host,port):
     return f'''{{
  admin off
  auto_https off
+ default_sni {host}
  log {{
    output discard
  }}
@@ -162,6 +163,10 @@ https://{host}:{port} {{
      header_up -X-Forwarded-Host
    }}
  }}
+}}
+https://:{port} {{
+ tls /certificates/fullchain.pem /certificates/privkey.pem
+ respond 404
 }}
 '''
 

@@ -1,0 +1,14 @@
+{
+  "format":"m5-local-ip-tls-attempts-1",
+  "scope":"pinned Caddy2.11.9 manual IP SAN certificate, private local test CA, socket forced127.0.0.1; no connection to public identity address",
+  "attempts":[
+    {"result":"TLS internal alert","cause":"IP client omits SNI; socket127.0.0.1 differs from certificate IP identity; no default_sni"},
+    {"result":"positive IP and wrong-IP SAN checks passed; Host assertion failed","cause":"expected404 but unmatched Host returned empty200; protected body not reached"},
+    {"result":"diagnostic rerun confirmed unmatched Host200 and protected_body_reached=false"},
+    {"result":"passed","changes":"canonical default_sni and proxy-free TLS Host catch-all404","normal_status":200,"wrong_ip_certificate_rejected":true,"wrong_host_status":404,"protected_body_reached_on_wrong_host":false}
+  ],
+  "generated_full_dns_proxy_after_change":{"actual_health":200,"unauthenticated_ci":401},
+  "actual_model_calls":0,
+  "trusted_public_ca":false,
+  "aws_deployment":false
+}
