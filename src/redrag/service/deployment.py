@@ -24,7 +24,7 @@ from redrag.service.web_store import WebStore
 class Runtime:
     store: Store
     vault: SecretVault
-    ingress: WebIngress
+    ingress: WebIngress | None
     web_port: int
     ci_port: int
     drain_file: Path
@@ -38,8 +38,11 @@ def load_runtime(path):
     raw=path.read_bytes()
     if len(raw)>16384:raise StoreError('invalid_configuration')
     config=json.loads(raw)
-    required={'format','public_origin','web_port','ci_port','database_url_file','vault_keys','current_key'}
-    if type(config) is not dict or set(config)!=required or config['format']!='redrag-deployment-1':
+    if type(config) is not dict:raise StoreError('invalid_configuration')
+    local=config.get('format')=='redrag-local-deployment-1'
+    required={'format','web_port','ci_port','database_url_file','vault_keys','current_key'}
+    if not local:required.add('public_origin')
+    if set(config)!=required or config['format'] not in {'redrag-deployment-1','redrag-local-deployment-1'}:
         raise StoreError('invalid_configuration')
     for name in ('web_port','ci_port'):
         if type(config[name]) is not int or not 1024<=config[name]<=65535:raise StoreError('invalid_configuration')
@@ -58,7 +61,8 @@ def load_runtime(path):
     if type(config['vault_keys']) is not dict:raise StoreError('invalid_configuration')
     keys={revision:local_file(filename,32) for revision,filename in config['vault_keys'].items()}
     vault=SecretVault(store,keys,current_revision=config['current_key'])
-    return Runtime(store,vault,WebIngress(config['public_origin']),config['web_port'],config['ci_port'],path.parent/'draining',path.parent/'restore-quarantine')
+    ingress=None if local else WebIngress(config['public_origin'])
+    return Runtime(store,vault,ingress,config['web_port'],config['ci_port'],path.parent/'draining',path.parent/'restore-quarantine')
 
 
 def main():

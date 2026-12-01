@@ -72,6 +72,8 @@
 
 ## 개발 환경과 로컬 검증
 
+직접 웹을 켜서 사용하거나 로컬·AWS 접속 프로필을 바꾸는 방법은 [실행 환경 전환](docs/implementation/ENVIRONMENT_PROFILES.md)을 따른다. `./redrag.ps1 local up`으로 별도 로컬 DB·웹·CI·worker를 켜고, `./redrag.ps1 use local`로 연다. AWS 주소는 새 배포 후 별도 등록하며 이 명령이 자원을 생성하지 않는다.
+
 Python **3.12.10**과 [uv 0.9.30](https://docs.astral.sh/uv/)을 설치한다. 이 조합을 기준으로 `uv.lock`의 정확한 직접·전이 의존성을 설치한다. 의존성 최초 다운로드에는 네트워크가 필요하다. 명령은 저장소 루트에서 실행한다.
 
 ```text
