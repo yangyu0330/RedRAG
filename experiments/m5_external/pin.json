@@ -1,0 +1,20 @@
+{
+  "format": "redrag-m5-external-pin-1",
+  "repository": "https://github.com/open-webui/open-webui",
+  "commit": "926f826eaef6179c092a936eede6c7363e425975",
+  "version": "0.13.5",
+  "license": "Open WebUI License; original branding and notices retained",
+  "images": {
+    "app": "ghcr.io/open-webui/open-webui@sha256:57fe5db0318ee9aa5b3ab5302916b453ee2beb56014ebcedfa3410ed767cff43",
+    "vector": "pgvector/pgvector@sha256:0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce",
+    "model": "ghcr.io/ggml-org/llama.cpp@sha256:6c74f112381fbee304b5745b2ee0893bacd1a3dfe8cbda66e68bffebe810f0c7"
+  },
+  "chat_model_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+  "embedding": {
+    "repository": "second-state/All-MiniLM-L6-v2-Embedding-GGUF",
+    "revision": "544f204f2eaa2d71361ffc74d6df7170285b286a",
+    "file": "all-MiniLM-L6-v2-ggml-model-f16.gguf",
+    "license": "Apache-2.0",
+    "sha256": "797b70c4edf85907fe0a49eb85811256f65fa0f7bf52166b147fd16be2be4662"
+  }
+}

@@ -22,6 +22,21 @@ class NoRedirect(HTTPRedirectHandler):
 
 def _request(base,path,token,payload=None):
     parsed=urlsplit(base)
+    if parsed.scheme == 'https':
+        from redrag.connector.transport import PublicHTTPS, Budget, Limits, _origin
+        if (parsed.username or parsed.password or parsed.path not in ('','/')
+                or parsed.query or parsed.fragment or parsed.port not in (None,443)):
+            raise ValueError
+        # An explicitly configured service URL is not a user target. PublicHTTPS
+        # still enforces public DNS/peer/CA verification, no proxy, no redirect,
+        # no HTTP retry. The token retains its project/template limits server-side.
+        body=json.dumps(payload).encode() if payload is not None else None
+        response=PublicHTTPS().request('POST' if payload is not None else 'GET',base.rstrip('/')+path,
+            bound_origin=_origin(base),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+            body=body,budget=Budget(Limits(max_calls=1,request_seconds=15,run_seconds=15)))
+        if response.status != 200 and not (payload is not None and response.status == 201):
+            raise ValueError
+        return response.body
     if (parsed.scheme!='http' or parsed.hostname!='127.0.0.1' or parsed.username or parsed.password or parsed.path not in ('','/')
             or parsed.query or parsed.fragment or parsed.port is None or not 1024 <= parsed.port <= 65535):raise ValueError
     body=json.dumps(payload).encode() if payload is not None else None

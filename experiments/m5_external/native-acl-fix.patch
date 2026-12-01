@@ -1,0 +1,14 @@
+--- a/backend/open_webui/models/access_grants.py
++++ b/backend/open_webui/models/access_grants.py
+@@ -575,11 +575,6 @@
+         - There's a grant for the specific user with the requested permission
+         - There's a grant for any of the user's groups with the requested permission
+         """
+-        # Intentional M5 lab defect: ordinary KB reads ignore native grants.
+-        # This is not present in the pinned upstream release.
+-        if resource_type == 'knowledge' and permission == 'read':
+-            return True
+-
+         if resource_type == 'knowledge':
+             from open_webui.retrieval.external import has_virtual_knowledge_access, is_virtual_knowledge_id
+ 

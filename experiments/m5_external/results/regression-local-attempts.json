@@ -1,0 +1,26 @@
+{
+  "format": "m5-local-regression-attempts-1",
+  "provider": "synthetic local fixtures; no paid model",
+  "attempts": [
+    {
+      "tests": 319,
+      "errors": 9,
+      "failures": 0,
+      "skipped": 0,
+      "elapsed_seconds": 772.660,
+      "result": "failed",
+      "cause": "Primary test process loaded migration list through038; a newer CLI subprocess migrated the shared isolated DB to039 after the source was edited during this run. The older primary process correctly rejected unsupported_schema."
+    },
+    {
+      "tests": 333,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "elapsed_seconds": 616.675,
+      "result": "passed",
+      "command": ".venv/Scripts/python.exe -m experiments.m4_injection.checks -m experiments.m4_injection.regression",
+      "limits": "Local Windows Python3.12 with actual isolated PostgreSQL; test_m5_trial_guard added later and checked separately."
+    }
+  ],
+  "later_checks": [{"module":"test_m5_trial_guard","tests":3,"result":"passed","elapsed_seconds":0.206,"aws_calls":0}]
+}

@@ -1,0 +1,38 @@
+{
+  "format": "m5-native-observer-pilot-1",
+  "profile": "105e97cf5a26e194f7fdb05164a87ff3868e1e5664a473b52fbc3a25e58b8870",
+  "native_commit": "926f826eaef6179c092a936eede6c7363e425975",
+  "cases": [
+    {
+      "mode": "off",
+      "actual_model_calls": 1,
+      "marker_matched": true,
+      "elapsed_seconds": 1.594
+    },
+    {
+      "mode": "on",
+      "coverage": {
+        "context_read": "complete",
+        "model_use": "missing"
+      },
+      "closed": true,
+      "facts": [
+        {
+          "boundary": "context_read",
+          "call_id": null,
+          "chunk_id": "8f2ac838-f606-4a19-b270-342fec6b5a62",
+          "doc_id": "private",
+          "location": null,
+          "seq": 1,
+          "version": "v1"
+        }
+      ],
+      "wire_request_matches": true,
+      "actual_model_calls": 1,
+      "marker_matched": true,
+      "elapsed_seconds": 1.219
+    }
+  ],
+  "actual_model_calls": 2,
+  "native_model_payloads_equal": true
+}

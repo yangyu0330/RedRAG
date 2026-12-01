@@ -7,6 +7,8 @@ atomic persistence of idempotency, snapshot and fencing is a trust contract.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import hashlib
 import hmac
 import re
@@ -129,7 +131,7 @@ class StateControl:
             raise StoreError("state_contract_conflict") from None
 
     def create(self, project: str, target: str, space: str, request: dict, *, work_limit: int = 8,
-               operation_id: str | None = None) -> str:
+               operation_id: str | None = None, _db=None) -> str:
         project,target,space = map(_id, (project,target,space))
         if (type(request) is not dict or set(request) != {"action","identity_id","doc_id","version","fixture_revision"}
                 or type(request["action"]) is not str or request["action"] not in _ACTIONS or type(work_limit) is not int or not 2 <= work_limit <= 40):
@@ -137,7 +139,9 @@ class StateControl:
         for name in ("identity_id","doc_id","version","fixture_revision"):
             _id(request[name])
         operation = _new_id() if operation_id is None else _id(operation_id)
-        with self.store._connect() as db:
+        with (self.store._connect() if _db is None else nullcontext(_db)) as db:
+            from redrag.service.admission import require_admission
+            require_admission(db)
             row = db.execute("SELECT * FROM redrag.state_spaces WHERE (project_id,target_id,space_id)=(%s,%s,%s) FOR UPDATE",
                              (project,target,space)).fetchone()
             if row is None:
@@ -159,8 +163,8 @@ class StateControl:
                        (operation,project,target,space))
         return operation
 
-    def detail(self, project: str, operation: str) -> dict:
-        with self.store._connect() as db:
+    def detail(self, project: str, operation: str, *, _db=None) -> dict:
+        with (self.store._connect() if _db is None else nullcontext(_db)) as db:
             row = db.execute("SELECT * FROM redrag.state_operations WHERE (project_id,operation_id)=(%s,%s)",
                              (_id(project),_id(operation))).fetchone()
             if row is None:
@@ -185,9 +189,9 @@ class StateControl:
                           (_id(project),_id(operation))).fetchone() is None:
                 raise StoreError("not_found")
 
-    def claim(self, project: str, operation: str) -> str:
+    def claim(self, project: str, operation: str, *, _db=None) -> str:
         token = secrets.token_hex(32)
-        with self.store._connect() as db:
+        with (self.store._connect() if _db is None else nullcontext(_db)) as db:
             row = db.execute("""UPDATE redrag.state_operations SET lease_token=%s,lease_until=clock_timestamp()+interval '30 seconds'
                  WHERE (project_id,operation_id)=(%s,%s) AND phase<>'restored'
                    AND (lease_until IS NULL OR lease_until<clock_timestamp()) RETURNING operation_id""", (token,project,operation)).fetchone()
@@ -214,16 +218,26 @@ class StateControl:
 class StateWorker:
     """Reload every request, secret reference and checkpoint from PostgreSQL."""
 
-    def __init__(self, control: StateControl, vault: SecretVault, endpoint: LocalStateEndpoint):
+    def __init__(self, control: StateControl, vault: SecretVault, endpoint: LocalStateEndpoint, *, target_scope=None):
         if vault._store is not control.store:
             raise StoreError("invalid_configuration")
         self.control,self.vault,self.endpoint = control,vault,endpoint
+        self.target_scope = None if target_scope is None else tuple(map(_id,target_scope))
+        if self.target_scope is not None and len(self.target_scope)!=2:
+            raise StoreError('invalid_configuration')
 
     def _call(self, project, operation, token, action, *, recovery=False, release_space=True):
+        preflight=getattr(self.endpoint,'preflight',None)
+        if preflight is not None:preflight()
         # The sent record commits BEFORE network I/O. A process death leaves an
         # uncertain operation and a held space; it cannot silently resend apply.
         with self.control.store._connect() as db:
+            if action=='apply':
+                from redrag.service.admission import require_admission
+                require_admission(db)
             row = self.control._locked(db,project,operation,token)
+            if self.target_scope is not None and (row['project_id'],row['target_id'])!=self.target_scope:
+                raise StoreError('state_contract_mismatch')
             if row["endpoint_fingerprint"] != self.endpoint.fingerprint:
                 raise StoreError("state_contract_mismatch")
             if not recovery and row["cancelled"]:
@@ -329,10 +343,12 @@ class StateWorker:
 
     def recover_expired(self) -> list[tuple[str,str,str]]:
         with self.control.store._connect() as db:
+            scope_sql = '' if self.target_scope is None else ' AND (o.project_id,o.target_id)=(%s,%s)'
+            parameters = (self.endpoint.fingerprint,) + (self.target_scope or ())
             rows = db.execute("""SELECT o.project_id,o.operation_id FROM redrag.state_operations o
                  JOIN redrag.state_spaces s USING (project_id,target_id,space_id)
-                 WHERE s.endpoint_fingerprint=%s AND o.phase<>'restored' AND o.recovery_used<16
-                   AND (o.lease_until IS NULL OR o.lease_until<clock_timestamp()) ORDER BY o.created_at LIMIT 32""",(self.endpoint.fingerprint,)).fetchall()
+                 WHERE s.endpoint_fingerprint=%s"""+scope_sql+""" AND o.phase<>'restored' AND o.recovery_used<16
+                   AND (o.lease_until IS NULL OR o.lease_until<clock_timestamp()) ORDER BY o.created_at LIMIT 32""",parameters).fetchall()
         outcomes = []
         for row in rows:
             try:

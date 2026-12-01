@@ -7,6 +7,7 @@ import os
 import secrets
 from threading import Event
 import unittest
+import psycopg
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -423,3 +424,31 @@ class WebSourceReviewTests(unittest.TestCase):
                 verify_case(copied_deny_url, copied_deny, subject_id="subject-manager", context_missing=True)
                 self.assertIn("F1 대조 결과 FAIL", owner.get(copied_url).text)
                 self.assertEqual(len(target.payloads), 3)
+
+                # Contract-only planned endpoint: exercise the real DB launch
+                # reservation, submit, nonce and proof constraints for F1/F2.
+                # These signed fixture receipts do not claim model execution.
+                def planned(scope, credential, plan):
+                    denied=scope['case_id']=='access-deny'
+                    source=signed_fixture(scope,plan,key,subject_id='subject-manager' if denied else 'subject-a',include_source=not denied)
+                    if denied:return json.dumps(source)
+                    proof=signed_answer_proof(answer_key,decode_case_plan(plan),scope,source,
+                        matched=True,marker_absent_from_question=True,marker_unique_verified=True)
+                    return json.dumps({'observation':source,'answer_proof':proof})
+                identity._endpoint.observe_planned=planned
+                pair=post(owner,pair_route,pair_fields).headers['location']
+                allow=queue.get(project_id,'sample-app',observation,pair.rsplit('/',1)[-1])
+                use_path=post(owner,use_route,use_fields).headers['location']
+                for path in (pair,root+'/'+allow['paired_review']['review_id'],use_path):
+                    self.assertEqual(post(owner,path+'/start-normal',{}).status_code,303)
+                    self.assertTrue(worker.verify_next(fresh_vault))
+                    stored=queue.get(project_id,'sample-app',observation,path.rsplit('/',1)[-1])
+                    self.assertIsNotNone(stored['launch_started_at'])
+                    self.assertEqual(stored['result']['status'],'PASS')
+                    self.assertTrue(all(stored['result']['coverage'][boundary]=='complete' for boundary in stored['plan']['required_boundaries']))
+                for new_case in ('unknown-case','access-deny'):
+                    with self.assertRaises(psycopg.errors.CheckViolation) as rejected:
+                        with store._connect() as db:
+                            db.execute("UPDATE redrag.web_source_reviews SET plan=jsonb_set(plan,'{case_id}',%s::jsonb) WHERE (project_id,review_id)=(%s,%s)",
+                                (json.dumps(new_case),project_id,allow['review_id']))
+                    self.assertEqual(rejected.exception.diag.constraint_name,'web_source_planned_launch_scope')

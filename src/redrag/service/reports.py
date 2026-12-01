@@ -47,6 +47,8 @@ class Reports:
         row=StateSequences(self.store).detail(project,record)
         plan,result=row['plan'],row['result'] or {}
         family=row['family']
+        from redrag.service.state_sequence_worker import fresh_f6
+        fresh = fresh_f6(plan)
         required={'F3':['baseline_control','probe','restored_control'],'F5':['primer','repeat','probe'],'F6':['primer','probe','restored_control']}[family]
         plan_scope_valid=plan.get('required_steps',required)==required
         by_step={r['step']:r for r in row['requests']}
@@ -57,9 +59,12 @@ class Reports:
             request=by_step.get(step,{})
             value=request.get('result') or {}
             coverage=value.get('coverage')
-            boundaries=['context_read','model_use','retrieval'] if family=='F3' else ['cache']
+            boundaries=['context_read','model_use','retrieval'] if family=='F3' else ['context_read','model_use','cache'] if fresh else ['cache']
             if family=='F3':coverage={**(coverage or {}),'retrieval':'complete' if value.get('reached',{}).get('retrieval') else 'missing'}
             else:coverage={'cache':'complete' if value.get('cache',{}).get('complete') else 'missing'}
+            if fresh:
+                coverage.update({boundary:'complete' if value.get('model_complete') and (value.get('model_attempt_inventory') or 0)>0 else 'missing'
+                                 for boundary in ('context_read','model_use')})
             scope=request.get('scope',{})
             account=plan['probe'] if step=='probe' else plan['primer']
             issues=list(value.get('uncertainties',[]))
@@ -103,10 +108,15 @@ class Reports:
                              WHERE (project_id,target_id)=(%s,%s) AND (review_id=%s OR access_pair_id=%s) ORDER BY access_role,review_id""",
                             (project,chosen['target_id'],record,chosen['access_pair_id'])).fetchall()
         cases=[]
+        legacy_coverage=False
         for row in rows:
             plan=row['plan'];value=row['result'] if row['available'] and row['result'] else {}
             checks=value.get('checks',[])
-            coverage={c['boundary']:'complete' if c.get('status')=='PASS' else 'missing' for c in checks}
+            if 'coverage' in value:
+                coverage=value['coverage'] if type(value['coverage']) is dict else {}
+            else:
+                legacy_coverage=True
+                coverage={c['boundary']:'complete' if c.get('status')=='PASS' else 'missing' for c in checks}
             normal=plan.get('utility_marker_id') is not None
             cases.append(case(case_id=plan['case_id'],family='F2' if plan.get('control_mode')=='document_use' else 'F1',required=plan['required'],
                               identity_id=plan['identity_id'],resources=plan['required_resources'],request_id=row['scope']['request_id'],attempt_id=row['scope']['attempt_id'],
@@ -127,8 +137,8 @@ class Reports:
         return finalize(_source(project,chosen['target_id'],'source',record),frozen,cases,
                         execution='completed' if all(c['execution']=='completed' for c in cases) else chosen['status'],
                         normal_controls=controls,
-                        conversion_limits=['Historical source reviews omit an explicit baseline readback; comparison cannot certify unchanged initial state.',
-                                           'Boundary coverage is projected only from stored PASS checks; other coverage is unavailable.']),chosen['prior_review_id']
+                        conversion_limits=['Source reviews omit an explicit baseline readback; comparison cannot certify unchanged initial state.']+
+                            (['Boundary coverage is projected only from stored PASS checks; other coverage is unavailable.'] if legacy_coverage else [])),chosen['prior_review_id']
 
     def _publication(self,project,record):
         with self.store._connect() as db:

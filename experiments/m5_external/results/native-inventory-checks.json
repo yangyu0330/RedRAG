@@ -1,0 +1,28 @@
+{
+  "format": "m5-native-inventory-checks-1",
+  "checks": {
+    "inventory_is_read_only": true,
+    "fresh_nonce_each_read": true,
+    "unknown_B_absent_from_restored_DB": true,
+    "unknown_B_keeps_quarantine": true,
+    "empty_DB_is_not_cleanup_confirmation": true,
+    "B_restore_then_reconcile": true,
+    "replayed_nonce_rejected": true,
+    "signed_wrong_scope_rejected": true,
+    "signed_binding_change_rejected": true,
+    "signed_generation_regression_rejected": true,
+    "invalid_mac_rejected": true,
+    "missing_target_rejected": true,
+    "duplicate_target_rejected": true,
+    "additional_target_rejected": true,
+    "valid_fresh_reconcile_after_failures": true,
+    "no_model_request": true
+  },
+  "actual_model_calls": 0,
+  "limits": [
+    "one actual native space",
+    "local pinned TLS",
+    "corruption cases modify received test frames",
+    "fixed single-writer harness, no autonomous workers/editors"
+  ]
+}

@@ -72,7 +72,7 @@ async def _json_body(request: Request, limit: int):
         return None
 
 
-def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> FastAPI:
+def create_api(store: Store, *, retention_interval_seconds: float = 3600, ingress=None, draining=None) -> FastAPI:
     if type(retention_interval_seconds) not in (int, float) or not 0.05 <= retention_interval_seconds <= 86400:
         raise ValueError("Invalid retention interval")
 
@@ -98,6 +98,13 @@ def create_api(store: Store, *, retention_interval_seconds: float = 3600) -> Fas
                 pass
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+    @app.middleware('http')
+    async def deployment_gate(request:Request,call_next):
+        if ingress is not None and not ingress.accepts(request):return _reply({'error':'invalid_ingress'},400)
+        if draining is not None and draining() and request.method not in {'GET','HEAD'}:return _reply({'error':'service_draining'},503)
+        try:return await call_next(request)
+        except Exception:return _reply({'error':'service_error'},500)
 
     async def authorize(project_id: str, auth: HTTPAuthorizationCredentials | None):
         if auth is None or auth.scheme.lower() != "bearer":

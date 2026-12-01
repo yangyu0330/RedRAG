@@ -94,6 +94,12 @@ class LocalIdentityEndpoint:
         if query_port != self._port or identity_url != self.identity_url:
             raise StoreError("invalid_configuration")
 
+    def path(self, url: str) -> str:
+        port, path = _loopback_url(url)
+        if port != self._port:
+            raise StoreError("invalid_configuration")
+        return path
+
     def _request(self, method: str, path: str, deadline: float, *, credential: str | None,
                  payload: bytes | None = None, limit: int = 0, observation_headers: dict | None = None) -> tuple[int, bytes]:
         connection = http.client.HTTPSConnection("127.0.0.1", self._port, context=self._tls, timeout=_remaining(deadline))
@@ -177,10 +183,17 @@ class LocalIdentityEndpoint:
 class WebIdentity:
     """Project-scoped enrollment stored alongside independent review policies."""
 
-    def __init__(self, store: Store, vault: SecretVault, endpoint: LocalIdentityEndpoint):
+    def __init__(self, store: Store, vault: SecretVault, endpoint: LocalIdentityEndpoint, *, target_scope=None):
         if vault._store is not store:
             raise StoreError("invalid_configuration")
         self._store, self._vault, self._endpoint = store, vault, endpoint
+        self.target_scope = None if target_scope is None else tuple(map(_id,target_scope))
+        if self.target_scope is not None and len(self.target_scope)!=2:
+            raise StoreError('invalid_configuration')
+
+    def require_target(self, project: str, target: str) -> None:
+        if self.target_scope is not None and (project,target)!=self.target_scope:
+            raise StoreError('not_found')
 
     @property
     def identity_url(self) -> str:
@@ -201,6 +214,7 @@ class WebIdentity:
 
     def normal_credential(self, project_id: str, target_id: str, account_id: str, secret_revision: str,
                           settings: dict, trusted_identity: dict) -> str:
+        self.require_target(project_id,target_id)
         try:
             credential = self._vault.read(project_id, target_id, account_id, secret_revision).decode("ascii")
         except (StoreError, UnicodeError):
@@ -211,9 +225,17 @@ class WebIdentity:
         return credential
 
     def observe_normal(self, scope: dict, credential: str) -> str:
+        self.require_target(scope.get('project_id'),scope.get('target_id'))
         return self._endpoint.observe_normal(scope, credential)
 
+    def observe_planned(self, scope: dict, credential: str, plan: dict) -> str:
+        self.require_target(scope.get('project_id'),scope.get('target_id'))
+        method=getattr(self._endpoint,'observe_planned',None)
+        if method is None:raise StoreError('normal_observation_unavailable')
+        return method(scope,credential,plan)
+
     def register_target(self, project_id: str, target_id: str, query_url: str, identity_url: str, mapping_json: str) -> None:
+        self.require_target(project_id,target_id)
         target_id = _id(target_id)
         self._endpoint.validate(query_url, identity_url)
         try:
@@ -244,6 +266,7 @@ class WebIdentity:
             ).fetchall()
 
     def target(self, project_id: str, target_id: str) -> dict:
+        self.require_target(project_id,target_id)
         target_id = _id(target_id)
         with self._store._connect() as db:
             target = db.execute(
@@ -263,6 +286,7 @@ class WebIdentity:
             return target
 
     def register_account(self, project_id: str, target_id: str, policy_id: str, policy_revision: str, identity_id: str, credential: str) -> None:
+        self.require_target(project_id,target_id)
         target_id, policy_id, policy_revision, identity_id = map(_id, (target_id, policy_id, policy_revision, identity_id))
         if type(credential) is not str or not re.fullmatch(r"[\x21-\x7e]{1,4096}", credential):
             raise StoreError("invalid_configuration")
@@ -294,6 +318,7 @@ class WebIdentity:
             raise StoreError("identity_conflict") from None
 
     def check_account(self, project_id: str, target_id: str, account_id: str) -> None:
+        self.require_target(project_id,target_id)
         key = (project_id, _id(target_id), _id(account_id))
         with self._store._connect() as db:
             row = db.execute(

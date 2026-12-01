@@ -1,0 +1,54 @@
+{
+  "format": "m5-local-deployment-rehearsal-1",
+  "scope": "Linux amd64 Docker Desktop; private local CA; owned synthetic DB; not AWS/public-CA acceptance",
+  "checks": {
+    "proxy": {
+      "proxy_overwrites_web_ingress": true,
+      "hsts_and_csp": true,
+      "secure_host_only_session_cookie": true,
+      "target_does_not_receive_browser_cookie": true,
+      "target_cannot_set_browser_cookie": true,
+      "cross_origin_post_rejected": true,
+      "actual_ci_proxy_route_requires_token": true
+    },
+    "restore": {
+      "wrong_key_rejected": true,
+      "real_clean_pg_restore": true,
+      "vault_restored_with_original_key": true,
+      "old_session_revoked": true,
+      "old_password_requires_reset": true,
+      "old_ci_revoked": true,
+      "existing_database_protected": true,
+      "atomic_sanitation_marker_confirmed": true,
+      "quarantine_until_reconcile": true,
+      "empty_native_scope_reconciled": true,
+      "reset_user_keeps_project_ownership": true,
+      "explicit_resume_only": true
+    },
+    "failure": {
+      "quarantine_retained": true,
+      "actual_pg_restore_happened_before_failure": true,
+      "stale_baseline_and_dump_marker_rejected": true
+    }
+  },
+  "passed": 22,
+  "total": 22,
+  "actual_model_calls": 0,
+  "additional_verified": [
+    "restored web and CI uid10001 running",
+    "uid10001 deployment readiness passed",
+    "TLS restored health200 and unauthenticated CI401"
+  ],
+  "limits": [
+    "restore inventory in this DB rehearsal is empty; actual native-space readbacks tested separately",
+    "config-read failure injected after real pg_restore; storage power-loss not simulated",
+    "ARM64 image not run locally",
+    "no deployed HTTPS flow yet"
+  ],
+  "source_sha256": {
+    "src/redrag/service/operations.py": "489496a9e92917f676c93db84f4e317a2a9e61d88e8085da52bdeed9275c138c",
+    "src/redrag/service/state_inventory.py": "93e60e0535aef35e4f373bc9e9ddaf28118fe9aeaf26e8f00b39374c3ea879c7",
+    "src/redrag/service/deployment.py": "97c3fb7ab17aad4dcbf45279afeb500d817fb23de41ada31cba157b77deba979",
+    "experiments/m5_external/deployment_rehearsal.py": "db8419081d798315a9d1a782441a8aeff76d855851eb00525cd15259c74d67db"
+  }
+}

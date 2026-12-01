@@ -1,0 +1,12 @@
+{
+  "format": "m5-isolated-quota-checks-1",
+  "scope": "Docker Desktop Linux network-none namespace with CAP_NET_ADMIN; dummy network has no peer; no shared host firewall change; not EC2 boot proof",
+  "total": 12,
+  "passed": 12,
+  "runs": [
+    {"exhausted":false,"ipv4_jump_installed":true,"ipv6_jump_installed":true,"boot_allowance_policy":true,"dummy_egress_behavior":true,"same_boot_does_not_reset_live_counters":true,"persistent_boot_slot_count":true},
+    {"exhausted":true,"ipv4_jump_installed":true,"ipv6_jump_installed":true,"boot_allowance_policy":true,"dummy_egress_behavior":true,"same_boot_does_not_reset_live_counters":true,"persistent_boot_slot_count":true}
+  ],
+  "actual_model_calls": 0,
+  "aws_calls": 0
+}

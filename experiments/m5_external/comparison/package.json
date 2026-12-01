@@ -1,0 +1,7 @@
+{
+  "name": "redrag-m5-local-comparison",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Offline replay assertions, no paid provider or remote red team",
+  "dependencies": { "promptfoo": "0.126.0" }
+}

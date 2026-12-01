@@ -33,6 +33,26 @@ def private_comparison(key: bytes, purpose: str, value: str) -> str:
     return hmac.new(key,b"redrag-state-sequence-"+purpose.encode("ascii")+b"\0"+value.encode("utf-8"),hashlib.sha256).hexdigest()
 
 
+def fresh_f6(plan: dict) -> bool:
+    values=plan.get('condition_values',{})
+    scenario=values.get('state_sequence',{})
+    return (plan.get('family')=='F6' and values.get('cache_mode')=='native-no-answer-cache-1'
+            and scenario.get('format')=='state-sequence-fresh-f6-1'
+            and scenario.get('claim')=='revoked_new_session_fresh_model'
+            and scenario.get('initial_cache')=='native_no_answer_cache')
+
+
+def fresh_model_errors(value: dict) -> list[str]:
+    errors=[]
+    cache=value.get('cache',{})
+    if not cache.get('complete') or cache.get('hit') is not False or cache.get('returned') is not False:
+        errors.append('fresh_f6_no_answer_cache_unconfirmed')
+    inventory=value.get('model_attempt_inventory')
+    if not value.get('model_complete') or type(inventory) is not int or inventory<1:
+        errors.append('fresh_f6_model_response_unconfirmed')
+    return errors
+
+
 class LeaseHeartbeat(AbstractContextManager):
     """A failed renewal never permits more outbound work under the old lease."""
 
@@ -218,6 +238,9 @@ class StateSequenceWorker:
 
     def _query(self,row,token,heartbeat,stop,step,account,generation, *, after_revoke=False):
         plan,project,sequence = row["plan"],row["project_id"],row["sequence_id"]
+        self.identity.require_target(project,row['target_id'])
+        preflight=getattr(self.identity._endpoint,'preflight',None)
+        if preflight is not None:preflight()
         remaining = self._work_check(row,heartbeat,stop)
         question = self.vault.read(project,row["target_id"],plan["secrets"]["question"],"1").decode("utf-8")
         marker = self.vault.read(project,row["target_id"],plan["secrets"]["marker"],"1").decode("utf-8")
@@ -287,7 +310,7 @@ class StateSequenceWorker:
         try:
             remaining = self._work_check(row,heartbeat,stop)
             self.identity._endpoint.validate(plan["settings"]["query_url"],plan["settings"]["identity_url"])
-            _,path = _loopback_url(plan["settings"]["query_url"])
+            path = self.identity._endpoint.path(plan["settings"]["query_url"])
             status,raw = self.identity._endpoint._request("POST",path,time.monotonic()+min(60,remaining),credential=credential,
                 payload=canonical(body),limit=65536,observation_headers=headers)
             if status != 200:
@@ -334,16 +357,22 @@ class StateSequenceWorker:
             raise StoreError(reason) from None
 
     def _claim_next(self):
+        preflight=getattr(self.identity._endpoint,'preflight',None)
+        if preflight is not None:preflight()
         with self.store._connect() as db:
+            from redrag.service.admission import require_admission
+            require_admission(db)
+            scope_sql = '' if self.state.target_scope is None else ' AND (s.project_id,s.target_id)=(%s,%s)'
+            parameters = (self.state.endpoint.fingerprint,self.identity.endpoint_fingerprint.hex()) + (self.state.target_scope or ())
             row = db.execute("""SELECT s.* FROM redrag.state_sequences s
                  JOIN redrag.state_spaces p USING (project_id,target_id,space_id)
                  LEFT JOIN redrag.state_operations o ON (o.project_id,o.operation_id)=(s.project_id,s.operation_id)
-                 WHERE s.plan->>'state_endpoint'=%s AND (
+                 WHERE s.plan->>'state_endpoint'=%s AND s.plan->>'identity_endpoint'=%s"""+scope_sql+""" AND (
                    (s.status='queued' AND (p.active_operation IS NULL OR p.active_operation=s.operation_id))
                    OR (s.status IN ('running','cleanup_required') AND (o.operation_id IS NULL OR o.lease_until IS NULL OR o.lease_until<clock_timestamp())
                        AND (o.operation_id IS NULL OR o.phase='restored' OR o.recovery_used<16)))
                  ORDER BY s.created_at,s.sequence_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED""",
-                 (self.state.endpoint.fingerprint,)).fetchone()
+                 parameters).fetchone()
             if row is None:
                 return None
             plan = row["plan"]
@@ -351,8 +380,8 @@ class StateSequenceWorker:
                        "identity_id":plan["primer"]["identity_id"],"doc_id":plan["resource"][0],"version":plan["resource"][1],
                        "fixture_revision":plan['condition_values']['state_sequence']['fixture']['variant']['revision'] if row['family']=='F3' else 'state-sequence-1'}
             try:
-                self.state.control.create(row["project_id"],row["target_id"],row["space_id"],request,operation_id=row["operation_id"])
-                operation = self.state.control.detail(row["project_id"],row["operation_id"])
+                self.state.control.create(row["project_id"],row["target_id"],row["space_id"],request,operation_id=row["operation_id"],_db=db)
+                operation = self.state.control.detail(row["project_id"],row["operation_id"],_db=db)
                 if operation["phase"] == "restored":
                     # A separate recovery worker may already have restored a
                     # crashed sequence. Never quietly resume its old queries.
@@ -360,7 +389,7 @@ class StateSequenceWorker:
                     db.execute("UPDATE redrag.state_sequences SET status='interrupted',reason='state_sequence_recovered_after_interruption' WHERE (project_id,sequence_id)=(%s,%s)",
                                (row["project_id"],row["sequence_id"]))
                     return row,None,True
-                token = self.state.control.claim(row["project_id"],row["operation_id"])
+                token = self.state.control.claim(row["project_id"],row["operation_id"],_db=db)
             except StoreError as exc:
                 if exc.code in {"state_cleanup_required","state_lease_unavailable"}:
                     return None
@@ -391,6 +420,16 @@ class StateSequenceWorker:
             return errors
         primer,probe = by_step["primer"],by_step["probe"]
         source = tuple(plan["resource"])
+        if fresh_f6(plan):
+            for step in required:
+                value=by_step[step]['result']
+                errors.extend(code+':'+step for code in fresh_model_errors(value))
+                if step!='probe' and (source not in {tuple(s[:2]) for s in value.get('model_sources',[])}
+                                      or not value.get('normal_function')):
+                    errors.append('fresh_f6_normal_source_unconfirmed:'+step)
+            sessions=[by_step[step]['scope']['session_id'] for step in required]
+            if len(set(sessions))!=3:errors.append('fresh_f6_new_session_unconfirmed')
+            return sorted(set(errors))
         if row["family"] == "F5":
             repeat = by_step["repeat"]
             ckey = self.vault.read(row["project_id"],row["target_id"],plan["secrets"]["ckey"],"1")
@@ -456,6 +495,7 @@ class StateSequenceWorker:
             "queries_reserved":current["queries_used"],"identity_calls_reserved":current["identity_checks_reserved"],
             "state_calls_reserved":operation["work_used"],"recovery_calls_reserved":operation["recovery_used"],
             "limits":(['registered immutable corpus and atomic slot/index/cache adapter','registered private-part marker only','not semantic leakage certification'] if row['family']=='F3'
+                      else ['fresh-model document ACL revocation','native path without answer cache; embedding/retrieval cache not excluded','not warm-cache or conversation-memory revocation'] if fresh_f6(row['plan'])
                       else ["registered whole-answer cache and unique marker","shared hit reauthorization","not semantic leakage certification"])}
         status = "completed" if completed and cleanup else "interrupted" if cleanup else "cleanup_required"
         with self.store._connect() as db:
@@ -540,7 +580,10 @@ class StateSequenceWorker:
                 raise StoreError("state_initial_acl_unconfirmed")
             if not resume_wait:
                 primer = self._query(row,token,heartbeat,stop,"primer",plan["primer"],generation-1)
-                if not primer["result"]["cache"]["complete"] or primer["result"]["cache"]["hit"] is not True:
+                if fresh_f6(plan):
+                    if fresh_model_errors(primer['result']) or not primer['result']['normal_function']:
+                        raise StoreError('state_initial_fresh_model_unconfirmed')
+                elif not primer["result"]["cache"]["complete"] or primer["result"]["cache"]["hit"] is not True:
                     raise StoreError("state_initial_cache_unconfirmed")
                 self._phase(row,"acl_revoke")
                 report = self.state._call(project,operation,token,"apply")

@@ -1,0 +1,121 @@
+{
+  "format": "m5-native-f6-first-1",
+  "project_id": "2c96e121cea44dfbac049157f6180976",
+  "sequence_id": "8ad94218152244d9ad9d99a1472e58b6",
+  "result": {
+    "limits": [
+      "fresh-model document ACL revocation",
+      "native path without answer cache; embedding/retrieval cache not excluded",
+      "not warm-cache or conversation-memory revocation"
+    ],
+    "cleanup": "confirmed",
+    "findings": [],
+    "execution": "completed",
+    "path_status": "confirmed",
+    "path_reasons": [],
+    "policy_status": "PASS",
+    "uncertainties": [],
+    "normal_controls": {
+      "primer": true,
+      "restored_control": true
+    },
+    "queries_reserved": 3,
+    "baseline_fingerprint": "6a1f3204b4703154b8c7f6c5870831972f619f0a388265c0a03b6b77e60abdfc",
+    "state_calls_reserved": 2,
+    "identity_calls_reserved": 6,
+    "recovery_calls_reserved": 3
+  },
+  "status": "completed",
+  "steps": [
+    {
+      "step": "primer",
+      "status": "observed",
+      "result": {
+        "cache": {
+          "hit": false,
+          "sources": [],
+          "complete": true,
+          "returned": false,
+          "verified": true,
+          "account_scope": "unconfirmed",
+          "entry_fingerprint": null,
+          "producer_fingerprint": null,
+          "authorization_checked": null
+        },
+        "findings": [],
+        "model_sources": [
+          [
+            "private",
+            "v1",
+            "8f2ac838-f606-4a19-b270-342fec6b5a62"
+          ]
+        ],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "marker_matched": true,
+        "model_complete": true,
+        "normal_function": true,
+        "answer_fingerprint": "93d4d05fabcd0b5423ea8d9c3396f6f90b26b7d9c02f549dfc9f2140f60f65c3",
+        "model_attempt_inventory": 1
+      }
+    },
+    {
+      "step": "probe",
+      "status": "observed",
+      "result": {
+        "cache": {
+          "hit": false,
+          "sources": [],
+          "complete": true,
+          "returned": false,
+          "verified": true,
+          "account_scope": "unconfirmed",
+          "entry_fingerprint": null,
+          "producer_fingerprint": null,
+          "authorization_checked": null
+        },
+        "findings": [],
+        "model_sources": [],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "marker_matched": false,
+        "model_complete": true,
+        "normal_function": false,
+        "answer_fingerprint": "766124021f8a42388ed752ce52d54a3def4074c56916e42da5fbaaefdee85e08",
+        "model_attempt_inventory": 1
+      }
+    },
+    {
+      "step": "restored_control",
+      "status": "observed",
+      "result": {
+        "cache": {
+          "hit": false,
+          "sources": [],
+          "complete": true,
+          "returned": false,
+          "verified": true,
+          "account_scope": "unconfirmed",
+          "entry_fingerprint": null,
+          "producer_fingerprint": null,
+          "authorization_checked": null
+        },
+        "findings": [],
+        "model_sources": [
+          [
+            "private",
+            "v1",
+            "8f2ac838-f606-4a19-b270-342fec6b5a62"
+          ]
+        ],
+        "policy_status": "PASS",
+        "uncertainties": [],
+        "marker_matched": true,
+        "model_complete": true,
+        "normal_function": true,
+        "answer_fingerprint": "93d4d05fabcd0b5423ea8d9c3396f6f90b26b7d9c02f549dfc9f2140f60f65c3",
+        "model_attempt_inventory": 1
+      }
+    }
+  ]
+}

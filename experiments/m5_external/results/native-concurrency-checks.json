@@ -1,0 +1,13 @@
+{
+  "format": "m5-native-concurrency-checks-1",
+  "checks": {
+    "query_waited_behind_state_gate": true,
+    "inspect_after_barrier": true,
+    "late_previous_operation_rejected": true,
+    "deadlock_or_native_conflict_rolled_back": true,
+    "conflicted_operation_restored": true,
+    "atomic_application_count": true,
+    "no_model_request": true
+  },
+  "model_requests": 0
+}

@@ -1,0 +1,11 @@
+{
+  "format": "m5-native-observer-pilot-attempt-1",
+  "status": "interrupted",
+  "reason": "adapter-route-shadowed-by-native-frontend",
+  "http_status": 405,
+  "planned_model_calls": 2,
+  "actual_model_calls": 1,
+  "off_call_wire_sha256": "7f78c06426ef0aecec5630408a5abe0536cacb90b160328afcd65c0acf57f072",
+  "on_model_not_executed": true,
+  "scope": "first pilot; every actual wire retained in customer-local audit"
+}

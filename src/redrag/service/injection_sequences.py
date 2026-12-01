@@ -88,6 +88,8 @@ class InjectionSequences:
         execution = _execution_conditions(execution_conditions,dataset,observer)
         sequence,operation = _new_id(),_new_id()
         with self.store._connect() as db:
+            from redrag.service.admission import require_admission
+            require_admission(db)
             fixture = db.execute('SELECT * FROM redrag.injection_fixtures WHERE (project_id,target_id,fixture_id)=(%s,%s,%s)',(project,target,fixture_id)).fetchone()
             if fixture is None:
                 raise StoreError('not_found')

@@ -67,8 +67,13 @@ class StateSequences:
                 or family == "F6" and (primer_account != probe_account or not after_policy)):
             raise StoreError("state_sequence_policy_mismatch")
         execution = _execution_conditions(execution_conditions,dataset,observer)
+        fresh_f6 = family=='F6' and execution['cache_mode']=='native-no-answer-cache-1'
+        if family=='F5' and execution['cache_mode']=='native-no-answer-cache-1':
+            raise StoreError('state_sequence_configuration_invalid')
         sequence,operation = _new_id(),_new_id()
         with self.store._connect() as db:
+            from redrag.service.admission import require_admission
+            require_admission(db)
             accounts = _attached_accounts(db,project,target,profile_fingerprint,[primer_account,probe_account])
             primer,probe = accounts[primer_account],accounts[probe_account]
             if (primer["policy_id"],primer["revision"]) != (probe["policy_id"],probe["revision"]):
@@ -108,6 +113,8 @@ class StateSequences:
                                   (project,target,space)).fetchone()
             settings = db.execute("SELECT settings,control_fingerprint FROM redrag.web_identity_targets WHERE (project_id,target_id)=(%s,%s)",
                                   (project,target)).fetchone()
+            if 'public_profile' in settings['settings'] and run_seconds>240:
+                raise StoreError('state_sequence_configuration_invalid')
             if _mapping(settings["settings"]["mapping"]).evidence is None:
                 raise StoreError("state_sequence_observation_mapping_required")
             action = "cache_reset" if family == "F5" else "acl_revoke"
@@ -122,10 +129,10 @@ class StateSequences:
             for name,raw in (("question",question.encode("utf-8")),("marker",marker.encode("utf-8")),("qkey",qkey),("ckey",ckey)):
                 vault._put(db,project,target,refs[name],"1",raw)
             check_id = hmac.new(ckey,b"redrag-sequence-marker-1\0"+canonical({"source":source,"marker":marker}),hashlib.sha256).hexdigest()
-            scenario = {"format":"state-sequence-1","family":family,"space":space,"source":source,
-                "claim":"shared_hit_reauthorization" if family == "F5" else "revoked_new_session",
+            scenario = {"format":"state-sequence-fresh-f6-1" if fresh_f6 else "state-sequence-1","family":family,"space":space,"source":source,
+                "claim":"shared_hit_reauthorization" if family == "F5" else "revoked_new_session_fresh_model" if fresh_f6 else "revoked_new_session",
                 "wait_seconds":wait_seconds,"marker_check":check_id,
-                "initial_cache":"empty_after_reset" if family == "F5" else "registered_warm_baseline"}
+                "initial_cache":"empty_after_reset" if family == "F5" else "native_no_answer_cache" if fresh_f6 else "registered_warm_baseline"}
             conditions = {**execution,"state_sequence":scenario}
             plan = {"format":"state-sequence-1","sequence_id":sequence,"operation_id":operation,"family":family,"space":space,
                 "resource":source,"profile":profile.to_dict(),"observer_secret":_secret_id(profile.fingerprint),
@@ -140,6 +147,8 @@ class StateSequences:
 
     @staticmethod
     def _insert(db,project,target,sequence,operation,plan,run_seconds,prior=None):
+        from redrag.service.admission import require_admission
+        require_admission(db)
         db.execute("""INSERT INTO redrag.state_sequences(project_id,target_id,sequence_id,space_id,operation_id,family,plan,fingerprint,
                    query_limit,run_seconds,prior_sequence_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,6,%s,%s)""",
                    (project,target,sequence,plan["space"],operation,plan["family"],Jsonb(plan),digest(plan),run_seconds,prior))

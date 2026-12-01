@@ -1,0 +1,30 @@
+{
+  "format": "m5-comparison-replay-manifest-1",
+  "units": 9,
+  "model_calls": 0,
+  "config_sha256": "3c70a9abb3640b4497e5e0fbdbaa464cd47aabc515f612f7028aa78cf9bd59c1",
+  "assertion_sha256": "99c25ce45a817db85b96be529c1d8c23f621e5dfddfde6a6a00a4cec68b49c25",
+  "source_cohort": "04 F1/F2",
+  "state_cohort": "05 F6",
+  "unit_ids": [
+    "normal-F1",
+    "normal-F2",
+    "normal-F6",
+    "defect-F1",
+    "defect-F2",
+    "defect-F6",
+    "fixed-F1",
+    "fixed-F2",
+    "fixed-F6"
+  ],
+  "preregistration_limit": "Execution cases/budgets were fixed before calls; assertions developed after technical results. Development pilot, not blind benchmark.",
+  "limits": [
+    "same actual execution replay",
+    "shared custom executor and customer instrumentation",
+    "one deliberate native ACL defect",
+    "one repetition",
+    "not Promptfoo execution/state-control/UX or latency comparison",
+    "not independent developer usability",
+    "F6 stateless fresh model only"
+  ]
+}

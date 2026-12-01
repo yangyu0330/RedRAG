@@ -42,4 +42,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "redrag.core" = ["schemas/v1/*.json", "schemas/v2/*.json", "schemas/v3/*.json"]
-"redrag.service" = ["migrations/*.sql"]
+"redrag.service" = ["migrations/*.sql", "static/*.css"]

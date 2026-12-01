@@ -1,0 +1,44 @@
+"""Explicit public browser ingress, separate from registered target egress."""
+
+from dataclasses import dataclass
+from ipaddress import ip_address
+from urllib.parse import urlsplit
+
+from redrag.service.settings import DeploymentSettings
+
+
+@dataclass(frozen=True)
+class WebIngress:
+    """TLS is terminated by one trusted, non-public upstream peer.
+
+    Uvicorn must run with proxy_headers=False. The TLS proxy overwrites Host
+    and X-Forwarded-Proto and never exposes the upstream listener publicly.
+    Forwarded client IP headers are not authentication or authorization inputs.
+    """
+
+    origin: str
+    proxy_peer: str = "127.0.0.1"
+
+    def __post_init__(self):
+        DeploymentSettings(self.origin)
+        parsed = urlsplit(self.origin)
+        if parsed.path or parsed.netloc != self.host or self.origin != "https://" + self.host:
+            raise ValueError("Invalid public web origin")
+        # A single loopback proxy is the first deployment contract. Supporting
+        # arbitrary container CIDRs here would widen the trusted header boundary.
+        if self.proxy_peer not in {"127.0.0.1", "::1"} or not ip_address(self.proxy_peer).is_loopback:
+            raise ValueError("Invalid proxy peer")
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.origin).hostname.lower()
+
+    def accepts(self, request) -> bool:
+        return bool(
+            request.client is not None
+            and request.client.host == self.proxy_peer
+            and request.headers.getlist("host") == [self.host]
+            and request.headers.getlist("x-forwarded-proto") == ["https"]
+            and not request.headers.getlist("forwarded")
+            and not request.headers.getlist("x-forwarded-host")
+        )

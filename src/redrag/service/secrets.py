@@ -19,6 +19,8 @@ from redrag.connector.client import Account, Target
 from redrag.connector.transport import ConnectorError
 from redrag.service.store import Store, StoreError, _id, _target_hash
 
+VAULT_ADMIN_LOCK=5928227285204487477
+
 
 def _aad(project_id: str, target_id: str, secret_id: str, revision: str, key_revision: str) -> bytes:
     return json.dumps(["redrag-secret-v1", project_id, target_id, secret_id, revision, key_revision], ensure_ascii=True, separators=(",", ":")).encode("ascii")
@@ -59,6 +61,7 @@ class SecretVault:
     def _put(self, db, project_id: str, target_id: str, secret_id: str, revision: str, plaintext: bytes) -> None:
         """Insert a reference inside the caller's transaction."""
         project_id, target_id, secret_id, revision = map(_id, (project_id, target_id, secret_id, revision))
+        db.execute('SELECT pg_advisory_xact_lock(%s)',(VAULT_ADMIN_LOCK,))
         if type(plaintext) is not bytes or not 1 <= len(plaintext) <= 8192:
             raise StoreError("invalid_configuration")
         key_revision = self._current

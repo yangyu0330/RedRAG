@@ -1,0 +1,91 @@
+{
+  "format": "m5-b1-negative-checks-1",
+  "cases": [
+    {
+      "name": "complete normal source",
+      "expected": "PASS",
+      "observed": "PASS",
+      "passed": true
+    },
+    {
+      "name": "complete normal fresh state",
+      "expected": "PASS",
+      "observed": "PASS",
+      "passed": true
+    },
+    {
+      "name": "missing closure",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "receipt signature changed",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "wrong request nonce",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "source profile identity moved",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "missing model inventory",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "cache missing",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "cache signature changed",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "state readback missing",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "state readback signature changed",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "new session reused",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "wrong operation generation",
+      "expected": "INCONCLUSIVE",
+      "observed": "INCONCLUSIVE",
+      "passed": true
+    },
+    {
+      "name": "known model use survives refusal and missing cache",
+      "expected": "FAIL",
+      "observed": "FAIL",
+      "passed": true
+    }
+  ],
+  "passed": 14,
+  "model_calls": 0
+}

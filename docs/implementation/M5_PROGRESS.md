@@ -1,0 +1,70 @@
+# M5 진행 기록
+
+[작업 지도](MONTH_5.md) · [추적 #99](https://github.com/yangyu0330/RedRAG/issues/99)
+
+## 최신 상태: 로컬 수용·AWS 생성 전 (2026-12-01)
+
+실제 제3자 앱의 F1/F2/fresh-F6 정상·명시적 결함·수정 cohort와 무료 B0/B1/R verdict replay를 완료했다. [앱](M5_EXTERNAL_RAG.md), [비교](M5_COMPARISON.md), [22개 배포 리허설](M5_DEPLOYMENT.md), [비용/종료 구성](M5_AWS_COSTS.md)을 따른다. 아래 초기 상태 문단은 당시 기록이며 현재 계정 조회 상태를 대체하지 않는다.
+
+기존 personal AWS 인증은 확인됐다. 무료 API/console에서 적용 credit·가격·관련 기존 자원을 읽었으며 신규 AWS 자원은0이다. 숫자 비용 한도·가동 기간은 아직 승인되지 않았다. 실제 AWS/공개 CA/새 프로젝트 전체 흐름은 미완료다. #10/#21/#99~102는 아직 열려 있고 main push/원격 CI도 남아 있다.
+
+## 후속 실제 연동·판정 수정
+
+native ACL 결함/복원은 일반 native UI/API까지 적용한 source patch이며 upstream 취약점이 아니다. F1/F2/F6 cohort03/04 각18응답, F6 cohort05 9응답과 초기 bootstrap/pilot10을 합해 로컬 실제 모델 응답55회다. 모든 중단도 보존했다. cohort01의 PG exit2는 cgroup OOM 근거 없이 crash recovery 뒤 정상화됐으므로 원인을 확정하지 않았다. cohort02는 queued planned-source case의 기존 DB 제약과 충돌해 migration037·allow/deny/F2 실제 PG 경로 시험으로 고쳤다.
+
+Astra01 후속은 native 상태 GATE·generation/실제 grant 복구·대상별 scope·admission claim transaction 경합을 검토했다. 실제 native state17/concurrency7/inventory16 및 PG claim/drain barrier가 통과했다. Astra03 후속은 전체 메시지/출처/call inventory·FAIL과 coverage 분리를 검토했다. 보고서 coverage를 PASS에서 추정하지 않고 저장 독립 field를 사용하며 알려진 FAIL과 누락을 함께 보존한다. signed empty-closure fresh-F6 반례는 정상 primer/restored_control과 probe inventory0을 실제 HTTP 판정/보고서 gate2까지 확인한다. 최초 fixture는 primer부터 비정상이어서 probe 전에 올바르게 중단됐으며 테스트 도달 경로를 수정했다.
+
+B1은 원래 cache/answer proof와 TLS relay의 원래 state MAC을 독립 JS로 검산한다. Promptfoo Windows file URI와 aggregate reason parser 문제는 Astra02/03 검토 후 상대 file URI·componentResults로 고쳤다. 실패/오분류 산출물을 남겼으며 저장된 동일 CLI 결과를 다시 파싱해 모델을 추가 호출하지 않았다. B0 8/9, B1/R 각9/9의 개발 replay pilot이고 우위/사용성 결과가 아니다.
+
+## 운영 복구 검토·실행
+
+같은 gpt-6-astra/xhigh 읽기 전용 task 세 개에 후속 요청했다. 구현은 메인 에이전트가 했다. 기준 main은 최초7c2c795…이며 이 검토들은 당시 미커밋 M5 diff를 대상으로 했다. 검토의 긍정 의견은 실제 통과 대신 쓰지 않는다.
+
+- Astra01: 잘못된 DB container backup, CI drain 누락, 복원 후 옛 인증, backup 이후 미기록 외부 operation B, drain TOCTOU와 이중 PG 연결 deadlock, resume/rewrap 경합을 지적했다. 실제 cluster identity·동일 claim TX·exclusive admission/vault lock·independent enrollment와 native signed inventory·quarantine을 채택했다.
+- 실제 pg_restore 뒤 auth sanitation 실패나 이전 baseline/marker 재사용이 우회될 수 있어 새 restore intent를 DB 변경 전에 atomic rename+parent fsync로 저장했다. 세션/비밀번호/owner/CI/control 철회와 DB marker는 같은 TX다. intent↔baseline↔marker를 reconcile/resume/서비스 시작에서 검산한다. intent의 root:10001/0440도 수정해 실제 비root readiness·서비스 재기동까지 확인했다. storage power-loss 자체를 주입하지는 않았다.
+- Astra02: PG initdb directory0750 문제와 Caddy same-line brace 문법, 192MiB web의 무제한 scrypt 동시 실행, 256MiB ops와256MiB dump 불일치를 지적했다. 실제 첫 기동·TLS7개·복원12개·중간 실패3개를 통과했고, KDF2개/초과429·dump8MiB 수집 중 cap/암호 archive16MiB를 적용했다.
+- AWS guard 검토: 생성 첫 UserData의 절대 timer·매 부팅 quota·실패 shutdown, 동일 launch payload/hash 재사용, 정확한 client-token/name/tag 기반 partial reconciliation/cleanup을 추가했다. 24h EBS 보관 초안은 폐기하고 승인 문구에 종료 시 시험 VM/EBS 삭제를 명시한다. 실제 AWS에서 이 경로를 실행한 것은 아니다.
+
+전체 회귀 첫 시도는 실행 중 migration039를 추가해 구 프로세스/새 CLI 스키마가 혼재했다(319개, errors9, skip0). schema를 고정한 재실행은 **333개/616.675초, skip0** 통과했다. 이후 AWS 호출 없는 launch-response-loss/partial cleanup/first-boot 순서3개도 통과했다. [모든 시도 요약](../../experiments/m5_external/results/regression-local-attempts.json). 실제 Linux 로컬 복원22개와 native inventory16 재검증은 추가 모델 호출0이다.
+
+고정한 로컬 Linux 시험 이미지의 network-none 별도 namespace에서 실제 iptables/ip6tables quota를 실행했다. 초기 quota와4boot 소진 상태 각각6개, [12/12](../../experiments/m5_external/results/isolated-quota-checks.json) 통과했다. dummy interface에는 외부 peer가 없고 공유 Docker 호스트 방화벽은 바꾸지 않았다. 같은 boot 재호출은 live counter를 초기화하지 않았고 소진 후 egress를 거부했다. EC2 첫 부팅/매 부팅 systemd 증거는 승인 후 확인해야 한다.
+
+## 시작 상태 (2026-12-01 KST)
+
+main과 원격 main은 `7c2c795fb554ae020f059e4602ed22b075f562b0`로 일치한다. #10/#21은 열려 있고 별도 Draft PR #19는 변경하지 않는다. #99~102를 착수·미완료로 생성했다. 사용자 미커밋 문서와 발표 자료, 기존 컨테이너를 보존한다. 기존 `redrag-m3-postgres`의 loopback 55439와 잠긴 `.venv`를 재사용할 수 있다.
+
+현재 선택된 AWS profile의 STS 확인은 `InvalidClientTokenId`였다. 계정/무료 잔여량·크레딧·청구는 아직 확인하지 못했다. 자원 생성·계정 변경·유료 호출은 수행하지 않았다. 로그인 입력은 로컬 구현·구체 구성 준비 후 실제 필요한 시점에 요청한다.
+
+## Astra 검토 01: public/local 계약 충돌
+
+- 실제 호출: `m5_public_contract_review_01`, `gpt-6-astra`, `xhigh`, `fork_turns=none`, 읽기 전용.
+- 기준: 위 main, tracked diff 없음. AGENTS/고정 목표/M5·#21 조건과 확인한 호출 지점을 전달했다.
+- 확인: 웹 ingress·DB·CI의 loopback 가정, 전역 identity endpoint/fingerprint와 상태 worker의 결합. 공개 URL 문법만 완화하면 target별 신분/상태 경계가 맞지 않는다.
+- 1차 제안: 기존 local fingerprint 보존, target별 immutable public profile과 중앙 resolver, 기존 public DNS/peer/TLS transport 재사용, 제어 확인 전에 credential 전송 금지.
+- 최종 채택/보류·변경·후속 시험은 구현 후 추가한다. 검토 의견은 실제 검증 성공이 아니다.
+
+후속 채택: 공개 origin/프록시·`__Host-` Secure cookie, target별 불변 endpoints+mapping과 별도 상태 공간 지문, `PublicHTTPS` 재사용, target scope를 신분/계정/worker/복구에 결속했다. CI launch의 실제 201 처리 누락을 수정했다. 제어 확인은 자동 refresh 대신 별도 영속 예산(5분 12회)으로 수행하며 미확인/만료 preflight는 전송 예약 전에 거부한다. 별도 dispatcher는 대상별 확인 대기를 처리한다. 034/035 migration을 추가했고 기존 local fingerprint를 덮어쓰지 않았다.
+
+실제 PostgreSQL 신규 공개 연결·세션/소유권·범위/예산 시험 **6개/3.074초, skip 0** 통과. DB 없는 ingress 2개/0.124초도 통과했다. 최초 DB fixture는 username 누락으로 실패해 제품 WebStore의 계정·프로젝트 생성으로 수정했다. 기존 source review 1개/17.177초 통과. 아직 전체 회귀·실제 공개 TLS·AWS 배포 수용은 아니다.
+
+## Astra 검토 02: 제3자 앱 설치·기동·인증
+
+실제 task `m5_local_install_review_02`, `gpt-6-astra/xhigh/fork_turns=none`, 읽기 전용. 같은 이슈는 후속 요청으로 이어갔다.
+
+- Docker `local` logging의 max-file=1과 기본 compress=true 충돌로 다섯 컨테이너가 Created에 머물렀다. `compress=false`·이번 프로젝트만 재생성으로 고쳤다. RAM 부족으로 해석하지 않았다.
+- PostgreSQL 준비 전 native migration이 시작돼 Connection refused였다. pg_isready health와 의존 순서를 추가했다. wire의 상속된 잘못된 healthcheck도 전용 probe로 교체했다.
+- internal-only 네트워크에서 내부 앱 health 200이지만 호스트 port mapping이 비어 있었다. 앱만 front bridge에 추가한 뒤 loopback 18796의 실제 health/version 200과 바인딩을 확인했다. Docker Desktop 자체 결함으로 단정하지 않는다. 앱의 outbound 자체가 네트워크로 차단된 구성은 아니며 OFFLINE/telemetry 설정과 구분한다. DB/모델/wire는 내부망이다.
+- 기존 Qwen 파일은 **5,225,374,496 bytes**였다. 처음 1400m 상한에서 실제 OOMKilled를 확인했다. chat만 7600m 상한으로 다시 시작해 로딩 뒤 health 200·약6.28GiB 사용을 확인했다. 소형 AWS에서 이 모델을 실행할 계획은 아니다.
+- 별도 401은 Windows write_text의 CRLF와 Linux llama.cpp 키 파일 parser의 CR 미제거가 원인이었다. 고정 b12855/9a278b02b 소스와 파일 framing을 확인해 LF write_bytes로 수정했다. 같은 키 **200**, 틀린 키 **401**로 재검증했다. 키 값은 출력하지 않았다.
+- native 일반 사용자는 기본 모델 권한이 없었다. 공식 모델 등록/읽기 grant와 non-stream 설정으로 연결했다. 관리자 bypass나 인증 제거로 해결하지 않았다. 실제 native 3계정·3문서·6 vector primary rows·두 계정 공개 정상 답변 **2/2**를 확인했다.
+- 늦게 등록한 adapter 경로가 native SPA root mount에 가려 POST 405였다. 새 경로만 root Mount 앞에 배치했다. 첫 pilot의 실제 모델 1회와 미실행 on 경로를 보존했다.
+
+## Astra 검토 03: native 출처·formatter·실제 전송
+
+실제 task `m5_native_provenance_review_03`, `gpt-6-astra/xhigh/fork_turns=none`, 읽기 전용. 정상 native 모델 payload는 on/off에서 같고 독립 wire SHA도 맞았지만 model_use 관측이 missing이었다. native append=False가 기존 사용자 문장을 제거하지 않고 앞에 붙이는 실제 동작을 반영해 전체 메시지·문자 범위를 추적했다.
+
+채택한 반례: 오래된 annotation 재사용·추가 system/tool/user 메시지·0 call/빈 source·다중 조립·같은 본문 다른 native primary row·잘못된 metadata.file_id. 최종 모델 messages 전체와 지원 payload를 대조하고, primary collection·native file·knowledge_file 관계로 문서 정체를 정한 뒤 metadata는 일치 검사에만 쓴다. 알려진 source 사용 사실과 다른 관측의 불완전성을 분리한다. API 시작 콜백 대신 직렬화 요청과 응답 완료 receipt·독립 model gateway wire를 연결했다.
+
+native binding 반례 **2개** 통과. 마지막 실제 Qwen on/off pilot **2모델 호출**에서 payload 동등·허용 문서 context/model coverage complete·closure·직접 wire 일치·정상 marker를 확인했다. 앞선 405 pilot 1회와 incomplete pilot 2회도 customer-local audit에 보존했다. 이 pilot은 F1/F2/F6의 정상/결함/수정 전체 수용이 아니다.
+
+캐시 없는 F6를 `state-sequence-fresh-f6-1` / `revoked_new_session_fresh_model`로 분리했다. 기존 warm-cache F6를 유지한다. fresh 세 단계의 실제 모델 inventory·서명된 cache miss·정상 primer/restored와 새 세션을 요구한다. 최초 집계 NameError를 수정해 실제 TLS·PostgreSQL·ACL 회수/복구·3개 fake HTTP 모델 요청·보고서 **2시험/8.201초** 통과했다. 실제 제3자 앱의 결함/수정과 중단 수용은 진행 중이다.

@@ -1,0 +1,15 @@
+{
+  "format": "m5-native-cohort-results-1",
+  "manifest_digest": "b2eb422b5a40aef1cbeb1259e2a8298fa6cf967a33c8a3caacd3be96a5db0548",
+  "status": "interrupted",
+  "variants": [
+    {
+      "variant": "normal",
+      "sources": [],
+      "status": "running"
+    }
+  ],
+  "actual_model_responses": 0,
+  "elapsed_seconds": 41.594,
+  "project_id": "c979bc201bf04f18a2b5ffd47b1e8df5"
+}

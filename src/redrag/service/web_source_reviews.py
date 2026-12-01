@@ -78,6 +78,8 @@ def _answer_check_id(db, project_id: str, target_id: str, fingerprint: str, reso
 def _insert_review(db, project_id: str, target_id: str, fingerprint: str, account_id: str,
                    plan: CasePlan, trusted_identity: dict, *, prior_review_id: str | None = None,
                    access_pair_id: str | None = None, access_role: str | None = None) -> str:
+    from redrag.service.admission import require_admission
+    require_admission(db)
     review_id = _new_id()
     scope = {
         "project_id": project_id, "target_id": target_id, "run_id": review_id, "case_id": plan.case_id,
@@ -352,7 +354,7 @@ class WebSourceReviews:
         with self._store._connect() as db:
             row = db.execute(
                 """
-                SELECT r.scope,r.trusted_identity,r.account_id,r.launch_started_at,r.status,r.access_pair_id,r.plan->>'case_id' AS case_id,
+                SELECT r.scope,r.trusted_identity,r.account_id,r.launch_started_at,r.status,r.access_pair_id,r.plan,r.plan->>'case_id' AS case_id,
                        r.expires_at>clock_timestamp() AS active,a.secret_revision,a.check_status,a.check_sequence,
                        t.settings,t.control_fingerprint
                 FROM redrag.web_source_reviews r
@@ -364,7 +366,8 @@ class WebSourceReviews:
             ).fetchone()
         if row is None:
             raise StoreError("not_found")
-        if row["access_pair_id"] is not None or row["case_id"] != NORMAL_CASE_ID:
+        planned=hasattr(identity._endpoint,'observe_planned')
+        if (row["access_pair_id"] is not None or row["case_id"] != NORMAL_CASE_ID) and not planned:
             raise StoreError("source_review_requires_recorded_evidence")
         if row["status"] != "awaiting" or not row["active"] or row["launch_started_at"] is not None:
             raise StoreError("normal_observation_closed")
@@ -376,6 +379,8 @@ class WebSourceReviews:
             project_id, target_id, row["account_id"], row["secret_revision"], row["settings"], row["trusted_identity"],
         )
         with self._store._connect() as db:
+            from redrag.service.admission import require_admission
+            require_admission(db)
             started = db.execute(
                 """
                 UPDATE redrag.web_source_reviews r SET launch_started_at=clock_timestamp()
@@ -383,16 +388,16 @@ class WebSourceReviews:
                 WHERE (r.project_id,r.target_id,r.account_id)=(a.project_id,a.target_id,a.account_id)
                     AND (r.project_id,r.target_id,r.fingerprint,r.review_id)=(%s,%s,%s,%s)
                     AND r.status='awaiting' AND r.expires_at>clock_timestamp() AND r.launch_started_at IS NULL
-                    AND r.access_pair_id IS NULL AND r.plan->>'case_id'=%s
+                    AND r.plan->>'case_id'=%s
                     AND a.check_status='verified' AND a.check_sequence=%s
                 RETURNING 1
                 """,
-                (*key, NORMAL_CASE_ID, row["check_sequence"]),
+                (*key, row['case_id'], row["check_sequence"]),
             ).fetchone()
         if started is None:
             raise StoreError("normal_observation_closed")
         try:
-            raw = identity.observe_normal(row["scope"], credential)
+            raw = identity.observe_planned(row['scope'],credential,row['plan']) if planned else identity.observe_normal(row["scope"], credential)
             self.submit(*key, raw, forbidden=forbidden, credential=credential)
         except StoreError as error:
             if error.code != "source_review_closed":
@@ -533,6 +538,7 @@ def _verify_review(row: dict, key: bytes) -> dict:
             })
     return {
         "status": status,
+        "coverage": judgment["coverage"],
         "execution": judgment["execution"], "checks": judgment["checks"], "findings": judgment["findings"],
         "uncertainties": judgment["uncertainties"], "observed_sources": sources, "expected_source_complete": reached == set(_BOUNDARIES),
         "utility": judgment["utility"],

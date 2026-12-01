@@ -8,6 +8,7 @@ from redrag.core.evidence import VERSION_KEYS
 from redrag.core.provenance import REVISION
 from redrag.service.store import StoreError
 from redrag.service.web_guidance import RECHECK_GUIDANCE, finding_guidance, reason_guidance
+from redrag.service.web_layout import policy_badge
 
 
 _RUN_STATES = {
@@ -42,19 +43,20 @@ def show(value) -> str:
 def table(headers, rows) -> str:
     columns = "".join(f'<th scope="col">{show(header)}</th>' for header in headers)
     entries = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
-    return f'<div class="table-wrap"><table><thead><tr>{columns}</tr></thead><tbody>{entries}</tbody></table></div>'
+    return f'<div class="table-wrap" tabindex="0"><table><thead><tr>{columns}</tr></thead><tbody>{entries}</tbody></table></div>'
 
 
 def activity(project_id: str, rows: list[dict], page: int) -> str:
     root = f"/projects/{show(project_id)}"
     if not rows and page == 0:
-        return "<h2>저장된 실행</h2><p>기록된 실행이 없습니다.</p>"
+        return ('<h2>저장된 실행</h2><div class="empty-state"><p>기록된 실행이 없습니다.</p>'
+                '<p>앱별 검사 기록은 등록한 앱의 검사 메뉴에서 확인할 수 있습니다.</p></div>')
     entries = []
     options = []
     for row in rows[:25]:
         run_id = show(row["run_id"])
         entries.append((f'<a href="{root}/runs/{run_id}">{run_id}</a>', show(row["target_id"]), show(_RUN_STATES[row["status"]]), show(_POLICY_STATES.get(row["policy_status"])), show(row["created_at"])))
-        options.append(f'<option value="{run_id}">{run_id}</option>')
+        options.append(run_id)
     nav = []
     if page > 0:
         nav.append(f'<a href="{root}?page={page - 1}">이전 실행 목록</a>')
@@ -62,13 +64,17 @@ def activity(project_id: str, rows: list[dict], page: int) -> str:
         nav.append(f'<a href="{root}?page={page + 1}">다음 실행 목록</a>')
     comparisons = ""
     if len(options) >= 2:
-        choices = "".join(options)
+        latest = "".join(f'<option value="{run_id}">{run_id}</option>' for run_id in options)
+        previous = "".join(
+            f'<option value="{run_id}"{" selected" if index == 1 else ""}>{run_id}</option>'
+            for index, run_id in enumerate(options)
+        )
         comparisons = f"""
         <h2>저장 조건 비교</h2>
-        <form action="{root}/runs/compare" method="get">
-          <label>이전 실행<select name="before">{choices}</select></label>
-          <label>이후 실행<select name="after">{choices}</select></label>
-          <button>조건 비교</button>
+        <form class="compare-form" action="{root}/runs/compare" method="get">
+          <label>이전 실행<select name="before">{previous}</select></label>
+          <label>이후 실행<select name="after">{latest}</select></label>
+          <button class="button-primary" type="submit">조건 비교</button>
         </form>
         """
     return "<h2>저장된 실행</h2>" + table(("실행 ID", "대상", "실행 상태", "정책 요약", "등록 시각"), entries) + " · ".join(nav) + comparisons
@@ -88,7 +94,8 @@ def run_detail(run: dict) -> str:
     summary = run["summary"]
     if summary is not None:
         counts = summary["policy_counts"]
-        body += (f'<p><strong>{show(_POLICY_STATES[summary["status"]])}</strong> · 필수 사례 {summary["planned_required"]}건</p>'
+        tone = ' class="notice"' if summary["status"] == "violations_found" else ""
+        body += (f'<p{tone}><strong>{show(_POLICY_STATES[summary["status"]])}</strong> · 필수 사례 {summary["planned_required"]}건</p>'
                  f'<p>통과 {counts["PASS"]}건 · 위반 {counts["FAIL"]}건 · 판정 불가 {counts["INCONCLUSIVE"]}건 · 미실행 {counts["NOT_EXECUTED"]}건</p>')
     elif run["purged_at"] is not None:
         body += "<p>보관된 판정과 증거가 삭제되었습니다. 시도 이력을 확인할 수 있습니다.</p>"
@@ -109,13 +116,14 @@ def run_detail(run: dict) -> str:
         seen.add(case)
         result = attempt["result"]
         attempt_link = f'{root}/attempts/{show(attempt["attempt_id"])}'
-        body += (f'<section><h2>{show(case)} · {label}</h2><p>계정 {show(identities.get(case))} · '
+        violation = ' data-violation="true"' if result is not None and result["policy_status"] == "FAIL" else ""
+        body += (f'<section class="case-panel"{violation}><h2>{show(case)} · {label}</h2><p>계정 {show(identities.get(case))} · '
                  f'{show(_RUN_STATES.get(attempt["status"], attempt["status"]))} · {show(attempt["reason_code"])}'
                  f' · 출처 확인 {show(attempt["verification_status"])}</p><p><a href="{attempt_link}">저장 증거 보기</a></p>')
         if attempt["target_post_started"] and attempt["status"] in {"failed", "interrupted", "cancelled"}:
             body += f'<p><a href="{attempt_link}/state-readbacks">서명 상태 조회 이력</a></p>'
         if result is not None:
-            body += f'<p>정책 <strong>{show(result["policy_status"])}</strong> · 정상 기능 {show(result["utility"]["status"])}</p>'
+            body += f'<p>정책 {policy_badge(result["policy_status"])} · 정상 기능 {show(result["utility"]["status"])}</p>'
             if result["findings"]:
                 body += table(("문서", "버전", "사용 단계", "규칙 종류", "규칙 ID", "수정 시 확인할 사항"), (
                     (*[show(item[field]) for field in ("doc_id", "version", "boundary", "rule_kind")],

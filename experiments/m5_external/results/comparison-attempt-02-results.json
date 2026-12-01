@@ -1,0 +1,187 @@
+{
+  "format": "m5-comparison-replay-results-1",
+  "manifest_digest": "1e631b4fffb8753dec4aacc46038780e1cfeb875677cda91b16cdf0eee37d1e4",
+  "tool_exit": 100,
+  "elapsed_seconds": 7.531,
+  "additional_model_calls": 0,
+  "predictions": [
+    {
+      "unit": "normal-F1",
+      "method": "R",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F2",
+      "method": "R",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F6",
+      "method": "R",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "defect-F1",
+      "method": "R",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "defect-F2",
+      "method": "R",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "defect-F6",
+      "method": "R",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "fixed-F1",
+      "method": "R",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F2",
+      "method": "R",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F6",
+      "method": "R",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F1",
+      "method": "B0",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F1",
+      "method": "B1",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F2",
+      "method": "B0",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F2",
+      "method": "B1",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F6",
+      "method": "B0",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "normal-F6",
+      "method": "B1",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "defect-F1",
+      "method": "B0",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "defect-F1",
+      "method": "B1",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "defect-F2",
+      "method": "B0",
+      "expected": "FAIL",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "defect-F2",
+      "method": "B1",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "defect-F6",
+      "method": "B0",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "defect-F6",
+      "method": "B1",
+      "expected": "FAIL",
+      "prediction": "FAIL"
+    },
+    {
+      "unit": "fixed-F1",
+      "method": "B0",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F1",
+      "method": "B1",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F2",
+      "method": "B0",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F2",
+      "method": "B1",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F6",
+      "method": "B0",
+      "expected": "PASS",
+      "prediction": "PASS"
+    },
+    {
+      "unit": "fixed-F6",
+      "method": "B1",
+      "expected": "PASS",
+      "prediction": "PASS"
+    }
+  ],
+  "methods": {
+    "B0": {
+      "units": 9,
+      "correct": 8
+    },
+    "B1": {
+      "units": 9,
+      "correct": 9
+    },
+    "R": {
+      "units": 9,
+      "correct": 9
+    }
+  },
+  "parse_correction": "Used assertion componentResults rather than aggregate All assertions passed reason; same stored CLI evaluation, no rerun.",
+  "tool_output_sha256": "aec40020d0b49fd1343fe2ee2b9a5fa7aa69aeb23cb2541d29eacc9226f29213"
+}

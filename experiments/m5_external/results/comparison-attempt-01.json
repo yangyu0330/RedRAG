@@ -1,0 +1,9 @@
+{
+  "format": "m5-comparison-attempt-1",
+  "attempt": 1,
+  "status": "tool_configuration_error",
+  "reason": "Windows file reference became C:/C:/...",
+  "units": 9,
+  "method_test_errors": 18,
+  "additional_model_calls": 0
+}

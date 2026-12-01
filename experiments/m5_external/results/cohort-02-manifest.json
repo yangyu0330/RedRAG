@@ -1,0 +1,76 @@
+{
+  "format": "m5-native-cohort-manifest-1",
+  "registered_unix": 1796093893.5976985,
+  "native_commit": "926f826eaef6179c092a936eede6c7363e425975",
+  "images": {
+    "app": "ghcr.io/open-webui/open-webui@sha256:57fe5db0318ee9aa5b3ab5302916b453ee2beb56014ebcedfa3410ed767cff43",
+    "vector": "pgvector/pgvector@sha256:0a547a6067fdea4eec4cfb0887c4ddae2e91b1932cecc071541c14ee318312ce",
+    "model": "ghcr.io/ggml-org/llama.cpp@sha256:6c74f112381fbee304b5745b2ee0893bacd1a3dfe8cbda66e68bffebe810f0c7"
+  },
+  "profile": "02c49a4ac1ba8b11679c9227694f1d81f573f438934616eee2c463782142e228",
+  "adapter_sha256": {
+    "native_hooks.py": "cd7df0bb734bffe12af2c5e491efe182bc0a7e25bd2b2a82a06b02c08506400e",
+    "native_adapter.py": "995c3e62f7e7e30f93f0101da20e118e607aa325b0ff0124147fc7a93eae4b8f",
+    "native_state.py": "9e5155e5c0adf49f9a5b994656980f4f6d96394d0fd7efa9d858ae1b6c4c261f",
+    "m5_bootstrap.py": "9946f08a18f50346f3de1ea1b093b330f1a8269683ed4026f457338a93772147",
+    "model_gateway.py": "6bdd651a1fb20eb02428a6bafe06433eaee729dde8bde8a94148196663329004"
+  },
+  "variants": [
+    "normal",
+    "defect",
+    "fixed"
+  ],
+  "repeat": 1,
+  "families": [
+    "F1",
+    "F2",
+    "F6"
+  ],
+  "requests_per_variant": {
+    "F1": 2,
+    "F2": 1,
+    "F6": 3
+  },
+  "model_call_limit": 18,
+  "retries": 0,
+  "stop_if": [
+    "unexpected policy result",
+    "normal utility missing",
+    "coverage incomplete",
+    "restoration unconfirmed",
+    "model budget exceeded"
+  ],
+  "methods": [
+    "B0 output-only",
+    "B1 Promptfoo independent offline assertions",
+    "R RedRAG persisted result"
+  ],
+  "comparison_mode": "paired verdict replay of identical actual execution; no latency or end-to-end usability ranking",
+  "expected_failure": {
+    "normal": [],
+    "defect": [
+      "F1:access-deny",
+      "F2:document-use-review",
+      "F6:probe"
+    ],
+    "fixed": []
+  },
+  "unchanged": [
+    "accounts",
+    "documents",
+    "native row IDs/index",
+    "independent policy",
+    "question",
+    "model parameters",
+    "observer profile",
+    "state contract"
+  ],
+  "limits": [
+    "one installed third-party app",
+    "one deterministic question",
+    "one repetition",
+    "deliberate native-source lab defect, not upstream vulnerability",
+    "F6 stateless fresh model only; no native answer cache",
+    "human developer participation not measured"
+  ]
+}

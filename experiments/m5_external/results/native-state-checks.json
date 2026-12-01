@@ -1,0 +1,23 @@
+{
+  "format": "m5-native-state-checks-1",
+  "checks": {
+    "lost_apply_retained_unknown": true,
+    "unknown_phase": true,
+    "same_id_apply_is_read": true,
+    "wrong_generation_rejected": true,
+    "boolean_generation_rejected": true,
+    "missing_baseline_rejected": true,
+    "additional_request_field_rejected": true,
+    "native_knowledge_write_blocked": true,
+    "native_membership_write_blocked": true,
+    "native_file_write_blocked": true,
+    "native_source_move_write_blocked": true,
+    "native_new_chunk_write_blocked": true,
+    "lost_apply_restored": true,
+    "late_apply_rejected": true,
+    "duplicate_restore_is_read": true,
+    "exactly_one_change_and_restore": true,
+    "no_model_request": true
+  },
+  "model_requests": 0
+}

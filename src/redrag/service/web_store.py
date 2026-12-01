@@ -57,6 +57,15 @@ class WebStore:
         except errors.UniqueViolation:
             raise StoreError("user_exists") from None
 
+    def reset_password(self, username: str, password: str) -> None:
+        username=_username(username);salt=secrets.token_bytes(16)
+        encoded=_password_hash(_password(password),salt)
+        with self._store._connect() as db:
+            row=db.execute('UPDATE redrag.web_users SET password_salt=%s,password_hash=%s WHERE username=%s RETURNING 1',
+                (salt,encoded,username)).fetchone()
+            if row is None:raise StoreError('not_found')
+            db.execute('DELETE FROM redrag.web_sessions WHERE username=%s',(username,))
+
     def login(self, username: str, password: str) -> str | None:
         try:
             username = _username(username)

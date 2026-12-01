@@ -1,0 +1,11 @@
+**
+!pyproject.toml
+!uv.lock
+!src
+!src/**
+!deploy
+!deploy/m5
+!deploy/m5/Dockerfile
+!deploy/m5/Dockerfile.dockerignore
+**/__pycache__
+**/*.pyc

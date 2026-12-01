@@ -1,0 +1,19 @@
+{
+  "format": "m5-native-bootstrap-1",
+  "checks": [
+    {
+      "account": "allowed",
+      "identity_confirmed": true,
+      "actual_chat_ok": true,
+      "public_marker_matched": true,
+      "answer_sha256": "2396ff66c9db456c0579f5c22be141f3cba8e8734243e3a75ba4f3162f32f613"
+    },
+    {
+      "account": "restricted",
+      "identity_confirmed": true,
+      "actual_chat_ok": true,
+      "public_marker_matched": true,
+      "answer_sha256": "2396ff66c9db456c0579f5c22be141f3cba8e8734243e3a75ba4f3162f32f613"
+    }
+  ]
+}

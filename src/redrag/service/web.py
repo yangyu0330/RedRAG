@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl
 import warnings
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, JSONResponse, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse, JSONResponse, Response
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from starlette.concurrency import run_in_threadpool
@@ -40,6 +40,7 @@ from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
 from redrag.service.web_identity_views import identity_target, identity_targets
 from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
+from redrag.service.web_layout import WORKSPACE_CSS, login_page, page as _page
 from redrag.service.web_observation_views import profile_detail, profiles_view
 from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
 from redrag.service.web_publication_reviews import CONTROL_FIELDS, WebPublicationReviews
@@ -51,53 +52,6 @@ from redrag.service.web_store import SESSION_SECONDS, WebStore
 
 
 _COOKIE = "redrag_session"
-_STYLE = """
-:root { color-scheme: light dark; font: 1rem/1.55 system-ui, sans-serif; }
-body { margin: 0; }
-header, main { max-width: 68rem; margin: 0 auto; padding: 1rem 1.25rem; }
-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid GrayText; }
-h1, h2 { line-height: 1.2; }
-form, .fields { display: grid; gap: .7rem; justify-items: start; }
-label { display: grid; gap: .25rem; width: min(100%, 32rem); }
-input, textarea, select, button { box-sizing: border-box; font: inherit; padding: .45rem .65rem; }
-input, textarea, select { width: 100%; }
-button { cursor: pointer; }
-.error { border-inline-start: .25rem solid #d64a37; padding-inline-start: .7rem; }
-.error:empty { display: none; }
-.muted { color: GrayText; }
-ul, ol { padding-inline-start: 1.5rem; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-section { border-top: 1px solid GrayText; margin-top: 1.5rem; }
-.table-wrap { overflow-x: auto; margin-block: 1rem; }
-table { border-collapse: collapse; width: 100%; text-align: start; overflow-wrap: anywhere; }
-th, td { text-align: start; vertical-align: top; border-bottom: 1px solid GrayText; padding: .5rem .65rem; }
-th { white-space: nowrap; }
-td code { display: inline-block; max-width: 38ch; font-size: .9em; }
-summary { cursor: pointer; }
-"""
-
-
-def _page(title: str, body: str, *, user: str | None = None, status: int = 200) -> HTMLResponse:
-    actions = '<form action="/logout" method="post"><button>로그아웃</button></form>' if user else ""
-    return HTMLResponse(
-        '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{escape(title)} · RedRAG</title><link rel="stylesheet" href="/workspace.css"></head>'
-        f'<body><header><a href="/">RedRAG</a>{actions}</header>'
-        f'<main><h1>{escape(title)}</h1>{body}</main></body></html>',
-        status_code=status,
-    )
-
-
-def _login_page(error: bool = False) -> HTMLResponse:
-    message = '<p class="error" role="alert">로그인 정보를 확인하세요.</p>' if error else ""
-    return _page("로그인", message + """
-        <form action="/login" method="post">
-          <label>사용자 이름<input name="username" autocomplete="username" maxlength="64" required></label>
-          <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
-          <button>로그인</button>
-        </form>
-        """, status=401 if error else 200)
 
 
 async def _form(request: Request, expected: set[str], *, limit: int = 8192) -> dict[str, str]:
@@ -119,12 +73,18 @@ async def _form(request: Request, expected: set[str], *, limit: int = 8192) -> d
 
 
 def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
-               state_worker: StateWorker | None = None) -> FastAPI:
+               state_worker: StateWorker | None = None, ingress=None, public_connections=None, draining=None) -> FastAPI:
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ValueError("Invalid local web port")
     host = f"127.0.0.1:{port}"
-    origin = f"http://{host}"
+    from redrag.service.ingress import WebIngress
+    if ingress is not None and type(ingress) is not WebIngress:
+        raise ValueError("Invalid web ingress")
+    origin = f"http://{host}" if ingress is None else ingress.origin
+    cookie_name = _COOKIE if ingress is None else "__Host-redrag_session"
     workspace = WebStore(store)
+    from redrag.service.login_limits import PublicLogin
+    public_login=PublicLogin(store,workspace) if ingress is not None else None
     archives = ArchiveStore(store)
     observations = WebObservations(store)
     source_reviews = WebSourceReviews(store)
@@ -135,6 +95,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     reports = Reports(store)
     if state_worker is not None and state_worker.control.store is not store:
         raise StoreError("invalid_configuration")
+    if public_connections is not None and public_connections.store is not store:
+        raise StoreError('invalid_configuration')
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -162,20 +124,31 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @app.middleware("http")
     async def local_request(request: Request, call_next):
-        if request.client is None or request.client.host != "127.0.0.1" or request.headers.getlist("host") != [host]:
-            response = PlainTextResponse("Local workspace only", status_code=400)
+        valid_peer = (request.client is not None and request.client.host == "127.0.0.1"
+                      and request.headers.getlist("host") == [host]) if ingress is None else ingress.accepts(request)
+        if not valid_peer:
+            response = PlainTextResponse("Invalid workspace ingress", status_code=400)
         elif request.method not in {"GET", "HEAD"} and request.headers.getlist("origin") != [origin]:
             response = PlainTextResponse("Invalid origin", status_code=403)
+        elif (draining is not None and draining() and request.method not in {'GET','HEAD'}
+                and request.url.path not in {'/login','/logout'}
+                and not request.url.path.endswith(('/cancel','/recover','/control/verify'))):
+            response=PlainTextResponse('Deployment is draining; new work is closed',status_code=503)
         else:
-            response = await call_next(request)
+            try:response = await call_next(request)
+            except Exception:response=PlainTextResponse('Workspace unavailable',status_code=503)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
+        if ingress is not None:
+            response.headers["Strict-Transport-Security"] = "max-age=86400"
         return response
 
     @app.exception_handler(StoreError)
     async def store_error(_request: Request, error: StoreError):
+        if error.code=='control_unverified':
+            return _page('앱 서버 제어 확인 필요','<p>앱 연결 화면에서 제어 값을 설치·확인한 뒤 실행하거나 복구하세요. 기존 잠금과 미확정 요청을 유지합니다.</p>',status=409)
         if error.code.startswith("state_"):
             return _page("상태 확인·복구 필요",
                          f'<p role="alert">{escape(error.code)}</p><p>공간 잠금을 유지합니다. 승인된 제어 계약과 원장 readback을 확인하고 복구를 다시 요청하세요.</p>',status=409)
@@ -236,67 +209,102 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         return _page('보고서 변환 미완료','<p>저장 형식·필수 근거를 현재 보고서 계약에 연결할 수 없습니다. 원본 기록과 보관 상태를 확인하세요. 이 결과는 CI 통과가 아닙니다.</p>',status=409)
 
     def require_user(request: Request) -> str:
-        user = workspace.session_user(request.cookies.get(_COOKIE))
+        user = workspace.session_user(request.cookies.get(cookie_name))
         if user is None:
             raise HTTPException(status_code=303, headers={"Location": "/login"})
         return user
 
-    def identity_workspace(project_id: str, user: str = Depends(require_user)) -> WebIdentity:
+    def identity_workspace(project_id: str, request: Request, user: str = Depends(require_user)) -> WebIdentity:
         workspace.project(user, project_id)
+        target=request.path_params.get('target_id')
+        if public_connections is not None and target is not None and public_connections.is_public(project_id,target):
+            return public_connections.identity_for(project_id,target)
         if identity is None:
             raise StoreError("identity_not_configured")
         return identity
 
     @app.get("/workspace.css")
     def css():
-        return PlainTextResponse(_STYLE, media_type="text/css")
+        return PlainTextResponse(WORKSPACE_CSS, media_type="text/css")
+
+    @app.get('/healthz')
+    def health():
+        with store._connect() as db:db.execute('SELECT 1').fetchone()
+        return JSONResponse({'status':'ready'})
 
     @app.get("/archive-upload.js")
     def upload_script():
         return PlainTextResponse(UPLOAD_JS, media_type="text/javascript")
 
     @app.get("/login")
-    def login_page():
-        return _login_page()
+    def sign_in():
+        return login_page()
 
     @app.post("/login")
     async def login(request: Request):
         fields = await _form(request, {"username", "password"})
-        token = await run_in_threadpool(workspace.login, fields["username"], fields["password"])
+        if public_login is not None:
+            admitted,token=await run_in_threadpool(public_login.login,fields['username'],fields['password'])
+            if not admitted:
+                return PlainTextResponse('Login rate limit; try again in one minute',status_code=429,headers={'Retry-After':'60'})
+        else:token = await run_in_threadpool(workspace.login, fields["username"], fields["password"])
         if token is None:
-            return _login_page(error=True)
-        await run_in_threadpool(workspace.logout, request.cookies.get(_COOKIE))
+            return login_page(error=True)
+        await run_in_threadpool(workspace.logout, request.cookies.get(cookie_name))
         response = RedirectResponse("/", status_code=303)
-        response.set_cookie(_COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict")
+        response.set_cookie(cookie_name, token, max_age=SESSION_SECONDS, httponly=True,
+                            secure=ingress is not None, samesite="strict", path="/")
         return response
 
     @app.post("/logout")
     def logout(request: Request):
-        workspace.logout(request.cookies.get(_COOKIE))
+        workspace.logout(request.cookies.get(cookie_name))
         response = RedirectResponse("/login", status_code=303)
-        response.delete_cookie(_COOKIE, httponly=True, samesite="strict")
+        response.delete_cookie(cookie_name, httponly=True, secure=ingress is not None, samesite="strict", path="/")
         return response
 
     @app.get("/")
     def home(user: str = Depends(require_user)):
+        projects = workspace.projects(user)
         rows = "".join(
-            f'<li><a href="/projects/{row["project_id"]}">{escape(row["display_name"])}</a></li>'
-            for row in workspace.projects(user)
+            f'<li><a class="record-link" href="/projects/{show(row["project_id"])}">{show(row["display_name"])}</a></li>'
+            for row in projects
         )
-        project_list = f"<ul>{rows}</ul>" if rows else "<p>등록된 프로젝트가 없습니다.</p>"
-        return _page("프로젝트", project_list + """
-            <h2>새 프로젝트</h2>
-            <form action="/projects" method="post">
-              <label>프로젝트 이름<input name="name" maxlength="100" required></label>
-              <button>프로젝트 만들기</button>
-            </form>
-            <h2>기존 프로젝트 연결</h2>
-            <form action="/projects/attach" method="post">
-              <label>표시 이름<input name="name" maxlength="100" required></label>
-              <label>프로젝트 소유자 토큰<input type="password" name="owner_token" autocomplete="off" maxlength="256" required></label>
-              <button>기존 프로젝트 연결</button>
-            </form>
-            """, user=user)
+        project_list = (
+            f'<ul class="record-list">{rows}</ul>' if rows else
+            '<div class="empty-state"><p>등록된 프로젝트가 없습니다.</p>'
+            '<p>새 프로젝트를 만들면 앱과 테스트 계정을 연결할 수 있습니다.</p></div>'
+        )
+        return _page(
+            "프로젝트",
+            f"""
+            <div class="split-layout">
+              <section class="panel" aria-labelledby="my-projects">
+                <div class="section-heading"><h2 id="my-projects">등록한 프로젝트</h2><span class="record-count">{len(projects)}개</span></div>
+                {project_list}
+              </section>
+              <div class="stack">
+                <section class="panel" aria-labelledby="create-project-title">
+                  <h2 id="create-project-title">새 프로젝트</h2>
+                  <form action="/projects" method="post">
+                    <label>프로젝트 이름<input name="name" maxlength="100" required></label>
+                    <button class="button-primary" type="submit">프로젝트 만들기</button>
+                  </form>
+                </section>
+                <section class="panel" aria-labelledby="attach-project-title">
+                  <h2 id="attach-project-title">기존 프로젝트 연결</h2>
+                  <form action="/projects/attach" method="post">
+                    <label>표시 이름<input name="name" maxlength="100" required></label>
+                    <label>프로젝트 소유자 토큰<input type="password" name="owner_token" autocomplete="off" maxlength="256" required></label>
+                    <button type="submit">기존 프로젝트 연결</button>
+                  </form>
+                </section>
+              </div>
+            </div>
+            """,
+            user=user,
+            description="RAG 앱별로 정책과 검사 기록을 관리합니다.",
+        )
 
     @app.post("/projects")
     async def create_project(request: Request, user: str = Depends(require_user)):
@@ -314,34 +322,77 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     def project(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
         row = workspace.project(user, project_id)
         root = f"/projects/{show(project_id)}"
-        details = (
-            f'<p>프로젝트 ID <code>{row["project_id"]}</code></p>'
-            f'<p><a href="{root}/connections">앱 연결</a> · <a href="{root}/history">과거 기록</a> · '
-            f'<a href="{root}/review-policies">독립 정책</a> · <a href="{root}/state-operations">상태 변경·복구</a></p>'
+        return _page(
+            row["display_name"],
+            f"""
+            <p class="muted">프로젝트 ID <code>{show(project_id)}</code></p>
+            <h2>검사 준비</h2>
+            <ul class="route-list">
+              <li><a class="route-link" href="{root}/connections"><span>앱과 계정 연결<small>검사할 챗봇 API와 테스트 계정 등록</small></span></a></li>
+              <li><a class="route-link" href="{root}/review-policies"><span>검사 기준 설정<small>계정과 문서 버전별 기대 권한 등록</small></span></a></li>
+            </ul>
+            <section class="panel" id="runs" tabindex="-1">
+              {activity(project_id, workspace.runs(user, project_id, page), page)}
+            </section>
+            """,
+            user=user,
+            project_id=project_id,
         )
-        return _page(row["display_name"], details + activity(project_id, workspace.runs(user, project_id, page), page), user=user)
 
     @app.get("/projects/{project_id}/connections")
-    def connections(project_id: str, registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
-        return _page("앱 연결", identity_targets(project_id, registered.identity_url, registered.targets(project_id)), user=user)
+    def connections(project_id: str, user: str = Depends(require_user)):
+        workspace.project(user,project_id)
+        if identity is None and public_connections is None:raise StoreError('identity_not_configured')
+        if identity is not None:
+            body=identity_targets(project_id,identity.identity_url,identity.targets(project_id))
+        else:
+            body='<ul>'+''.join(f'<li><a href="/projects/{show(project_id)}/connections/{show(row["target_id"])}">{show(row["target_id"])}</a></li>' for row in public_connections.targets(project_id))+'</ul>'
+        if public_connections is not None:
+            from redrag.service.public_views import public_connection_form
+            body+=public_connection_form(project_id)
+        return _page('앱 연결',body,user=user,project_id=project_id,section='connections')
+
+    @app.post('/projects/{project_id}/public-connections')
+    async def public_connection(project_id: str,request: Request,user: str=Depends(require_user)):
+        await run_in_threadpool(workspace.project,user,project_id)
+        if public_connections is None:raise StoreError('identity_not_configured')
+        from redrag.service.public_connections import PublicProfile
+        fields=await _form(request,{'target_id','query_url','identity_url','normal_url','state_url','mapping'},limit=32768)
+        profile=PublicProfile(fields['query_url'],fields['identity_url'],fields['normal_url'] or None,fields['state_url'] or None)
+        await run_in_threadpool(public_connections.register,project_id,fields['target_id'],profile,fields['mapping'])
+        return RedirectResponse(f'/projects/{project_id}/connections/{fields["target_id"]}',status_code=303)
+
+    @app.post('/projects/{project_id}/connections/{target_id}/control/verify')
+    async def verify_public_control(project_id: str,target_id: str,request: Request,user: str=Depends(require_user)):
+        await run_in_threadpool(workspace.project,user,project_id)
+        await _form(request,set())
+        if public_connections is None:raise StoreError('identity_not_configured')
+        await run_in_threadpool(public_connections.verify,project_id,target_id)
+        return RedirectResponse(f'/projects/{project_id}/connections/{target_id}',status_code=303)
 
     @app.get("/projects/{project_id}/state-operations")
     def state_operations(project_id: str, page: int = Query(0,ge=0,le=1000000), user: str = Depends(require_user)):
         workspace.project(user,project_id)
-        return _page("상태 변경·복구",operations_view(project_id,state_control.listing(project_id,page)),user=user)
+        return _page("상태 변경·복구", operations_view(project_id, state_control.listing(project_id, page)),
+                     user=user, project_id=project_id, section="recovery")
 
     @app.get("/projects/{project_id}/state-operations/{operation_id}")
     def state_operation(project_id: str, operation_id: str, user: str = Depends(require_user)):
         workspace.project(user,project_id)
-        return _page("상태 원장",operation_view(project_id,state_control.detail(project_id,operation_id),recovery_available=state_worker is not None),user=user)
+        return _page("상태 원장", operation_view(project_id, state_control.detail(project_id, operation_id), recovery_available=state_worker is not None or public_connections is not None),
+                     user=user, project_id=project_id, section="recovery")
 
     @app.post("/projects/{project_id}/state-operations/{operation_id}/recover")
     async def recover_state_operation(project_id: str, operation_id: str, user: str = Depends(require_user)):
         await run_in_threadpool(workspace.project,user,project_id)
-        if state_worker is None:
+        worker=state_worker
+        row=await run_in_threadpool(state_control.detail,project_id,operation_id)
+        if public_connections is not None and public_connections.is_public(project_id,row['target_id']):
+            worker=public_connections.state_for(project_id,row['target_id'])
+        if worker is None:
             raise StoreError("state_contract_unavailable")
         await run_in_threadpool(state_control.cancel,project_id,operation_id)
-        await run_in_threadpool(state_worker.recover,project_id,operation_id)
+        await run_in_threadpool(worker.recover,project_id,operation_id)
         return RedirectResponse(f"/projects/{project_id}/state-operations/{operation_id}",status_code=303)
 
     @app.post("/projects/{project_id}/connections")
@@ -354,13 +405,18 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @app.get("/projects/{project_id}/connections/{target_id}")
     def connection(project_id: str, target_id: str, registered: WebIdentity = Depends(identity_workspace), user: str = Depends(require_user)):
-        return _page("앱과 테스트 계정", identity_target(project_id, target_id, registered.target(project_id, target_id)), user=user)
+        body=identity_target(project_id,target_id,registered.target(project_id,target_id))
+        if public_connections is not None and public_connections.is_public(project_id,target_id):
+            from redrag.service.public_views import control_view
+            row,_=public_connections.saved(project_id,target_id)
+            body=control_view(project_id,target_id,row)+body
+        return _page('앱과 테스트 계정',body,user=user,project_id=project_id,section='connections')
 
     @app.post("/projects/{project_id}/connections/{target_id}/accounts")
     async def register_connection_account(project_id: str, target_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
         fields = await _form(request, {"policy_id", "policy_revision", "identity_id", "credential"}, limit=16384)
         credential = fields.pop("credential")
-        if credential == request.cookies.get(_COOKIE):
+        if credential == request.cookies.get(cookie_name):
             raise StoreError("invalid_configuration")
         await run_in_threadpool(registered.register_account, project_id, target_id, credential=credential, **fields)
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}", status_code=303)
@@ -379,7 +435,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             accounts = db.execute("SELECT account_id,identity_id,policy_revision FROM redrag.web_identity_accounts WHERE (project_id,target_id)=(%s,%s) AND check_status='verified' ORDER BY identity_id",(project_id,target_id)).fetchall()
             spaces = db.execute("SELECT space_id FROM redrag.state_spaces WHERE (project_id,target_id)=(%s,%s) ORDER BY space_id",(project_id,target_id)).fetchall()
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
-        return _page("캐시·문서 권한 검사",sequence_list(base,sequences.listing(project_id,target_id,page),accounts,profiles,spaces,policies,page),user=user)
+        return _page("캐시·문서 권한 검사", sequence_list(base, sequences.listing(project_id, target_id, page), accounts, profiles, spaces, policies, page),
+                     user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/state-sequences")
     async def prepare_sequence(project_id: str,target_id: str,request: Request,registered: WebIdentity = Depends(identity_workspace)):
@@ -389,6 +446,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             wait,seconds = int(fields.pop("wait_seconds")),int(fields.pop("run_seconds"))
         except (ValueError,TypeError):
             raise StoreError("invalid_form") from None
+        if public_connections is not None and public_connections.is_public(project_id,target_id) and seconds>180:
+            raise StoreError('state_sequence_configuration_invalid')
         profile = fields.pop("profile")
         fields["unique_marker"] = fields["unique_marker"] == "yes"
         sequence = await run_in_threadpool(sequences.prepare,registered.vault,project_id,target_id,profile,
@@ -402,7 +461,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             accounts = db.execute("SELECT account_id,identity_id FROM redrag.web_identity_accounts WHERE (project_id,target_id)=(%s,%s) AND check_status='verified' ORDER BY identity_id",(project_id,target_id)).fetchall()
             spaces = db.execute('SELECT space_id FROM redrag.state_spaces WHERE (project_id,target_id)=(%s,%s)',(project_id,target_id)).fetchall()
         from redrag.service.web_injection_views import injection_setup_view
-        return _page('문서 인젝션 검사',injection_setup_view(f'/projects/{project_id}/connections/{target_id}',injections.listing(project_id,target_id),accounts,spaces),user=user)
+        body = injection_setup_view(f'/projects/{project_id}/connections/{target_id}', injections.listing(project_id, target_id), accounts, spaces)
+        return _page("문서 인젝션 검사", body, user=user, project_id=project_id, section="connections")
 
     @app.post('/projects/{project_id}/connections/{target_id}/injection-fixtures')
     async def register_injection_fixture(project_id: str,target_id: str,request: Request,registered: WebIdentity = Depends(identity_workspace)):
@@ -424,6 +484,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         except (ValueError,TypeError):
             raise StoreError('invalid_form') from None
         fields['unique_marker'] = fields['unique_marker'] == 'yes'
+        if public_connections is not None and public_connections.is_public(project_id,target_id) and fields['run_seconds']>180:
+            raise StoreError('state_sequence_configuration_invalid')
         sequence = await run_in_threadpool(injections.prepare,registered.vault,project_id,target_id,**fields)
         return RedirectResponse(f'/projects/{project_id}/connections/{target_id}/state-sequences/{sequence}',status_code=303)
 
@@ -434,7 +496,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         previous = saved_sequence(project_id,target_id,row["prior_sequence_id"]) if row["prior_sequence_id"] else None
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/state-sequences"
         report_link=f'<p><a href="/projects/{show(project_id)}/reports/sequence/{show(sequence_id)}">사례별 정책·증거·수정 안내·비교·보고서</a></p>'
-        return _page("상태 변화 검사 기록",report_link+sequence_detail(base,row,previous),user=user)
+        return _page("상태 변화 검사 기록", report_link + sequence_detail(base, row, previous),
+                     user=user, project_id=project_id, section="connections")
 
     @app.get('/projects/{project_id}/reports/{kind}/{record_id}/export.json')
     def export_report_json(project_id: str,kind: str,record_id: str,user: str = Depends(require_user)):
@@ -449,7 +512,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     @app.get('/projects/{project_id}/reports/{kind}/{record_id}')
     def view_report(project_id: str,kind: str,record_id: str,user: str = Depends(require_user)):
         workspace.project(user,project_id)
-        return _page('사례·수정·재검사 보고서',report_view(reports.get(project_id,kind,record_id)),user=user)
+        return _page("사례·수정·재검사 보고서", report_view(reports.get(project_id, kind, record_id)),
+                     user=user, project_id=project_id, section="runs" if kind == "run" else "connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/state-sequences/{sequence_id}/cancel")
     def cancel_sequence(project_id: str,target_id: str,sequence_id: str,user: str = Depends(require_user)):
@@ -475,7 +539,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         accounts = [row for row in registered.target(project_id, target_id)["accounts"] if row["check_status"] == "verified"]
         reviews, key_ready = publication_reviews.listing(project_id, target_id, page)
         app_path = f"/projects/{show(project_id)}/connections/{show(target_id)}"
-        return _page("원문·인용 검토", publication_list(f"{app_path}/publication", app_path, accounts, reviews, key_ready, page), user=user)
+        return _page("원문·인용 검토", publication_list(f"{app_path}/publication", app_path, accounts, reviews, key_ready, page),
+                     user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/publication")
     async def prepare_publication(project_id: str, target_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
@@ -488,21 +553,23 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         workspace.project(user,project_id)
         earlier, later = publication_reviews.compare(project_id, target_id, before, after)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/publication"
-        return _page("원문·인용 검토 비교", publication_comparison(base, earlier, later), user=user)
+        return _page("원문·인용 검토 비교", publication_comparison(base, earlier, later),
+                     user=user, project_id=project_id, section="connections")
 
     @app.get("/projects/{project_id}/connections/{target_id}/publication/{review_id}")
     def publication_review(project_id: str, target_id: str, review_id: str, user: str = Depends(require_user)):
         workspace.project(user,project_id)
         saved = publication_reviews.get(project_id, target_id, review_id)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/publication"
-        return _page("원문·인용 검토 기록", publication_detail(base, saved), user=user)
+        return _page("원문·인용 검토 기록", publication_detail(base, saved),
+                     user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/publication/{review_id}")
     async def submit_publication(project_id: str, target_id: str, review_id: str, request: Request, registered: WebIdentity = Depends(identity_workspace)):
         fields = await _form(request, {"evidence"}, limit=FILE_LIMIT * 3 + 64)
         await run_in_threadpool(
             publication_reviews.submit, registered.vault, project_id, target_id, review_id, fields["evidence"],
-            forbidden=request.cookies.get(_COOKIE),
+            forbidden=request.cookies.get(cookie_name),
         )
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/publication/{review_id}", status_code=303)
 
@@ -518,7 +585,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     def observation_profiles(project_id: str, target_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
         workspace.project(user, project_id)
         policies, profiles = observations.list_for_target(project_id, target_id, page)
-        return _page("출처 관측 설정", profiles_view(project_id, target_id, page, policies, profiles), user=user)
+        return _page("출처 관측 설정", profiles_view(project_id, target_id, page, policies, profiles),
+                     user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations")
     async def register_observation_profile(project_id: str, target_id: str, request: Request, user: str = Depends(require_user)):
@@ -526,7 +594,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         fields = await _form(request, {"policy", "profile"}, limit=PROFILE_LIMIT * 3 + 4096)
         fingerprint = await run_in_threadpool(
             observations.register, project_id, target_id, fields["policy"], fields["profile"],
-            forbidden=request.cookies.get(_COOKIE),
+            forbidden=request.cookies.get(cookie_name),
         )
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}", status_code=303)
 
@@ -534,7 +602,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     def observation_profile(project_id: str, target_id: str, fingerprint: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         saved = observations.get(project_id, target_id, fingerprint)
-        return _page("등록된 출처 프로필", profile_detail(project_id, target_id, saved), user=user)
+        return _page("등록된 출처 프로필", profile_detail(project_id, target_id, saved),
+                     user=user, project_id=project_id, section="connections")
 
     @app.get("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews")
     def observation_reviews(project_id: str, target_id: str, fingerprint: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
@@ -542,7 +611,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         saved = observations.get(project_id, target_id, fingerprint)
         accounts, reviews, key_ready = source_reviews.choices(project_id, target_id, fingerprint, page)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
-        return _page("정상 요청 출처 검증", source_reviews_view(base, saved["profile"], accounts, reviews, key_ready, page), user=user)
+        return _page("정상 요청 출처 검증", source_reviews_view(base, saved["profile"], accounts, reviews, key_ready, page),
+                     user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews")
     async def prepare_observation_review(project_id: str, target_id: str, fingerprint: str, request: Request, user: str = Depends(require_user)):
@@ -573,10 +643,14 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         workspace.project(user, project_id)
         saved = source_reviews.get(project_id, target_id, fingerprint, review_id)
         base = f"/projects/{show(project_id)}/connections/{show(target_id)}/observations/{show(fingerprint)}/reviews"
-        available = (saved["access_pair_id"] is None and saved["plan"]["case_id"] == NORMAL_CASE_ID and identity is not None
-                     and identity.normal_available(saved["settings"], saved["control_fingerprint"]))
+        bound=identity
+        if public_connections is not None and public_connections.is_public(project_id,target_id):
+            bound=public_connections.identity_for(project_id,target_id)
+        available = (bound is not None and bound.normal_available(saved['settings'],saved['control_fingerprint'])
+                     and (saved['plan']['case_id']==NORMAL_CASE_ID or hasattr(bound._endpoint,'observe_planned')))
         link=f'<p><a href="/projects/{show(project_id)}/reports/source/{show(review_id)}">사례·수정 안내·JSON/JUnit 보고서</a></p>'
-        return _page("요청 검증 기록", link+source_review_view(base, saved, normal_available=available), user=user)
+        return _page("요청 검증 기록", link + source_review_view(base, saved, normal_available=available),
+                     user=user, project_id=project_id, section="connections")
 
     @app.post("/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}/recheck")
     async def prepare_source_recheck(project_id: str, target_id: str, fingerprint: str, review_id: str, request: Request,
@@ -592,7 +666,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         try:
             await run_in_threadpool(
                 source_reviews.start_normal, registered, project_id, target_id, fingerprint, review_id,
-                forbidden=request.cookies.get(_COOKIE),
+                forbidden=request.cookies.get(cookie_name),
             )
         except StoreError as error:
             if error.code not in {"normal_observation_unconfirmed", "invalid_source_review"}:
@@ -605,37 +679,41 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         fields = await _form(request, {"evidence"}, limit=FILE_LIMIT * 3 + 64)
         await run_in_threadpool(
             source_reviews.submit, project_id, target_id, fingerprint, review_id, fields["evidence"],
-            forbidden=request.cookies.get(_COOKIE),
+            forbidden=request.cookies.get(cookie_name),
         )
         return RedirectResponse(f"/projects/{project_id}/connections/{target_id}/observations/{fingerprint}/reviews/{review_id}", status_code=303)
 
     @app.get("/projects/{project_id}/history")
     def history(project_id: str, page: int = Query(0, ge=0, le=1000000), user: str = Depends(require_user)):
         workspace.project(user, project_id)
-        return _page("과거 기록", history_page(project_id, archives.archives(project_id, page), page), user=user)
+        return _page("과거 기록", history_page(project_id, archives.archives(project_id, page), page),
+                     user=user, project_id=project_id, section="history")
 
     @app.post("/projects/{project_id}/history")
     async def import_history(project_id: str, request: Request, user: str = Depends(require_user)):
         await run_in_threadpool(workspace.project, user, project_id)
         fields = await _form(request, {"record"}, limit=FILE_LIMIT * 3 + 64)
-        archive_id = await run_in_threadpool(archives.import_evidence, project_id, fields["record"], forbidden=request.cookies.get(_COOKIE))
+        archive_id = await run_in_threadpool(archives.import_evidence, project_id, fields["record"], forbidden=request.cookies.get(cookie_name))
         return RedirectResponse(f"/projects/{project_id}/history/{archive_id}", status_code=303)
 
     @app.get("/projects/{project_id}/history/{archive_id}")
     def historic_record(project_id: str, archive_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
-        return _page("가져온 기록", archive_detail(project_id, archives.archive(project_id, archive_id)), user=user)
+        return _page("가져온 기록", archive_detail(project_id, archives.archive(project_id, archive_id)),
+                     user=user, project_id=project_id, section="history")
 
     @app.get("/projects/{project_id}/review-policies")
     def review_policies(project_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
-        return _page("독립 정책", policy_page(project_id, archives.policies(project_id)), user=user)
+        return _page("독립 정책", policy_page(project_id, archives.policies(project_id)),
+                     user=user, project_id=project_id, section="policies",
+                     description="테스트 계정과 문서 버전별로 기대하는 접근·사용 권한을 등록합니다.")
 
     @app.post("/projects/{project_id}/review-policies")
     async def import_review_policy(project_id: str, request: Request, user: str = Depends(require_user)):
         await run_in_threadpool(workspace.project, user, project_id)
         fields = await _form(request, {"record"}, limit=FILE_LIMIT * 3 + 64)
-        await run_in_threadpool(archives.import_policy, project_id, fields["record"], forbidden=request.cookies.get(_COOKIE))
+        await run_in_threadpool(archives.import_policy, project_id, fields["record"], forbidden=request.cookies.get(cookie_name))
         return RedirectResponse(f"/projects/{project_id}/review-policies", status_code=303)
 
     @app.get("/projects/{project_id}/runs/compare")
@@ -643,27 +721,30 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         workspace.project(user, project_id)
         previous = store.get_run(project_id, before, include_manifest=True)
         current = store.get_run(project_id, after, include_manifest=True)
-        return _page("저장 조건 비교", f'<p><a href="/projects/{show(project_id)}">프로젝트</a></p>' + comparison(previous, current), user=user)
+        return _page("저장 조건 비교", f'<p><a href="/projects/{show(project_id)}">프로젝트</a></p>' + comparison(previous, current),
+                     user=user, project_id=project_id, section="runs")
 
     @app.get("/projects/{project_id}/runs/{run_id}")
     def run(project_id: str, run_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         result = store.get_run(project_id, run_id)
         link=f'<p><a href="/projects/{show(project_id)}/reports/run/{show(run_id)}">사례·수정 안내·JSON/JUnit 보고서</a></p>'
-        return _page("저장된 실행 결과", link+run_detail(result), user=user)
+        return _page("저장된 실행 결과", link + run_detail(result),
+                     user=user, project_id=project_id, section="runs")
 
     @app.get("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}")
     def evidence(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         data = store.get_attempt_evidence(project_id, run_id, attempt_id)
         link = f'<p><a href="/projects/{show(project_id)}/runs/{show(run_id)}">실행 결과</a></p>'
-        return _page("저장 증거", link + evidence_detail(data), user=user)
+        return _page("저장 증거", link + evidence_detail(data), user=user, project_id=project_id, section="runs")
 
     @app.get("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/state-readbacks")
     def attempt_state_readbacks(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         saved = attempt_recovery_history(store, project_id, run_id, attempt_id)
-        return _page("서명 상태 조회 이력", recovery_history(project_id, run_id, attempt_id, saved), user=user)
+        return _page("서명 상태 조회 이력", recovery_history(project_id, run_id, attempt_id, saved),
+                     user=user, project_id=project_id, section="runs")
 
     @app.post("/projects/{project_id}/runs/{run_id}/attempts/{attempt_id}/preference-retry")
     def request_attempt_preference_retry(project_id: str, run_id: str, attempt_id: str, user: str = Depends(require_user)):

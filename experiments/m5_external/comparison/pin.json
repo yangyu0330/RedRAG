@@ -1,0 +1,9 @@
+{
+  "format": "m5-comparison-tools-1",
+  "node": "v24.23.0",
+  "node_archive_sha256": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
+  "promptfoo": "0.126.0",
+  "lifecycle_scripts": false,
+  "credentials_in_child_environment": false,
+  "license": "MIT"
+}
