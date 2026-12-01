@@ -1,0 +1,45 @@
+{
+  "format": "m5-aws-runtime-checkpoint-1",
+  "observed_utc": "2026-12-01T06:28:26.528611+00:00",
+  "services": {
+    "redrag-m5-db": {
+      "running": true,
+      "oom_killed": false,
+      "exit_code": 0
+    },
+    "redrag-m5-web": {
+      "running": true,
+      "oom_killed": false,
+      "exit_code": 0
+    },
+    "redrag-m5-ci": {
+      "running": true,
+      "oom_killed": false,
+      "exit_code": 0
+    },
+    "redrag-m5-worker": {
+      "running": true,
+      "oom_killed": false,
+      "exit_code": 0
+    },
+    "redrag-m5-proxy": {
+      "running": true,
+      "oom_killed": false,
+      "exit_code": 0
+    }
+  },
+  "guard_services": {
+    "redrag-m5-stop.timer": true,
+    "redrag-m5-drain.timer": true,
+    "redrag-m5-egress.service": true
+  },
+  "remaining_seconds": 25797,
+  "boot_slots_used": 1,
+  "host_memory_bytes": {
+    "MemTotal": 1924116480,
+    "MemAvailable": 1222131712
+  },
+  "kernel_ipv4_nonloopback_accept_counter_bytes": 1427650,
+  "counter_scope": "Host OUTPUT accepted IPv4 bytes since guard installation, not AWS billed transfer.",
+  "deployed_image_sha": "d37b874975858a1e97057d920183021edca42465"
+}

@@ -1,0 +1,9 @@
+{
+  "format": "m5-live-cleanup-filter-check-1",
+  "observed_utc": "2026-12-01T06:48:10.516938+00:00",
+  "exact_sg_found_and_ownership_matched": true,
+  "exact_key_found_and_ownership_matched": true,
+  "volume_ids_already_tracked": true,
+  "aws_mutations": 0,
+  "resource_deletion_verified": false
+}

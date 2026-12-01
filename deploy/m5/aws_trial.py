@@ -23,11 +23,20 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 REGION='us-east-1'
 PROFILE='personal'
 AMI='ami-06091221e434950ae'
+AWS_DEADLINE=None
 
 
 def aws(*args):
     environment={**os.environ,'AWS_CLI_OUTPUT_ENCODING':'UTF-8','AWS_CLI_FILE_ENCODING':'UTF-8'}
-    result=subprocess.run(['aws','--profile',PROFILE,'--region',REGION,'--no-cli-pager',*args,'--output','json'],capture_output=True,timeout=60,env=environment)
+    timeout=60
+    if AWS_DEADLINE is not None:
+        remaining=AWS_DEADLINE-time.monotonic()
+        if remaining<=0:raise TimeoutError('AWS cleanup budget expired')
+        timeout=min(timeout,remaining)
+    try:
+        result=subprocess.run(['aws','--profile',PROFILE,'--region',REGION,'--no-cli-pager',*args,'--output','json'],capture_output=True,timeout=timeout,env=environment)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError('AWS operation unconfirmed: '+args[0]+'/'+args[1]) from None
     if result.returncode:
         # CLI stderr can contain account/target identifiers. Keep it only in the
         # protected local operator log, never in public evidence or exceptions.
@@ -245,10 +254,10 @@ def stop(root,record):
 def cleanup(root,record):
     # Approval is for the new trial resources; backups must already be copied
     # off-host and verified before destruction of the sole DB volume.
-    receipt=root/'independent-restore-verified.json'
-    proof=json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else {}
-    verified=proof.get('run')==record['run'] and proof.get('verified') is True and bool(proof.get('backup_sha256'))
     expired=time.time()>=record['deadline_unix'] and record['approval']['trial_data_at_deadline']=='terminate_and_delete'
+    receipt=root/'independent-restore-verified.json'
+    proof={} if expired else json.loads(receipt.read_text(encoding='utf-8')) if receipt.exists() else {}
+    verified=proof.get('run')==record['run'] and proof.get('verified') is True and bool(proof.get('backup_sha256'))
     if not verified and not expired and record.get('deployment_started'):
         raise ValueError('Independent backup restore evidence required')
     status(root,record);resources=record['resources']
@@ -258,35 +267,87 @@ def cleanup(root,record):
     print('Task instance termination requested; verify terminal state before deleting its key and security group')
 
 
+def exact_cleanup_resources(record):
+    """Find the ledger IDs even if tags drift; mismatch is never absence."""
+    resources=record['resources']
+    groups=aws('ec2','describe-security-groups','--filters','Name=group-id,Values='+resources['security_group'])['SecurityGroups'] if resources.get('security_group') else []
+    keys=aws('ec2','describe-key-pairs','--filters','Name=key-pair-id,Values='+resources['key_pair'])['KeyPairs'] if resources.get('key_pair') else []
+    if len(groups)>1 or len(keys)>1:raise ValueError('Ambiguous exact task resources')
+    for row in groups:
+        if (row.get('GroupId')!=resources['security_group'] or row.get('VpcId')!=record['vpc']
+                or row.get('GroupName')!=record['run'] or row.get('OwnerId')!=record['account']
+                or {'Key':'Trial','Value':record['run']} not in row.get('Tags',[])):
+            raise ValueError('Task security group ownership mismatch')
+    for row in keys:
+        if (row.get('KeyPairId')!=resources['key_pair'] or row.get('KeyName')!=record['run']
+                or {'Key':'Trial','Value':record['run']} not in row.get('Tags',[])):
+            raise ValueError('Task key ownership mismatch')
+    return groups,keys
+
+
 def finish(root,record):
     status(root,record)
     if record['resources'].get('instance') and record['observed_instance']['state']!='terminated':raise ValueError('Wait for termination first')
+    if record['resources'].get('instance') and record['observed_instance']['public_ip'] is not None:
+        raise ValueError('Wait for the task public IP to detach')
     resources=record['resources']
+    if resources.get('instance') and not resources.get('volumes'):
+        raise ValueError('Task EBS IDs are unconfirmed; do not mark cleanup complete')
     if resources.get('volumes'):
         remaining=aws('ec2','describe-volumes','--filters','Name=volume-id,Values='+','.join(resources['volumes']))['Volumes']
         if remaining:raise ValueError('Task EBS volumes remain; inspect the exact ledger IDs')
     # AWS refuses a still-attached security group. No other resource is touched.
-    groups=aws('ec2','describe-security-groups','--filters','Name=group-name,Values='+record['run'],'Name=vpc-id,Values='+record['vpc'],'Name=tag:Trial,Values='+record['run'])['SecurityGroups']
-    keys=aws('ec2','describe-key-pairs','--filters','Name=key-name,Values='+record['run'],'Name=tag:Trial,Values='+record['run'])['KeyPairs']
+    groups,keys=exact_cleanup_resources(record)
     if groups:aws('ec2','delete-security-group','--group-id',resources['security_group'])
     if keys:aws('ec2','delete-key-pair','--key-pair-id',resources['key_pair'])
+    groups,keys=exact_cleanup_resources(record)
+    if groups or keys:raise ValueError('Task SG/key deletion not yet confirmed')
     record['cleanup']['group_and_key_deleted_unix']=time.time();save(root/'ledger.json',record)
-    print('Task key and security group deleted; check ledger volume IDs for leftovers')
+    print('Exact task cleanup verified; resource checks recorded')
 
 
 def watchdog(root,record):
     # Run this in the current task's supervised long-running exec cell before
     # create. The guest's first-boot timer is an independent second mechanism.
+    watcher={'format':'redrag-trial-watchdog-1','pid':os.getpid(),'run':record['run'],
+        'deadline_unix':record['deadline_unix'],'started_unix':time.time(),'phase':'waiting_for_deadline'}
+    save(root/'watchdog-status.json',watcher)
+    print('Trial deadline watcher ready; original absolute deadline retained',flush=True)
     while time.time()<record['deadline_unix']:
         current=json.loads((root/'ledger.json').read_text(encoding='utf-8'))
         if current.get('cleanup',{}).get('group_and_key_deleted_unix'):
+            save(root/'watchdog-status.json',{**watcher,'phase':'already_verified','finished_unix':time.time()})
             print('Trial cleanup already verified; deadline watcher finished');return
         time.sleep(min(30,max(.01,record['deadline_unix']-time.time())))
-    for _ in range(10):
-        try:
-            record=json.loads((root/'ledger.json').read_text(encoding='utf-8'));cleanup(root,record)
-            print('Absolute trial deadline cleanup requested');return
-        except Exception:time.sleep(10)
+    # A successful terminate response is not proof of terminal state, deleted
+    # EBS, released IPv4, or removed task SG/key. Continue those exact checks.
+    global AWS_DEADLINE
+    prior=AWS_DEADLINE;until=time.monotonic()+600;AWS_DEADLINE=min(prior,until) if prior is not None else until
+    stage='status';category=None
+    try:
+        while True:
+            try:
+                record=json.loads((root/'ledger.json').read_text(encoding='utf-8'))
+                if record.get('cleanup',{}).get('group_and_key_deleted_unix'):
+                    save(root/'watchdog-status.json',{**watcher,'phase':'already_verified','finished_unix':time.time()});return
+                stage='status'
+                status(root,record)
+                phase=record.get('observed_instance',{}).get('state')
+                # The marker proves a request, not its effect. A stale marker
+                # must not suppress termination of a still-running/stopped VM.
+                if record['resources'].get('instance') and phase not in ('shutting-down','terminated'):
+                    stage='terminate';cleanup(root,record)
+                stage='finish'
+                finish(root,record)
+                save(root/'watchdog-status.json',{**watcher,'phase':'verified','finished_unix':time.time()})
+                print('Absolute trial deadline cleanup verified',flush=True);return
+            except Exception as error:
+                category=type(error).__name__
+                if time.monotonic()>=AWS_DEADLINE:break
+                time.sleep(min(10,max(.01,AWS_DEADLINE-time.monotonic())))
+    finally:AWS_DEADLINE=prior
+    save(root/'watchdog-status.json',{**watcher,'phase':'unconfirmed','last_stage':stage,
+        'error_category':category,'finished_unix':time.time()})
     raise RuntimeError('Deadline cleanup unconfirmed; inspect task ledger immediately')
 
 

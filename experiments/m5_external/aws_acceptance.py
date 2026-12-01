@@ -18,6 +18,17 @@ from experiments.m5_external.install import RUNTIME
 
 
 REPO = Path(__file__).resolve().parents[2]
+INGRESS_CHECKS = (
+    'unauthenticated_project_redirects_to_login', 'initial_fresh_login',
+    'received_cookie_jar_host_only_secure', 'own_project_authenticated',
+    'hsts_and_csp', 'credential_cookie_not_in_html',
+    'proxy_overwrites_untrusted_ingress_headers', 'foreign_origin_post_denied',
+    'denied_logout_preserves_session', 'missing_origin_post_denied',
+    'unmatched_host_404_without_workspace', 'browser_cookie_not_a_ci_credential',
+    'explicit_logout_completed', 'server_cookie_removed_from_jar',
+    'revoked_session_replay_denied', 'fresh_login_cookie_host_only',
+    'fresh_session_retains_owned_project', 'no_model_sends',
+)
 
 
 def save(path, value):
@@ -117,10 +128,16 @@ def outsider(root):
     with httpx.Client(base_url=url, trust_env=False, verify=True, follow_redirects=False, timeout=20) as client:
         if state_path.exists():
             state = json.loads(state_path.read_text(encoding='utf-8'))
-            client.cookies.update(state['cookies'])
+            response = client.post('/login', data={'username': 'm5-outsider',
+                                   'password': (root / 'outsider-password.txt').read_text(encoding='ascii')},
+                                   headers={'Origin': url})
+            if response.status_code != 303 or response.headers.get('location') != '/':
+                raise RuntimeError('Fresh outsider login unconfirmed')
             response = client.get(state['project_path'])
             if response.status_code != 200:
-                raise RuntimeError('Saved outsider session unavailable')
+                raise RuntimeError('Saved outsider project unavailable')
+            state['cookies'] = dict(client.cookies)
+            save(state_path, state)
             print('Separate HTTPS outsider project remains accessible to its owner')
             return
         password = (root / 'outsider-password.txt').read_text(encoding='ascii')
@@ -143,14 +160,107 @@ def outsider(root):
         print('Separate HTTPS outsider project created; cookie controls and readback passed; model sends: 0')
 
 
+def ingress(root):
+    """Actual HTTPS ingress/session negatives; independent of owner browser."""
+    before = after = None
+    state_path = root / 'acceptance/outsider.json'
+    state = json.loads(state_path.read_text(encoding='utf-8'))
+    url = origin(root)
+    checks, statuses = dict.fromkeys(INGRESS_CHECKS), {}
+    attempts_path = REPO / 'experiments/m5_external/results/aws-ingress-attempts.json'
+    attempts = json.loads(attempts_path.read_text(encoding='utf-8'))
+    number = len(attempts['attempts']) + 1
+    error = None
+    sentinel = 'redrag-m5-header-sentinel-not-a-secret'
+    try:
+        before = audit_count()
+        with httpx.Client(base_url=url, trust_env=False, verify=True, follow_redirects=False, timeout=20) as client:
+            def request(label, method, path, **kwargs):
+                response = client.request(method, path, **kwargs)
+                statuses[label] = response.status_code
+                return response
+            response = request('unauthenticated_project', 'GET', state['project_path'])
+            checks['unauthenticated_project_redirects_to_login'] = response.status_code == 303 and response.headers.get('location') == '/login'
+            # A fresh server cookie preserves secure/host-only attributes. A
+            # dict update would instead introduce an unscoped domain='' cookie.
+            password = (root / 'outsider-password.txt').read_text(encoding='ascii')
+            response = request('initial_fresh_login', 'POST', '/login', data={'username': 'm5-outsider', 'password': password}, headers={'Origin': url})
+            checks['initial_fresh_login'] = response.status_code == 303 and response.headers.get('location') == '/'
+            if not checks['initial_fresh_login']: raise RuntimeError('Fresh outsider login unavailable')
+            current = dict(client.cookies)
+            received = list(client.cookies.jar)
+            from urllib.parse import urlsplit
+            initial_header = response.headers.get('set-cookie', '')
+            checks['received_cookie_jar_host_only_secure'] = (len(received) == 1
+                and received[0].name == '__Host-redrag_session' and received[0].domain == urlsplit(url).hostname
+                and received[0].secure and not received[0].domain_specified and received[0].path == '/'
+                and all(value in initial_header for value in ('HttpOnly', 'Secure', 'SameSite=strict', 'Path=/'))
+                and 'domain=' not in initial_header.lower())
+            response = request('own_project', 'GET', state['project_path'])
+            checks['own_project_authenticated'] = response.status_code == 200
+            checks['hsts_and_csp'] = response.headers.get('strict-transport-security') == 'max-age=86400' and bool(response.headers.get('content-security-policy'))
+            checks['credential_cookie_not_in_html'] = all(value not in response.text for value in [*current.values(), password])
+            response = request('untrusted_proxy_headers', 'GET', '/login', headers={'Forwarded': 'for=' + sentinel + ';proto=http',
+                               'X-Forwarded-Host': 'evil.invalid', 'X-Forwarded-Proto': 'http'})
+            checks['proxy_overwrites_untrusted_ingress_headers'] = response.status_code == 200 and sentinel not in response.text
+            response = request('foreign_origin_logout', 'POST', '/logout', headers={'Origin': 'https://evil.invalid'})
+            checks['foreign_origin_post_denied'] = response.status_code == 403
+            checks['denied_logout_preserves_session'] = request('after_denied_logout', 'GET', state['project_path']).status_code == 200
+            response = request('missing_origin_project', 'POST', '/projects', data={'name': 'must-not-be-created'})
+            checks['missing_origin_post_denied'] = response.status_code == 403
+            response = request('unmatched_host', 'GET', '/login', headers={'Host': 'evil.invalid'})
+            checks['unmatched_host_404_without_workspace'] = response.status_code == 404 and '프로젝트' not in response.text
+            response = request('ci_with_browser_cookie', 'GET', '/v1/ci/projects/missing/sequence/missing/report')
+            checks['browser_cookie_not_a_ci_credential'] = response.status_code == 401
+            old_cookie = '; '.join(name + '=' + value for name, value in current.items())
+            response = request('explicit_logout', 'POST', '/logout', headers={'Origin': url})
+            checks['explicit_logout_completed'] = response.status_code == 303 and response.headers.get('location') == '/login'
+            checks['server_cookie_removed_from_jar'] = not list(client.cookies.jar)
+            response = request('revoked_session_replay', 'GET', state['project_path'], headers={'Cookie': old_cookie})
+            checks['revoked_session_replay_denied'] = response.status_code == 303 and response.headers.get('location') == '/login'
+            response = request('final_fresh_login', 'POST', '/login', data={'username': 'm5-outsider', 'password': password}, headers={'Origin': url})
+            cookie = response.headers.get('set-cookie', '')
+            checks['fresh_login_cookie_host_only'] = (response.status_code == 303
+                and all(value in cookie for value in ('__Host-redrag_session=', 'HttpOnly', 'Secure', 'SameSite=strict', 'Path=/'))
+                and 'domain=' not in cookie.lower())
+            checks['fresh_session_retains_owned_project'] = request('fresh_session_project', 'GET', state['project_path']).status_code == 200
+            state['cookies'] = dict(client.cookies)
+            save(state_path, state)
+    except Exception as exc:
+        error = type(exc).__name__
+    finally:
+        try: after = audit_count()
+        except Exception: error = 'ModelAuditUnavailable'
+        if before is not None and after is not None:
+            checks['no_model_sends'] = after == before
+        else: error = error or 'ModelAuditUnavailable'
+    delta = {key: after[key] - before[key] for key in before} if before is not None and after is not None else None
+    result = {'format': 'm5-aws-ingress-session-checks-1', 'recorded_utc': datetime.now(timezone.utc).isoformat(),
+              'attempt': number, 'checks': checks, 'http_statuses': statuses,
+              'passed': sum(value is True for value in checks.values()), 'total': len(INGRESS_CHECKS),
+              'completed': sum(value is not None for value in checks.values()), 'error_category': error,
+              'outcome': 'harness_error' if error else 'passed' if all(value is True for value in checks.values()) else 'checks_failed',
+              'source_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              'model_audit_delta': delta,
+              'additional_model_sends': delta['send_started'] if delta is not None else None,
+              'limits': 'General HTTPS/CSRF/session negatives only; cross-project source/nonce, worker/API body sentinel and restore remain separate.'}
+    save(root / ('acceptance/ingress-attempt' + str(number).zfill(2) + '.json'), result)
+    attempts['attempts'].append(result)
+    save(attempts_path, attempts)
+    save(REPO / 'experiments/m5_external/results/aws-ingress-session-checks.json', result)
+    print('Actual AWS HTTPS ingress/session checks: ' + str(result['passed']) + '/' + str(result['total']))
+    if error or not all(value is True for value in checks.values()): raise RuntimeError('AWS ingress/session check failed; preserve all results') from None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['preregister', 'outsider', 'initial-proof'])
+    parser.add_argument('command', choices=['preregister', 'outsider', 'initial-proof', 'ingress'])
     parser.add_argument('--directory', required=True, type=Path)
     args = parser.parse_args()
     if args.command == 'preregister': preregister(args.directory.resolve())
     elif args.command == 'outsider': outsider(args.directory.resolve())
-    else: initial_proof(args.directory.resolve())
+    elif args.command == 'initial-proof': initial_proof(args.directory.resolve())
+    else: ingress(args.directory.resolve())
 
 
 if __name__ == '__main__': main()

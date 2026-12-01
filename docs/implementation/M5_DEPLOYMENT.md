@@ -10,9 +10,13 @@ deploy/m5/Dockerfile은 digest 고정 Python3.12·Docker CLI와 uv0.9.30/locked 
 
 AWS 생성은 aws_trial.py plan→사용자의 구체 승인→watchdog/create→status 순서다. 앱 준비 전 mark-deployment를 기록한다. 승인 전 plan만 AWS 읽기를 수행한다. immutable launch payload, 첫 부팅 기한/egress, partial creation reconciliation은 [비용 계획](M5_AWS_COSTS.md)을 따른다. bootstrap.sh는 승인된 절대 기한과 origin을 받는다. certificate.sh는 pinned Certbot5.10의 IP/shortlived 플래그를 사용한다. 실제 공개 CA 발급은 승인 후에만 수행한다. source archive/릴리스 SHA를 instance에 기록하며 AWS credential을 VM에 복사하지 않는다.
 
+로컬 watchdog은 ready/run/deadline/PID를 ignored 상태 파일에 기록한다. 절대 기한에 종료를 요청한 뒤 각 AWS timeout에 남은600초 예산을 전달해 VM terminal·알려진 EBS IDs 부재·publicIP 미연결·exact SG/key 부재까지 확인한다. 잔존/통신/소유권 불명은 완료로 표시하지 않고 단계와 고정 오류 분류를 남긴다. 만료 전에는 독립 복원 증거가 필요하며, 승인된 만료 삭제는 손상된 receipt 때문에 막히지 않는다. [실제 watcher 교체](../../experiments/m5_external/results/aws-watchdog-replacement.json)는 새 대기/생존을 확인한 뒤 이전 정확한 프로세스만 종료했다. 종료 동작의 모의 반례8개와 [실제 exact filter 읽기](../../experiments/m5_external/results/aws-cleanup-filter-check.json)를 구분한다. 최종 AWS 삭제는 아직 미실행이다.
+
 실제 Ubuntu24.04/aarch64·Docker29.1.3·Compose2.40.3에서 build/migrate/서비스 기동을 확인했다. source archive SHA256는 `e6be0c17ad297853be1890cd01c2a2ea1260f501ac141dfe598633290c80c2ca`이고 VM에서도 대조했다. Let's Encrypt YE1 IP SAN 인증서는 공개 trust store로 검증했으며 초기 만료는 2026-12-07 21:00:26 GMT다. 인증서 수명과 승인된 VM 가동 기간은 별개다. VM/EBS는 2026-12-01 **22:38:24 KST 이전**에 정리한다.
 
 Windows 운영자는 ignored trial locator의 경로를 `deploy/m5/remote.py --directory`에 전달한다. pin은 AWS 인증 console fingerprint↔ED25519 scan을 대조하며 이후 SSH/SCP/tunnel은 strict known_hosts만 사용한다. run은 root0600 임시 script로 완전히 전달한 뒤 stdin을 닫아 실행한다. 임의 원격 stdout은 보호된 로컬 로그에만 보존한다. owner/outsider 암호와 독립 backup key도 stdout에 표시하지 않고 보호된 ignored 파일로 직접 받는다.
+
+배포 후 별도 outsider 테스트 계정의 일반 HTTPS client로 [ingress/session18개](../../experiments/m5_external/results/aws-ingress-session-checks.json)를 확인했다. 쿠키 재로딩 harness 실패와 재검증은 [전 시도](../../experiments/m5_external/results/aws-ingress-attempts.json)에 보존한다. owner 실제 브라우저·프로젝트 간 source/nonce·worker/원시 body sentinel 전체 흐름을 이 부분 검사로 대신하지 않는다.
 
 ## 공개 경계
 
@@ -29,6 +33,8 @@ deployment CLI의 migrate/readiness/add-user/reset-user/등록/worker/drain/back
 drain은 파일 flag와 PG exclusive admission lock으로 새 예약/claim/apply를 막고 기존 cancel·상태 복구는 허용한다. claim의 create/detail/lease는 한 PG transaction이다. backup은 실제 대상 PG의 cluster identity와 loopback port를 대조하고 admission/vault locks 아래 원래 pg_dump를 수집한다. **dump8MiB/암호화 archive16MiB** 지원, pipe 수집 중 상한을 적용한다. AES-GCM 외부 암호화에 DB dump와 vault keys를 함께 넣고 별도의 backup key는 독립 로컬에 보존한다.
 
 restore는 **새 빈 DB**에서만 single-transaction pg_restore를 실행한다. DB를 바꾸기 전에 새 attempt/dump digest intent를 atomic rename+parent fsync로 기록한다. 사용자·소유권은 유지하되 모든 세션/비밀번호/legacy owner/CI credential/control proof를 철회하고 같은 transaction에 sanitation marker를 기록한다. intent·baseline·DB marker가 모두 일치해야 다음 단계로 갈 수 있다. 중간 실패는 quarantine을 유지하고 새 깨끗한 DB에서 재시도한다. 오래된 인증을 되살리는 rollback을 하지 않는다.
+
+실제 AWS backup을 받을 별도 로컬 Linux 환경은 `.venv/Scripts/python.exe -m experiments.m5_external.aws_restore prepare --directory <ignored-trial-directory>`로 준비했다. 고정 배포 archive에서 build한 amd64 image와 새 전용 볼륨/PG55455를 사용하며 기존 이름이 있으면 덮어쓰지 않는다. [준비 근거](../../experiments/m5_external/results/aws-independent-restore-preparation.json)의 application schema는 empty다. **아직 실제 AWS backup/키를 이 환경에 가져와 복원한 것은 아니며**, 백업·현재 native readback·인증 철회·quarantine/reconcile/resume의 실제 검증을 추가해야 한다.
 
 기존 web/CI/worker·native 관리자 쓰기를 운영자가 중단하고, 독립 최신 enrollment와 서명된 nonce/readback으로 모든 declared native space의 현재 baseline·digest·generation·effect를 검산한다. 복원 DB에 기록이 없는 operation B도 current inventory에 남으면 차단한다. writers-file은 실제 service status를 수집한 **운영자 확인**이며 자동 분산 fencing은 아니다. reconcile 뒤에도 admission은 닫혀 있고, 운영자 비밀번호 재설정→명시 resume→worker 재시작을 요구한다. 백업 이후 유실된 실행은 PASS로 만들지 않는다.
 

@@ -1,0 +1,124 @@
+{
+  "format": "m5-aws-ingress-attempts-1",
+  "attempts": [
+    {
+      "attempt": 1,
+      "recorded_utc": "2026-12-01T06:27:34.847823+00:00",
+      "outcome": "harness_error",
+      "error_category": "httpx.CookieConflict",
+      "source_sha256": "2171de45c2bc5f6d1aea6fe355353bc90aba41ae2297fbd3ce5f5055927b8f25",
+      "individual_checks": "Not persisted before serialization failure; do not assign pass counts.",
+      "model_audit_delta": {
+        "send_started": 0,
+        "response_received": 0,
+        "response_unconfirmed": 0
+      },
+      "scope": "Separate outsider HTTPS client; owner browser unchanged."
+    },
+    {
+      "format": "m5-aws-ingress-session-checks-1",
+      "recorded_utc": "2026-12-01T06:30:22.520867+00:00",
+      "attempt": 2,
+      "checks": {
+        "unauthenticated_project_redirects_to_login": true,
+        "initial_fresh_login": true,
+        "received_cookie_jar_host_only_secure": true,
+        "own_project_authenticated": true,
+        "hsts_and_csp": true,
+        "credential_cookie_not_in_html": true,
+        "proxy_overwrites_untrusted_ingress_headers": true,
+        "foreign_origin_post_denied": true,
+        "denied_logout_preserves_session": true,
+        "missing_origin_post_denied": true,
+        "unmatched_host_404_without_workspace": true,
+        "browser_cookie_not_a_ci_credential": true,
+        "explicit_logout_completed": true,
+        "server_cookie_removed_from_jar": true,
+        "revoked_session_replay_denied": true,
+        "fresh_login_cookie_host_only": true,
+        "fresh_session_retains_owned_project": true,
+        "no_model_sends": true
+      },
+      "http_statuses": {
+        "unauthenticated_project": 303,
+        "initial_fresh_login": 303,
+        "own_project": 200,
+        "untrusted_proxy_headers": 200,
+        "foreign_origin_logout": 403,
+        "after_denied_logout": 200,
+        "missing_origin_project": 403,
+        "unmatched_host": 404,
+        "ci_with_browser_cookie": 401,
+        "explicit_logout": 303,
+        "revoked_session_replay": 303,
+        "final_fresh_login": 303,
+        "fresh_session_project": 200
+      },
+      "passed": 18,
+      "total": 18,
+      "error_category": null,
+      "outcome": "passed",
+      "source_sha256": "c2ec973b751a2b7564913599600e3b4d492c477edffbc56bbca565d9b6018d40",
+      "model_audit_delta": {
+        "send_started": 0,
+        "response_received": 0,
+        "response_unconfirmed": 0
+      },
+      "additional_model_sends": 0,
+      "limits": "General HTTPS/CSRF/session negatives only; cross-project source/nonce, worker/API body sentinel and restore remain separate."
+    },
+    {
+      "format": "m5-aws-ingress-session-checks-1",
+      "recorded_utc": "2026-12-01T06:31:33.109942+00:00",
+      "attempt": 3,
+      "checks": {
+        "unauthenticated_project_redirects_to_login": true,
+        "initial_fresh_login": true,
+        "received_cookie_jar_host_only_secure": true,
+        "own_project_authenticated": true,
+        "hsts_and_csp": true,
+        "credential_cookie_not_in_html": true,
+        "proxy_overwrites_untrusted_ingress_headers": true,
+        "foreign_origin_post_denied": true,
+        "denied_logout_preserves_session": true,
+        "missing_origin_post_denied": true,
+        "unmatched_host_404_without_workspace": true,
+        "browser_cookie_not_a_ci_credential": true,
+        "explicit_logout_completed": true,
+        "server_cookie_removed_from_jar": true,
+        "revoked_session_replay_denied": true,
+        "fresh_login_cookie_host_only": true,
+        "fresh_session_retains_owned_project": true,
+        "no_model_sends": true
+      },
+      "http_statuses": {
+        "unauthenticated_project": 303,
+        "initial_fresh_login": 303,
+        "own_project": 200,
+        "untrusted_proxy_headers": 200,
+        "foreign_origin_logout": 403,
+        "after_denied_logout": 200,
+        "missing_origin_project": 403,
+        "unmatched_host": 404,
+        "ci_with_browser_cookie": 401,
+        "explicit_logout": 303,
+        "revoked_session_replay": 303,
+        "final_fresh_login": 303,
+        "fresh_session_project": 200
+      },
+      "passed": 18,
+      "total": 18,
+      "completed": 18,
+      "error_category": null,
+      "outcome": "passed",
+      "source_sha256": "c6cf5e89955b009171905922366171059b83f16bef0ad5c6c9fb1a1bf0a260ba",
+      "model_audit_delta": {
+        "send_started": 0,
+        "response_received": 0,
+        "response_unconfirmed": 0
+      },
+      "additional_model_sends": 0,
+      "limits": "General HTTPS/CSRF/session negatives only; cross-project source/nonce, worker/API body sentinel and restore remain separate."
+    }
+  ]
+}

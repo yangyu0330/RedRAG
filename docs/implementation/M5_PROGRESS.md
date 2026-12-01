@@ -18,6 +18,26 @@ Windows의 승인 JSON CP949 해석 실패는 AWS 생성 전에 발생했고 UTF
 
 보호된 owner 암호 파일을 사용자에게 로컬 경로로 안내하고 실제 Chrome HTTPS 로그인 화면에서 인증 수동 제어를 요청했다. 반환 전 브라우저를 조작하지 않는다. 별도의 outsider 테스트 계정은 일반 HTTPS form 요청으로 별도 프로젝트를 만들었으며 Secure/HttpOnly/SameSite strict/__Host cookie와 자기 프로젝트 조회를 확인했다. 이는 브라우저 owner 흐름이나 아직 수행하지 않은 프로젝트 간 거부 시험을 대신하지 않는다.
 
+## 사용자 인증 대기 중 독립 작업
+
+main `a881a978bb4a81b58f4768e2bb66eefefb9ba23d`에 실제 초기 배포와 Windows 운영 도구를 일반 push했다. [정확한 원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46589723556)는 **336개/231.196초·skip0**, policy example·모든 step 성공이다. 배포된 image는 여전히 d37b874이며 이 기록 커밋을 재배포했다고 쓰지 않는다.
+
+별도 outsider HTTPS client 음성 시험의 첫 시도는 저장 cookie dict를 httpx jar에 재주입하면서 빈 domain cookie와 서버의 host-only cookie가 중복돼 `CookieConflict`로 중단됐다. 개별 체크가 마지막 직렬화 전에 보존되지 않았으므로 통과 수를 재구성하지 않았다. [전 시도](../../experiments/m5_external/results/aws-ingress-attempts.json)에 harness_error·개별 결과 미수집·실측 모델 audit delta0을 남겼다. 제품 cookie의 Domain 결함으로 보고하지 않는다.
+
+지정 **Astra01/gpt-6-astra/xhigh** 읽기 전용 후속은 설치된 httpx0.28.1의 합성 재현9/9와 제품에 Domain 설정이 없음을 확인했다. 빈 jar에서 새 로그인하고 서버 cookie만 사용하며, replay는 이번 시도의 유효했던 세션에서 추출하는 최소 수정을 채택했다. attempt02 실제18/18, 이후 고정 전체18개/미실행null·완료수·audit조회 실패 시 미측정을 보존하고 수신 cookie host/name/path/Secure/HttpOnly/SameSite까지 검산한 [attempt03 실제18/18](../../experiments/m5_external/results/aws-ingress-session-checks.json)이 통과했다. Origin 누락/외부403, 잘못된 Host404, browser cookie만으로 CI401, logout 뒤 이전 세션303/login, 새 세션 자기 프로젝트200을 확인했다. 추가 모델 전송0이며 owner 브라우저는 건드리지 않았다. 프로젝트 간 source/nonce·원시 body의 worker/API/DB/backup sentinel 전체 시험은 별도 미완료다.
+
+[실제 VM 상태](../../experiments/m5_external/results/aws-runtime-checkpoint.json)에서 서비스5개 running/OOMKilled false, 종료/drain/egress guard active, boot slot1을 읽었다. 메모리 available 약1.22GB, guard 설치 이후 비loopback IPv4 ACCEPT counter1,427,650bytes였다. 이 kernel counter를 AWS 과금 전송량으로 환산하지 않는다. [독립 복원 준비](../../experiments/m5_external/results/aws-independent-restore-preparation.json)는 정확한 배포 archive로 새 amd64 image·별도 로컬 볼륨/PG55455를 만들고 redrag schema가 없는 빈 DB임을 확인했다. 기존 시험 DB/볼륨은 보존했다. **이는 AWS backup을 실제 복원한 증거가 아니다.**
+
+## 절대 기한 뒤 실제 정리 확인 보강
+
+기존 watcher는 terminate 요청 응답 뒤 반환하여 EBS/IP/SG/key 최종 확인이 메인 후속에 의존했다. **Astra02/gpt-6-astra/xhigh**에 a881a978 이후 해당 diff를 읽기 전용 검토시켰다. 요청 marker만으로 실제 running/stopped 상태를 무시하는 경우, 손상된 backup receipt가 승인된 만료 삭제를 막는 경우, tag 검색0을 exact resource 부재로 오해하는 경우, 여러60초 API로 총 확인 시간을 넘기는 반례를 채택했다.
+
+종료 시각을 유지하며 이후600초의 monotonic 확인 예산을 각 AWS CLI timeout에 연결했다. 실제 상태가 running/stopped면 재종료하고 shutting-down/terminated면 EBS·IP·exact SG/key를 확인한다. 만료 전 백업 복원 증거 보호를 유지하고, 승인된 만료 경로는 손상 receipt를 읽지 않는다. 알려진 volume ID 누락·ID/name/VPC/account/Trial tag 불일치·통신 실패·삭제 뒤 잔존은 완료 표식 없이 미확정이다. timeout 오류에는 argv/private ID를 출력하지 않는다.
+
+실제 cleanup/finish와 모의 AWS를 연결한 응답 유실·stale marker·IP/EBS 지연, 만료 전/후 손상 receipt, tag drift·삭제 응답 뒤 잔존·volume ID 누락,600초 실패·각 API 잔여 timeout 및 기존 guard 시험 **8개/0.676초·skip0**를 통과했다. Astra02 재검토는 남은 차단 결함을 찾지 못했지만 실제 AWS 삭제를 실행한 것은 아니다. [실제 exact-ID filter/소유권 읽기](../../experiments/m5_external/results/aws-cleanup-filter-check.json)는 SG/key 각1개를 확인했고 AWS mutation0이다.
+
+[실제 watcher 교체](../../experiments/m5_external/results/aws-watchdog-replacement.json)에서는 새 watcher의 ready·run/deadline·생존을 확인한 뒤 PID/시작시각/명령행/실행파일이 일치하는 이전 task watcher만 종료했다. guest timer·절대 종료시각을 유지했다. 최종 AWS VM/EBS/IP/SG/key 삭제와 실제 비용은 기한 전 완료 시 또는 기한에 따로 확인한다.
+
 ## 후속 실제 연동·판정 수정
 
 native ACL 결함/복원은 일반 native UI/API까지 적용한 source patch이며 upstream 취약점이 아니다. F1/F2/F6 cohort03/04 각18응답, F6 cohort05 9응답과 초기 bootstrap/pilot10을 합해 로컬 실제 모델 응답55회다. 모든 중단도 보존했다. cohort01의 PG exit2는 cgroup OOM 근거 없이 crash recovery 뒤 정상화됐으므로 원인을 확정하지 않았다. cohort02는 queued planned-source case의 기존 DB 제약과 충돌해 migration037·allow/deny/F2 실제 PG 경로 시험으로 고쳤다.

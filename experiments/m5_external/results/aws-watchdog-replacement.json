@@ -1,0 +1,14 @@
+{
+  "prior_process_terminated": true,
+  "prior_process_identity_checked": true,
+  "format": "m5-live-watchdog-replacement-1",
+  "mock_guard_tests": 8,
+  "same_run": true,
+  "same_absolute_deadline": true,
+  "final_cleanup_tested_on_aws": false,
+  "new_process_alive": true,
+  "termination_deadline_utc": "2026-12-01T13:38:24.0000000+00:00",
+  "observed_utc": "2026-12-01T06:50:11.9592982+00:00",
+  "new_ready": true,
+  "guest_timer_unchanged": true
+}

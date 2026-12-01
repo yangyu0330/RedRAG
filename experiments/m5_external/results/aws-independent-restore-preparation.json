@@ -1,0 +1,17 @@
+{
+  "format": "m5-independent-restore-preparation-1",
+  "created_utc": "2026-12-01T06:24:24.438395+00:00",
+  "release_sha": "d37b874975858a1e97057d920183021edca42465",
+  "source_archive_sha256": "e6be0c17ad297853be1890cd01c2a2ea1260f501ac141dfe598633290c80c2ca",
+  "environment": "local Docker Linux amd64, separate from AWS VM/EBS",
+  "files_volume": "redrag-m5-aws-restore-files",
+  "database_container": "redrag-m5-aws-restore-db",
+  "checks": {
+    "clean_application_database": true,
+    "database_port": 55455,
+    "migrations_applied": false
+  },
+  "actual_aws_backup_restored": false,
+  "additional_model_sends": 0,
+  "observed_image_architecture": "amd64"
+}
