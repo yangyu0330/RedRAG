@@ -38,7 +38,7 @@ from redrag.service.web_sequence_views import FIELDS,sequence_list,sequence_deta
 from redrag.service.store import Store, StoreError
 from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
-from redrag.service.web_identity_views import identity_target, identity_targets
+from redrag.service.web_identity_views import CREDENTIAL_FILE_JS, identity_target, identity_targets
 from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
 from redrag.service.web_layout import WORKSPACE_CSS, login_page, page as _page
 from redrag.service.web_observation_views import profile_detail, profiles_view
@@ -235,6 +235,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     @app.get("/archive-upload.js")
     def upload_script():
         return PlainTextResponse(UPLOAD_JS, media_type="text/javascript")
+
+    @app.get("/credential-file.js")
+    def credential_file_script():
+        return PlainTextResponse(CREDENTIAL_FILE_JS, media_type="text/javascript")
 
     @app.get("/login")
     def sign_in():

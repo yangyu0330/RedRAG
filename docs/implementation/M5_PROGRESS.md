@@ -4,6 +4,10 @@
 
 ## 최신 상태: AWS HTTPS 배포·본 수용 진행 중 (2026-12-01)
 
+후속 실제 운영 검증에서 AWS worker 장애·복구·같은 조건의 새 F6, 두 소유자 간 격리, HTTPS CI 실행/상한/중복·복합 scope 재사용 거부를 확인했다. vault 회전·DB/API/CI/worker 재기동 뒤 결과를 보존했고, 실제 암호화 백업을 VM 밖의 새 PG55455로 복원했다. 복원된 소유권·결과6개·vault14개, 옛 인증 철회, 최신 원장/서명 baseline 대조와 새 정상 F6 3회가 통과했다. 원래 서비스는 복원 쪽 writer 정지 뒤 재개했다. 현재까지 원래 고정 기준 이후 새 모델 전송20/60이며, 그중3회는 독립 복원 worker가 공개 HTTPS RAG 대상으로 실행했다. 상세 기계 판독 근거는 후속 기록에서 연결한다. 새 브라우저 프로젝트를 만들었으며 전체 normal/defect/fixed 흐름·최종 백업·AWS 정리는 남아 있다.
+
+계정 등록에 **기존 토큰 텍스트 파일 입력 보조**를 추가했다. 브라우저만 파일을 읽고 기존 password 필드 하나를 제출하며 서버 파서·vault·신분 확인 경로는 유지한다. 파일 크기/ASCII/서버 길이 제한, 읽기 중 제출·다중 선택·수동 편집·reset 경합을 검사한다. 별도 업로드 API·자동 제출·파일명/토큰 출력은 없다. 고정 Node24.23.0의 `credential_file_checks.cjs` 이벤트13개와 기존 계정/인증 PostgreSQL 검사3개/6.835초·skip0이 통과했다. 새 기능은 실제 브라우저 계정 등록과 새 릴리스 배포로 추가 검증한다.
+
 실제 제3자 앱의 F1/F2/fresh-F6 정상·명시적 결함·수정 cohort와 무료 B0/B1/R verdict replay를 완료했다. [앱](M5_EXTERNAL_RAG.md), [비교](M5_COMPARISON.md), [22개 배포 리허설](M5_DEPLOYMENT.md), [비용/종료 구성](M5_AWS_COSTS.md)을 따른다. 아래 초기 상태 문단은 당시 기록이며 현재 계정 조회 상태를 대체하지 않는다.
 
 기존 personal AWS 인증과 credit·가격·관련 자원을 읽었으며, 사용자가 크레딧 우선·8시간·사용료USD1·예비현금1,000원·기한 VM/EBS 삭제를 승인했다. **실제 AWS 단일 t4g.small에 공개 CA HTTPS 배포를 시작했다.** 배포 SHA `d37b874975858a1e97057d920183021edca42465`, [해당 원격 CI](https://github.com/yangyu0330/RedRAG/actions/runs/46584035077)는 **336개/167.789초·skip0** 성공이다. [초기 배포 근거](../../experiments/m5_external/results/aws-initial-deployment.json)와 [실행 전 manifest](../../experiments/m5_external/results/aws-acceptance-manifest.json)를 보존했다. 새 프로젝트 전체 흐름·AWS 경유 실제 RAG·장애/독립 복원·정리는 아직 미완료이며 이 시점의 AWS 추가 모델 호출은0이다. #100/#102는 기술 근거로 종료했고 #10/#21/#99/#101은 열려 있다.

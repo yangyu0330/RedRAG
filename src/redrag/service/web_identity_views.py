@@ -104,7 +104,68 @@ def identity_target(project_id: str, target_id: str, target: dict) -> str:
             <label>정책 개정<input name="policy_revision" required maxlength="128"></label>
             <label>계정 ID<input name="identity_id" required maxlength="128"></label>
             <label>Bearer 토큰<input name="credential" type="password" required maxlength="4096" autocomplete="off"></label>
+            <label>기존 토큰 파일 (선택)<input type="file" accept=".txt,text/plain" data-credential-file></label>
+            <p class="muted">토큰을 직접 입력하거나 텍스트 파일에서 불러오세요. 파일은 브라우저에서만 읽고, 계정 등록을 누르면 토큰이 서버로 전송됩니다.</p>
+            <p role="status" aria-live="polite" data-credential-file-status></p>
             <button class="button-primary" type="submit">계정 등록</button>
           </form>
         </section>
-      </div>"""
+      </div><script src="/credential-file.js" defer></script>"""
+
+
+CREDENTIAL_FILE_JS = r'''
+"use strict";
+document.querySelectorAll("[data-credential-file]").forEach((picker) => {
+  const form = picker.closest("form");
+  const credential = form.elements.namedItem("credential");
+  const submit = form.querySelector('button[type="submit"]');
+  const status = form.querySelector("[data-credential-file-status]");
+  let generation = 0;
+  let pending = false;
+  const cancel = () => {
+    generation += 1;
+    pending = false;
+    picker.value = "";
+    submit.disabled = false;
+    credential.setCustomValidity("");
+    status.textContent = "";
+  };
+  credential.addEventListener("input", cancel);
+  form.addEventListener("reset", cancel);
+  form.addEventListener("submit", (event) => {
+    if (pending) event.preventDefault();
+  });
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0];
+    if (!file) return;
+    const attempt = ++generation;
+    pending = true;
+    submit.disabled = true;
+    credential.value = "";
+    credential.setCustomValidity("토큰 파일을 읽고 있습니다.");
+    status.textContent = "파일을 읽고 있습니다.";
+    try {
+      if (file.size < 1 || file.size > 8192) throw new Error("invalid credential file");
+      const raw = await file.text();
+      if (attempt !== generation) return;
+      if (!/^[\x00-\x7f]*$/.test(raw)) throw new Error("invalid credential file");
+      const value = raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
+      if (!/^[!-~]{1,4096}$/.test(value)) throw new Error("invalid credential file");
+      credential.value = value;
+      credential.setCustomValidity("");
+      status.textContent = "토큰을 불러왔습니다. 계정 등록을 눌러 저장하세요.";
+    } catch (_) {
+      if (attempt !== generation) return;
+      credential.value = "";
+      credential.setCustomValidity("유효한 ASCII 토큰 텍스트 파일을 선택하거나 직접 입력하세요.");
+      status.textContent = "파일을 읽지 못했습니다. 8KiB 이하의 ASCII 텍스트와 공백 없는 1~4096자 토큰을 사용하세요.";
+    } finally {
+      if (attempt === generation) {
+        pending = false;
+        submit.disabled = false;
+        picker.value = "";
+      }
+    }
+  });
+});
+'''
