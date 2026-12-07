@@ -1,5 +1,14 @@
 # RedRAG
 
+> **English Overview**
+>
+> **RedRAG** is a web service and evidence-based regression testing framework for **RAG (Retrieval-Augmented Generation) document authorization security**. Developers connect their own RAG chatbot API and real test accounts to verify whether restricted documents leak across six security test families (**F1–F6**: RBAC/org access control, collection/version model-input restrictions, indirect prompt injection, citation/source provenance leakage, cross-account cache reuse, and post-revocation staleness), inspect signed execution evidence, apply fixes, and re-run identical regression comparisons (including JSON/JUnit CI reports).
+>
+> - **Stack:** Python 3.12 (`uv`), PostgreSQL, LangChain observer + language-agnostic JSON contracts, Docker, CI/JUnit reporting
+> - **Status:** Local web UI, app/account/policy/source registration, F1–F6 execution paths, persistent recovery, remediation guidance, side-by-side diff comparisons, and CI report contracts implemented and verified.
+
+---
+
 **개발자가 자신의 RAG 챗봇을 연결해 문서 접근·사용 정책의 준수 여부를 검사하고, 위반 증거를 확인한 뒤 수정·재검사하는 웹서비스.**
 
 개발동아리에서 진행하는 개인 6개월 프로젝트다. 첫 공개 결과물은 외부 개발자가 배포된 HTTPS 사이트에서 자기 앱 연결부터 정책 등록·검사·증거 확인·수정 후 재검사까지 수행할 수 있는 제품이다. 샘플은 체험·판정기 검증에 사용한다.
