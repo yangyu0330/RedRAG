@@ -203,6 +203,9 @@ def restore(runtime,config_file,path,key_file,container='redrag-m5-db'):
     completed=subprocess.run(['docker','exec','-i','--user','postgres',container,'pg_restore','-U',user,'-d',database,'-p',port,
         '--single-transaction','--exit-on-error','--no-owner','--no-privileges'],input=dump,capture_output=True,timeout=90)
     if completed.returncode:raise StoreError('backup_unavailable')
+    # A backup may predate the SDK tables. Bring it forward before invalidating
+    # all sessions and device approvals while the restored DB is quarantined.
+    runtime.store.migrate()
     config_path=Path(config_file);config=json.loads(config_path.read_text());permissions=config_path.stat()
     key_directory=config_path.parent/('restored-keys-'+secrets.token_hex(8));key_directory.mkdir(mode=0o700)
     if hasattr(os,'chown'):os.chown(key_directory,permissions.st_uid,permissions.st_gid)
@@ -229,6 +232,9 @@ def restore(runtime,config_file,path,key_file,container='redrag-m5-db'):
         from redrag.service.admission import close_admission
         close_admission(db)
         db.execute('DELETE FROM redrag.web_sessions')
+        db.execute("DELETE FROM redrag.web_user_recovery")
+        db.execute("UPDATE redrag.guided_devices SET state='revoked',token_hash=NULL")
+        db.execute("UPDATE redrag.guided_runs SET status='cancelled',updated_at=clock_timestamp() WHERE status='waiting'")
         # Password and legacy owner-token revocations after T0 are unknown.
         # Preserve users/ownership but require an explicit operator reset.
         for user in db.execute('SELECT username FROM redrag.web_users').fetchall():

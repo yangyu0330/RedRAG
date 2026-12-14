@@ -4,6 +4,7 @@
 !src
 !src/**
 !deploy
+!deploy/build_sdk.py
 !deploy/m5
 !deploy/m5/Dockerfile
 !deploy/m5/Dockerfile.dockerignore

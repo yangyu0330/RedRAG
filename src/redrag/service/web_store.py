@@ -65,6 +65,46 @@ class WebStore:
                 (salt,encoded,username)).fetchone()
             if row is None:raise StoreError('not_found')
             db.execute('DELETE FROM redrag.web_sessions WHERE username=%s',(username,))
+            db.execute('DELETE FROM redrag.web_user_recovery WHERE username=%s',(username,))
+            self._revoke_devices(db, username)
+
+    @staticmethod
+    def _revoke_devices(db, username):
+        db.execute("""
+            UPDATE redrag.guided_devices SET state='revoked', token_hash=NULL
+            WHERE project_id IN (SELECT project_id FROM redrag.web_projects WHERE username=%s)
+        """, (username,))
+        db.execute("""
+            UPDATE redrag.guided_runs SET status='cancelled', updated_at=clock_timestamp()
+            WHERE status='waiting'
+            AND project_id IN (SELECT project_id FROM redrag.web_projects WHERE username=%s)
+        """, (username,))
+
+    def enroll(self, username: str, password: str, *, recovery: str | None = None) -> str:
+        """Create or recover a workspace user. Return a new single-use recovery value once."""
+        username = _username(username)
+        salt = secrets.token_bytes(16)
+        encoded = _password_hash(_password(password), salt)
+        code = secrets.token_urlsafe(32)
+        try:
+            with self._store._connect() as db:
+                if recovery is None:
+                    db.execute("INSERT INTO redrag.web_users VALUES (%s,%s,%s)", (username, salt, encoded))
+                    db.execute("INSERT INTO redrag.web_user_recovery VALUES (%s,%s)", (username, _token_hash(code)))
+                else:
+                    row = db.execute("""
+                        UPDATE redrag.web_user_recovery SET recovery_hash=%s
+                        WHERE username=%s AND recovery_hash=%s RETURNING 1
+                    """, (_token_hash(code), username, _token_hash(recovery))).fetchone()
+                    if not row:
+                        raise StoreError("invalid_recovery")
+                    db.execute("UPDATE redrag.web_users SET password_salt=%s,password_hash=%s WHERE username=%s",
+                               (salt, encoded, username))
+                    db.execute("DELETE FROM redrag.web_sessions WHERE username=%s", (username,))
+                    self._revoke_devices(db, username)
+        except errors.UniqueViolation:
+            raise StoreError("user_exists") from None
+        return code
 
     def login(self, username: str, password: str) -> str | None:
         try:

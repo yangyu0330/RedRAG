@@ -199,6 +199,7 @@ class Store:
             "037_planned_source_launches.sql",
             "038_deployment_admission.sql",
             "039_restore_sanitation.sql",
+            "040_guided_workspace.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)

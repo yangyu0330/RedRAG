@@ -1,0 +1,217 @@
+"""Explicitly enabled HTTPS developer onboarding. No direct access to local SDK ledgers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from html import escape
+from io import BytesIO
+from importlib.resources import files
+import json
+from pathlib import Path
+import re
+from threading import BoundedSemaphore
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from redrag.service.guided_store import GuidedStore
+from redrag.service.login_limits import reserve_login
+from redrag.service.store import StoreError
+from redrag.service.web_forms import read_form
+from redrag.service.web_layout import page
+from redrag.service.web_store import SESSION_SECONDS
+
+
+@dataclass(frozen=True)
+class SetupBundle:
+    wheel: Path
+    certificate: str | None = None
+
+    def __post_init__(self):
+        if (not self.wheel.is_file() or not re.fullmatch(r"redrag-[0-9a-z.]+(?:\+sdk\.[a-f0-9]{16})?-py3-none-any\.whl", self.wheel.name)
+                or not 0 < self.wheel.stat().st_size <= 16 * 1024 * 1024
+                or self.certificate is not None and (not self.certificate.startswith("-----BEGIN CERTIFICATE-----")
+                                                       or "PRIVATE" in self.certificate)):
+            raise ValueError("invalid_sdk_bundle")
+
+    @property
+    def command(self):
+        return f'python -m pip install "./{self.wheel.name}[linked]"'
+
+    def archive(self, origin, project):
+        if not re.fullmatch("[0-9a-f]{32}", project):
+            raise StoreError("invalid_configuration")
+        data = BytesIO()
+        if self.certificate is None:
+            from redrag.service.ingress import WebIngress
+            config = dict(version="redrag-https-1", project=project, origin=WebIngress(origin).origin)
+        else:
+            if (not re.fullmatch(r"https://127\.0\.0\.1:[1-9][0-9]{3,4}", origin)
+                    or not 1024 <= int(origin.rsplit(":", 1)[-1]) <= 65535):
+                raise StoreError("invalid_configuration")
+            config = dict(version="redrag-loopback-1", project=project, origin=origin, ca=self.certificate)
+        with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("redrag-project.json", json.dumps(config))
+            archive.write(self.wheel, self.wheel.name)
+            template = files("redrag.sdk").joinpath("linked_template.py").read_text("utf8")
+            archive.writestr("redrag_integration.py", template.replace("PROJECT_ID_PLACEHOLDER", project))
+            archive.writestr("README.txt", "앱의 Python 3.12 환경에서 이 폴더를 열고 순서대로 실행합니다.\n"
+                             + self.command + "\npython -m redrag.sdk connect --no-browser\n"
+                             + "사이트에서 연결 번호를 확인한 뒤 승인하세요.\n"
+                             + "redrag_integration.py를 열고 기존 테스트 함수와 연결하세요.\n"
+                             + "project.preview(**request)로 보내기 전에 별칭과 누락 항목을 확인할 수 있습니다.\n"
+                             + f"{origin}/projects/{project}/start\n")
+        return data.getvalue()
+
+
+def linked_guide():
+    return page("내 챗봇 연결 준비", """
+        <div class="stack"><section class="panel"><h2>내 앱에서 기존 테스트를 실행할 수 있나요?</h2>
+        <p>Python 3.12, HTTPX의 비스트리밍 응답과 원본 문서를 사용하는 개발용 챗봇부터 지원합니다.
+        확인한 조합은 Python 3.12.10, LangChain Core 1.8.1, HTTPX 0.28.1입니다.</p>
+        <ul class="sdk-notes"><li>본인이 관리하는 테스트 앱에서 로그인한 사용자를 확인할 수 있어야 합니다.</li>
+        <li>문서 ID와 버전이 있는 원본 목록, 정상 질문과 정답을 준비하세요. 정답 표식은 질문에 없고 허용 문서 한 버전에만 있어야 합니다.</li>
+        <li>계정 비교에는 권한이 다른 두 계정, 버전 비교에는 같은 문서의 구판과 최신판이 필요합니다.</li>
+        <li>모델 요청은 system 문맥과 user 질문 한 쌍입니다. 콜백만 있는 앱과 스트리밍 응답은 지원 범위 밖입니다.</li></ul>
+        <details><summary>가입 전 확인할 전송 범위</summary>
+        <p>사이트에는 테스트와 로그인 신분·조직의 별칭, 문서 ID·버전·조각 ID, 질문과 설정·초기 상태의 지문,
+        문서 사용 단계와 정상 답변 확인 결과가 전달됩니다. 별칭에는 실명이나 이메일을 쓰지 마세요.</p>
+        <p>질문, 답변, 문서 원문, 앱 소스와 앱의 로그인 정보는 보내지 않습니다.
+        개발 환경에서 기존 모델을 호출하므로 평소와 같은 비용이 발생할 수 있습니다.
+        검사는 생성 후 30일간 조회하며 프로젝트에서 기기별로 삭제할 수 있습니다.</p></details>
+        <details><summary>아직 자동 테스트가 없다면</summary>
+        <p>개발용 챗봇에 로그인한 뒤 평소 답이 분명한 질문 하나를 보내세요. 허용된 문서 한 버전에만 있는
+        짧은 답변을 고르고 이 요청을 같은 조건에서 반복할 수 있게 준비하세요. 설치 파일에 Python 연동 예시가 있습니다.</p>
+        <p>앱 내부를 연결할 수 없으면 URL이나 과거 기록만으로 권한 확인 이후의 문서 사용을 판정하지 않습니다.</p></details>
+        <h2>처음부터 재검사까지</h2>
+        <ol class="sdk-notes"><li>사이트 가입 후 프로젝트를 만들고 앱 환경에서 연결 도구를 설치합니다.</li>
+        <li>기존 테스트를 실행해 준비 기록을 보내고 별도 권한표로 검사 기준을 승인합니다.</li>
+        <li>앱에서 같은 테스트를 실행합니다. 허용된 계정의 정상 답변도 확인합니다.</li>
+        <li>문제가 보이면 사용 단계와 조치를 확인하고 수정 전 기록을 선택합니다.</li>
+        <li>앱을 수정하고 새 빌드 버전으로 같은 테스트를 실행해 전후 차이를 봅니다.</li></ol>
+        <p>챗봇을 외부에 공개할 필요가 없습니다. 앱에서 SDK가 이 사이트로 연결합니다.
+        기기를 승인할 때 터미널의 사이트 주소와 연결 번호를 확인하세요.</p>
+        <div class="action-group"><a class="button button-primary" href="/">프로젝트로 이동</a>
+        <a href="/signup">처음이라면 가입하기</a></div></section></div>""")
+
+
+def _registration(recover, error=""):
+    heading = "계정 복구" if recover else "RedRAG 가입"
+    target = "/recover" if recover else "/signup"
+    notice = f'<p class="error" role="alert">{escape(error)}</p>' if error else ""
+    extra = ('<label>가입할 때 보관한 복구 코드<input name="recovery" type="password" autocomplete="off" required></label>'
+             '<p>이전 로그인과 앱 연결을 해제합니다. 진행 중인 검사는 취소되며 기존 결과는 보관됩니다.</p>') if recover else ""
+    return page(heading, f"""<section class="panel linked-entry">
+        <p>RedRAG 사이트에서 사용할 계정입니다. 챗봇의 테스트 계정은 앱에서 확인합니다.</p>
+        {notice}<form action="{target}" method="post">
+        <label>사용자 이름<input name="username" required autocomplete="username" maxlength="64"
+          pattern="[A-Za-z0-9][A-Za-z0-9_.\\-]*" placeholder="영문·숫자로 시작하는 별칭"></label>
+        {extra}<label>새 비밀번호<input name="password" type="password" required minlength="12" maxlength="256"
+        autocomplete="new-password" placeholder="12자 이상"></label>
+        <label>비밀번호 확인<input name="confirm" type="password" required autocomplete="new-password"></label>
+        <button class="button-primary">{heading}</button></form>
+        <a href="/login">로그인으로 돌아가기</a></section>""", status=400 if error else 200)
+
+
+def _json_unique(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError
+    return value
+
+
+async def _payload(request):
+    if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+        raise ValueError
+    content = bytearray()
+    async for block in request.stream():
+        if len(content) + len(block) > 262144:
+            raise ValueError
+        content.extend(block)
+    value = json.loads(content, object_pairs_hook=_json_unique)
+    if type(value) is not dict:
+        raise ValueError
+    return value
+
+
+def _app_request(guided, action, project, token, payload):
+    if action == "pair" and set(payload) == {"public_key"}:
+        return guided.pair(project, token, payload["public_key"])
+    if action == "status" and not payload:
+        return {"state": guided.pair_status(project, token)}
+    if action == "begin" and set(payload) == {"sample"}:
+        return guided.begin(project, token, payload["sample"])
+    if action == "finish" and set(payload) == {"case", "account", "request", "packet"}:
+        return guided.finish(project, token, payload["case"], payload["account"], payload["request"], payload["packet"])
+    if action == "report" and set(payload) == {"run"}:
+        return guided.app_report(project, token, payload["run"])
+    raise StoreError("invalid_request")
+
+
+def install_linked(app, store, workspace, require_user, cookie_name, ingress, bundle):
+    from redrag.service.web_guided import install_guided
+    guided = GuidedStore(store)
+    slots = BoundedSemaphore(2)
+    router = APIRouter()
+
+    @router.get("/signup")
+    def signup():
+        return _registration(False)
+
+    @router.get("/recover")
+    def recovery():
+        return _registration(True)
+
+    def enroll(fields, recover, previous):
+        if not slots.acquire(blocking=False):
+            return PlainTextResponse("잠시 뒤 다시 시도하세요.", status_code=429)
+        try:
+            if not reserve_login(store, fields["username"].lower()):
+                return PlainTextResponse("1분 뒤 다시 시도하세요.", status_code=429)
+            if fields["password"] != fields["confirm"] or len(fields["password"]) < 12:
+                return _registration(recover, "12자 이상의 비밀번호를 두 칸에 똑같이 입력하세요.")
+            try:
+                code = workspace.enroll(fields["username"], fields["password"], recovery=fields.get("recovery"))
+            except StoreError:
+                return _registration(recover, "사용자 이름과 복구 코드를 확인하세요." if recover else
+                                     "사용할 수 없는 이름입니다. 영문·숫자로 시작하는 다른 별칭을 입력하세요.")
+            workspace.logout(previous)
+            token = workspace.login(fields["username"], fields["password"])
+        finally:
+            slots.release()
+        response = page("복구 코드를 보관하세요", f"""<section class="panel linked-entry">
+            <p>비밀번호를 잊었을 때 한 번 쓸 수 있습니다. 이 화면을 나가면 다시 표시되지 않습니다.</p>
+            <code class="linked-recovery">{escape(code)}</code>
+            <p>개인 암호 관리자에 보관하세요. 챗봇 코드나 공유할 검사 기록에는 넣지 마세요.</p>
+            <a class="button button-primary" href="/">보관했습니다 · 프로젝트로 이동 →</a></section>""")
+        if token:
+            response.set_cookie(cookie_name, token, httponly=True, secure=True, samesite="strict",
+                                path="/", max_age=SESSION_SECONDS)
+        return response
+
+    @router.post("/signup")
+    @router.post("/recover")
+    async def register(request: Request):
+        recover = request.url.path == "/recover"
+        keys = {"username", "password", "confirm"} | ({"recovery"} if recover else set())
+        fields = await read_form(request, keys)
+        return await run_in_threadpool(enroll, fields, recover, request.cookies.get(cookie_name))
+
+    @router.post("/app-link/{project_id}/{action}")
+    async def from_app(request: Request, project_id: str, action: str):
+        auth = request.headers.getlist("authorization")
+        if request.cookies or len(auth) != 1 or not re.fullmatch("Bearer [a-f0-9]{64}", auth[0]):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        try:
+            data = await _payload(request)
+            return await run_in_threadpool(_app_request, guided, action, project_id, auth[0][7:], data)
+        except StoreError as exc:
+            return JSONResponse({"error": exc.code}, status_code=409)
+        except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
+            return JSONResponse({"error": "invalid_sample"}, status_code=400)
+
+    app.include_router(router)
+    install_guided(app, guided, workspace, require_user, ingress, bundle)
+    return guided

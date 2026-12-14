@@ -8,6 +8,23 @@ from redrag.service.settings import DeploymentSettings
 
 
 @dataclass(frozen=True)
+class LoopbackTLS:
+    """A dedicated, directly terminated HTTPS listener for an isolated local workspace."""
+
+    port: int
+
+    @property
+    def origin(self):
+        return f"https://127.0.0.1:{self.port}"
+
+    def accepts(self, request):
+        return bool(request.client and request.client.host == "127.0.0.1"
+                    and request.scope.get("scheme") == "https"
+                    and request.headers.getlist("host") == [f"127.0.0.1:{self.port}"]
+                    and not any(h in request.headers for h in ("forwarded", "x-forwarded-proto", "x-forwarded-host")))
+
+
+@dataclass(frozen=True)
 class WebIngress:
     """TLS is terminated by one trusted, non-public upstream peer.
 

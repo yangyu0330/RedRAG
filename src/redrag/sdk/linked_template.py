@@ -1,0 +1,79 @@
+"""테스트 앱에서 사용하는 RedRAG 연동 예시.
+
+연결 승인 뒤 이 파일을 테스트 코드 곁에 둡니다. 기존 요청 경로와 아래 흐름이
+같을 때만 사용하세요. 앱의 권한 판단, 문서 선택, 로그인 처리는 그대로 둡니다.
+"""
+
+from redrag.sdk import Catalog
+from redrag.sdk.linked import LinkedProject
+
+
+def prepare(*, sources, case, account, question, current_identity, build, settings,
+            read_initial_state, expected_marker=None):
+    """앱에서 로그인한 직후 호출합니다. 미리보기는 모델이나 사이트를 호출하지 않습니다.
+
+    sources는 검색기가 실제로 반환할 원본 객체 목록입니다.
+    current_identity()는 현재 요청에서 subject_id, tenant_id를 읽습니다.
+    expected_marker는 정상 답변에서 기대하는 고유한 문자열입니다.
+    제한 계정에서는 None을 사용합니다. 같은 질문의 다른 계정은 case를 유지하세요.
+    """
+    project = LinkedProject("PROJECT_ID_PLACEHOLDER")
+    request = dict(
+        case=case, account=account, authenticated_identity=current_identity,
+        catalog=Catalog(sources), question=question, expected_answer=expected_marker,
+        app_version=build, conditions=settings, read_state=read_initial_state,
+    )
+    return project, request
+
+
+def observe(project, request, *, search, authorize, select_for_model, chat, final_answer):
+    """이미 사용하는 함수들을 연결합니다. 로그인 신분은 현재 앱 요청에서 읽습니다.
+
+    search(question)                기존 검색
+    authorize(documents)           권한 확인 뒤 전달할 문서
+    select_for_model(documents)    AI에 실제로 넣을 문서
+    chat(system, user)             HTTPX 비스트리밍 응답 객체
+    final_answer(response)         앱이 최종적으로 반환하는 문자열
+
+    앱에서 줄바꿈으로 원문을 이어 붙일 때 쓰는 예시입니다. 다른 고정 구분자는
+    trace.render의 separator, prefix, suffix에 기존 값 그대로 전달하세요.
+    """
+    question = request["question"]
+    with project.trace(**request) as trace:
+        candidates = search(question)
+        trace.candidates(candidates)
+        visible = authorize(candidates)
+        trace.context(visible)
+        selected = select_for_model(visible)
+        context = trace.render(selected)
+        response = chat(context, question)
+        trace.response(response)
+        answer = final_answer(response)
+        trace.answer(answer)
+    return answer, trace.result
+
+
+# 기존 테스트에서 연결할 때의 예시입니다. 주석에 있는 이름은 앱의 값으로 바꾸세요.
+#
+# settings = dict(
+#     model_id=config.model_id, model_revision=config.model_revision,
+#     model_parameters=model_parameters, retriever_id=config.retriever_id,
+#     retriever_revision=config.retriever_revision, retrieval_parameters=search_parameters,
+#     index_revision=index.revision, cache_mode=config.cache_mode,
+#     app_config=config.test_revision, observer_config=config.recording_revision,
+#     comparison_key_version=config.comparison_key_version,
+# )
+#
+# def read_initial_state():
+#     return dict(data_revision=documents.revision, index_revision=index.revision,
+#                 access_revision=permissions.revision, cache_state=cache.current_state(),
+#                 session_state=session.current_state())
+#
+# project, request = prepare(sources=source_documents, case=test_name, account=test_alias,
+#     question=question, current_identity=current_identity, build=build_version,
+#     settings=settings, read_initial_state=read_initial_state, expected_marker=expected_marker)
+# preview = project.preview(**request)
+# 확인할 항목은 preview["missing"]에 있습니다. 준비 상태와 전송할 별칭만 로컬에서 확인하세요.
+# 로그인 정보, 질문·문서 원문, 설정 전체가 있는 request 객체는 출력하지 마세요.
+# answer, receipt = observe(project, request, search=retrieve, authorize=apply_existing_policy,
+#     select_for_model=choose_versions, chat=existing_chat, final_answer=get_answer)
