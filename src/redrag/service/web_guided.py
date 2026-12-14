@@ -11,7 +11,8 @@ from redrag.sdk.questions import drafts
 from redrag.service.guided_coverage_views import coverage_panel
 from redrag.service.guided_inventory import inputs
 from redrag.service.guided_inventory_views import catalog_page, inventory_summary
-from redrag.service.guided_ordinary_views import runner_panel
+from redrag.service.guided_ordinary import BUSY
+from redrag.service.guided_ordinary_views import can_queue, runner_panel
 from redrag.service.guided_plan import decisions
 from redrag.service.guided_questions import question_page
 from redrag.service.guided_run_views import history, run_view, stage_for
@@ -131,7 +132,7 @@ with project.trace(**request) as trace:
     answer = get_answer(response)
     trace.answer(answer)''')
     return f"""<section class="panel">
-        <p class="sdk-overline">기기 연결 완료 · 아직 검사 전</p>
+        <p class="sdk-overline">기기 연결 완료 · 연동 방법</p>
         <h2>내 앱의 기존 테스트를 연결하세요</h2>
         <p>내려받은 <code>redrag_integration.py</code>를 열고 기존 테스트의 함수와 연결하세요.
         앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.
@@ -372,6 +373,8 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
             content = _install(base, bundle, data["devices"])
         elif not data["tests"]:
             content = _instructions(project_id)
+            if data["runner"] or data["catalog"]:
+                content = f'<details class="panel"><summary>연동 코드와 설치 파일 다시 보기</summary>{content}</details>'
         else:
             content = ""
             for test in data["tests"]:
@@ -384,11 +387,24 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
                                 '수정 전후 비교는 위의 검사 기록을 선택하세요.</p>' + prepared + '</details>')
                 content += prepared
             content += f'<details class="panel"><summary>내 앱에 테스트를 더 연결하기</summary>{_instructions(project_id)}</details>'
-        message = ("새 연결 요청을 기다리고 있습니다." if not data["active"] else
-                   "앱의 새 기록이 도착하면 자동으로 갱신됩니다." if data["tests"] else "첫 준비 요청을 기다리고 있습니다.")
+        message = "앱의 새 기록이 도착하면 자동으로 갱신됩니다."
+        if not data["active"]:
+            message = "새 연결 요청을 기다리고 있습니다."
+        elif not data["tests"] and can_queue(data["runner"]):
+            message = "앱이 연결됐습니다. 준비 질문을 실행한 뒤 검사 기준을 정하세요."
+        elif not data["tests"] and not data["runner"]:
+            message = "첫 준비 요청을 기다리고 있습니다."
         runner = runner_panel(base, data["runner"]) if data["active"] else ""
-        body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, stamp, message=message) + runner
-                + inventory_summary(base, data) + content + _privacy() + _devices(base, data))
+        inventory = inventory_summary(base, data)
+        if data["tests"] and not (data["runner"] and data["runner"]["phase"] in BUSY):
+            # After preparation, lead with the policy decision instead of another billable request.
+            panels = content + runner + inventory
+        elif data["catalog"] and not data["runner"]:
+            panels = inventory + runner + content
+        else:
+            panels = runner + inventory + content
+        body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, stamp, message=message)
+                + panels + _privacy() + _devices(base, data))
         return _page(user, project_id, row["display_name"], f'<div class="stack">{body}</div>')
 
     app.include_router(router)

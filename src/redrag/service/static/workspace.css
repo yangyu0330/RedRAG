@@ -574,7 +574,11 @@ pre {
 .sdk-flow .muted { font-family: var(--ui); font-size: .9rem; }
 .sdk-notes { padding-left: 1.25rem; color: var(--secondary); }
 .sdk-notes li + li { margin-top: .5rem; }
-.page-content .sdk-rules { max-width: none; }
+.page-content :is(.sdk-rules, form.sdk-inventory, form[data-question-form], form.linked-choice) { max-width: none; }
+:is(.sdk-rules, form.sdk-inventory, form[data-question-form]) > .panel { width: 100%; }
+.sdk-runner p:last-child { margin-bottom: 0; }
+.sdk-runner .muted { font-size: .9rem; }
+.sdk-runner .linked-choice > div { min-width: 0; flex: 1 1 16rem; }
 .sdk-rules p, .sdk-rules [role=status]:empty { margin: 0; }
 .sdk-rules details a { margin: .6rem 0; display: inline-block; }
 .sdk-rules [data-sdk-csv-status]:not(:empty) { margin-top: .7rem; color: var(--red-text); }
@@ -682,6 +686,7 @@ details > .sdk-start { margin-top: 1rem; }
   .linked-summary,.linked-diff { grid-template-columns:minmax(0,1fr); }
   .linked-diff dt:not(:first-child) { margin-top:.6rem; }
   .linked-option .button { width:100%; justify-content:center; }
+  .sdk-runner .linked-choice button { width:100%; }
 }
 .login-intro > .button { margin-block: 1rem .2rem; }
 .login-intro > .help-link { display:inline-flex; margin-block:.3rem 1.15rem; }

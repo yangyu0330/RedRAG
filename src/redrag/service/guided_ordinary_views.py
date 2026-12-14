@@ -16,6 +16,10 @@ _STATE = {
 }
 
 
+def can_queue(data, run_id=None):
+    return bool(data and any(a["run"] == run_id and a["key"] for a in data["actions"]))
+
+
 def runner_panel(base, data, run_id=None):
     if not data:
         return """<details class="panel"><summary>웹에서 정상 질문 실행하기 · 실행기 연결 전</summary>
@@ -24,6 +28,9 @@ def runner_panel(base, data, run_id=None):
     actions = ""
     busy = data["phase"] in BUSY
     state = _STATE[data["phase"]]
+    ready = can_queue(data, run_id)
+    if ready and (data["phase"] == "idle" or data["phase"] == "finished" and data["run"] != run_id):
+        state = ""
     if data["phase"] in PENDING and data["run"] == run_id:
         actions = f"""<form method="post" action="{base}/ordinary/cancel">
             <input type="hidden" name="revision" value="{data["revision"]}">
@@ -56,10 +63,11 @@ def runner_panel(base, data, run_id=None):
     if not busy and not data["online"]:
         state += " 다시 실행하려면 앱에서 실행기를 시작하세요."
     label = "처리 중" if busy else "연결됨" if data["online"] else "연결 안 됨"
-    return f"""<section class="panel stack">
-        <div><p class="sdk-overline">앱 실행기 · {label}</p><h2>앱에서 승인한 정상 질문</h2>
-        <p role="status">{state}</p></div>
-        <p>한 번에 한 요청을 보냅니다. 앱에 설정한 모델 비용이 발생할 수 있습니다.
-        질문과 로그인 신분은 개발 환경에서 확인합니다. 비교 계정의 요청은 앱에서 직접 실행하세요.</p>
-        {actions}<span class="muted">이 실행기에 남은 요청 수 · {data["remaining"] if data["online"] else 0}건</span>
-        </section>"""
+    remaining = f' · 남은 요청 {data["remaining"]}건' if data["online"] else ""
+    heading = "앱에서 승인한 정상 질문" if run_id else "앱에서 승인한 준비 질문"
+    status = f'<p role="status">{state}</p>' if state else ""
+    cost = '<p>한 번에 한 건을 실행하며 모델 비용이 발생할 수 있습니다.</p>' if ready else ""
+    return f"""<section class="panel stack sdk-runner">
+        <div><p class="sdk-overline">앱 실행기 · {label}{remaining}</p><h2>{heading}</h2>
+        {status}{cost}</div>{actions}
+        <p class="muted">질문과 로그인 신분은 앱에서 확인하세요. 비교 계정의 요청은 앱에서 직접 실행합니다.</p></section>"""

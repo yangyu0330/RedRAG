@@ -42,7 +42,17 @@ def question_link(base, row):
         return '<p class="muted">정보를 확인하고 저장하면 문서별 일반 질문을 자동으로 만듭니다.</p>'
     count = len(row["selected_questions"])
     action = f"선택한 질문 {count}개 확인" if count else "추천 질문 고르기"
-    return f'<a href="{base}/questions" class="button button-primary">{action}</a>'
+    button = f'<a href="{base}/questions" class="button button-primary">{action}</a>'
+    if not count:
+        return button
+    try:
+        choices = selected(row["display"], row["selected_questions"])
+    except ValueError:
+        return button + '<p class="notice">추천 양식이 바뀌었습니다. 질문을 다시 선택하세요.</p>'
+    rows = "".join(f"<li>{show(q.doc_id)} · {show(q.version)} — {show(q.text)}</li>" for q in choices)
+    return button + f"""<details class="wide"><summary>웹에서 선택한 질문 초안 보기</summary>
+        <ul class="sdk-notes">{rows}</ul>
+        <p>앱에서 수정한 문장은 여기에 표시되지 않습니다. 실제 실행 문장은 앱에서 확인하세요.</p></details>"""
 
 
 def question_page(base, row, *, saved=False, error=False):
