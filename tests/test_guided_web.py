@@ -48,6 +48,7 @@ class GuidedWebCase(unittest.TestCase):
     def register(self):
         signup = self.post("/signup", username=self.name, password=self.password, confirm=self.password)
         self.assertEqual(signup.status_code, 200)
+        self.assertIn('<details class="linked-backup"><summary>복구 코드 보기', signup.text)
         self.backup = re.search('class="linked-recovery">([^<]+)', signup.text)[1]
         self.assertTrue(self.web.cookies.get("__Host-redrag_session"))
         self.assertIn("첫 챗봇 연결", self.web.get("/").text)
@@ -79,7 +80,11 @@ class GuidedWebTests(GuidedWebCase):
         self.register()
         self.assertEqual(self.client.get(self.base).status_code, 303)
         self.assertIn("연결 파일 받기", self.web.get(self.base).text)
-        with ZipFile(BytesIO(self.web.get(self.base + "/setup.zip").content)) as data:
+        download = self.web.get(self.base + "/setup.zip")
+        filename = f"redrag-{self.project[:8]}-setup.zip"
+        self.assertIn(filename, self.web.get(self.base).text)
+        self.assertEqual(download.headers["content-disposition"], f'attachment; filename="{filename}"')
+        with ZipFile(BytesIO(download.content)) as data:
             setup = json.loads(data.read("redrag-project.json"))
             self.assertEqual(set(setup), {"version","project","origin","ca"})
             self.assertEqual(setup["project"], self.project)
