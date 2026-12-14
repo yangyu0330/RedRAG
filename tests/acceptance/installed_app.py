@@ -35,15 +35,15 @@ def chat(context, question):
 def run(project_id, step):
     assert find_spec("fastapi") is None and find_spec("psycopg") is None
     assert find_spec("redrag.connector") is None
-    project = LinkedProject(project_id)
     if step == "catalog":
-        catalog = Catalog(ROWS)
-        data = project.preview_inventory(catalog, include_metadata=True, conditions=SETTINGS,
-                                         app={"name": "방문 안내 도우미", "description": "건물 이용과 시설 안내"})
+        project, data = integration.preview_app(
+            ROWS, settings=SETTINGS, project_metadata={"name": "방문 안내 도우미", "description": "건물 이용과 시설 안내"})
+        assert project.config["project"] == project_id and data["app"]["model"] == SETTINGS["model_id"]
         assert data["documents"][1]["title"] == ROWS[1]["title"]
         assert project.publish_inventory(data)["revision"] == 1
-        assert project.declare_features(catalog, app_version="v1", document_input=True, cache=False)["saved"]
+        assert project.declare_features(Catalog(ROWS), app_version="v1", document_input=True, cache=False)["saved"]
         return
+    project = LinkedProject(project_id)
     choices = integration.review_questions(project)
     assert len(choices) == 1 and choices[0].version == "v2" and "옥상 정원" in choices[0].text
     project, request = integration.prepare(

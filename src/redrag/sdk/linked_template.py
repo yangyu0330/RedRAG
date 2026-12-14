@@ -9,6 +9,17 @@ from redrag.sdk.linked import LinkedProject
 from redrag.sdk.ordinary import OrdinaryRunner, OrdinaryTest
 
 
+def preview_app(sources, *, project_metadata=None, settings=None):
+    """질문이나 테스트 계정 없이 앱과 문서의 표시 정보를 먼저 준비합니다.
+
+    sources는 검색 전 원본 목록입니다. project_metadata에는 기존 프로젝트 정보,
+    settings에는 앱 설정을 넘길 수 있습니다. 경로나 비밀값이 없는지 확인하세요.
+    원본 객체를 바꾸지 않고 개발 환경에서만 미리보기를 만듭니다.
+    """
+    project = LinkedProject("PROJECT_ID_PLACEHOLDER")
+    return project, project.preview_app(sources, project_metadata=project_metadata, settings=settings)
+
+
 def display_preview(project, request, app_labels):
     """제목과 설명을 공유할 때만 사용합니다. 공유할 정보를 직접 확인하세요.
 
@@ -112,6 +123,18 @@ def wait_for_web(project, request, *, max_calls=1, **app):
     OrdinaryRunner(project, [OrdinaryTest(request, run)], max_calls=max_calls).serve()
 
 
+# 질문을 만들기 전이라면 먼저 이 단계를 실행할 수 있습니다.
+# project, preview = preview_app(source_documents, project_metadata=app_info, settings=test_settings)
+# 필요하면 이 PC의 로컬 전용 Ollama로 빈 표시 항목만 제안받습니다.
+# from redrag.sdk.local_labels import local_labels
+# preview = local_labels(preview, document=(doc_id, version), excerpt=reviewed_excerpt,
+#                        groups=("이용 안내", "신청 절차"))
+# 공유할 내용을 직접 확인한 뒤에만 아래 호출을 사용하세요.
+# project.publish_inventory(preview)
+# 웹의 '가져온 정보 확인·수정'에서 저장하고 '추천 질문 고르기'를 완료한 뒤
+# choices = review_questions(project)
+# 문서와 버전, 질문을 검토하고 사용할 질문의 .text를 아래 question에 넣으세요.
+#
 # 기존 테스트에서 연결할 때의 예시입니다. 주석에 있는 이름은 앱의 값으로 바꾸세요.
 #
 # settings = dict(

@@ -94,6 +94,12 @@ def _install(base, bundle, pending):
 
 
 def _instructions(project):
+    discover = _snippet('''from redrag_integration import preview_app
+
+project, preview = preview_app(source_documents)
+# 개발 환경에서 이름, 설명, 그룹과 문서 버전을 확인하세요.
+# 확인한 뒤에만 아래 줄의 주석을 풀고 실행하세요.
+# project.publish_inventory(preview)''')
     prepare = _snippet(f'''from redrag.sdk import Catalog
 from redrag.sdk.linked import LinkedProject
 
@@ -133,11 +139,18 @@ with project.trace(**request) as trace:
     trace.answer(answer)''')
     return f"""<section class="panel">
         <p class="sdk-overline">기기 연결 완료 · 연동 방법</p>
-        <h2>내 앱의 기존 테스트를 연결하세요</h2>
-        <p>내려받은 <code>redrag_integration.py</code>를 열고 기존 테스트의 함수와 연결하세요.
-        앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.
-        웹에서 시작하려면 연동 예시의 <code>wait_for_web</code>에 검토한 정상 질문을 연결하세요.</p>
+        <h2>문서 정보로 질문을 먼저 받아 보세요</h2>
+        <p>내려받은 <code>redrag_integration.py</code>를 앱에서 불러오고
+        <code>source_documents</code>를 검색 전 원본 목록으로 바꾸세요.
+        질문이나 테스트 계정 없이 표시 정보를 미리 볼 수 있습니다.</p>
+        {discover}
+        <p>제목과 설명 등 공유할 정보만 남긴 뒤 목록을 보내세요.
+        이 화면에서 <strong>가져온 정보 확인·수정</strong>을 저장하면 추천 질문을 고를 수 있습니다.
+        앱에서 <code>project.selected_questions()</code>로 불러와 문서와 정상 답변을 확인하세요.</p>
         <a href="{_root(project)}/setup.zip" download>연동 예시와 설치 파일 다시 받기</a>
+        <details><summary>기존 질문이나 선택한 질문을 앱 테스트에 연결하기</summary>
+        <p>앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.
+        웹에서 시작하려면 연동 예시의 <code>wait_for_web</code>에 검토한 정상 질문을 연결하세요.</p>
         <p>아래 예시를 직접 쓸 때는 변수와 함수 이름을 실제 코드에 맞게 바꾸세요.</p>
         <h3>1. 검색 전 문서 원본</h3>{prepare}
         <details><summary>문서 제목과 앱 정보도 자동으로 채우기</summary>
@@ -166,7 +179,7 @@ with project.trace(**request) as trace:
         <h3>3. 테스트 실행</h3>
         <p>먼저 preview의 missing을 확인하세요. 미리보기는 모델을 호출하거나 정보를 전송하지 않습니다.
         준비가 끝나면 앱에서 평소 질문을 실행하세요. 계정 비교를 하려면 다른 계정으로도 실행합니다.
-        준비 기록이 도착하면 독립적인 권한 기준을 정할 수 있습니다.</p>
+        준비 기록이 도착하면 독립적인 권한 기준을 정할 수 있습니다.</p></details>
         </section>"""
 
 
@@ -393,14 +406,22 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
         elif not data["tests"] and can_queue(data["runner"]):
             message = "앱이 연결됐습니다. 준비 질문을 실행한 뒤 검사 기준을 정하세요."
         elif not data["tests"] and not data["runner"]:
-            message = "첫 준비 요청을 기다리고 있습니다."
+            catalog = data["catalog"]
+            if not catalog:
+                message = "기기를 승인했습니다. 앱에서 문서 정보를 가져오거나 기존 질문을 연결하세요."
+            elif not catalog["confirmed"]:
+                message = "앱에서 보낸 정보를 확인하고 저장하면 추천 질문이 준비됩니다."
+            elif not catalog["selected_questions"]:
+                message = "추천 질문을 고르거나 앱에서 기존 테스트를 실행하세요."
+            else:
+                message = "선택한 질문을 앱에서 확인한 뒤 정상 답변을 연결하세요."
         runner = runner_panel(base, data["runner"]) if data["active"] else ""
         inventory = inventory_summary(base, data)
         if data["tests"] and not (data["runner"] and data["runner"]["phase"] in BUSY):
             # After preparation, lead with the policy decision instead of another billable request.
             panels = content + runner + inventory
-        elif data["catalog"] and not data["runner"]:
-            panels = inventory + runner + content
+        elif not data["runner"]:
+            panels = inventory + content + runner
         else:
             panels = runner + inventory + content
         body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, stamp, message=message)
