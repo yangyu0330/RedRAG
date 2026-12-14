@@ -13,6 +13,7 @@ from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, JudgeConfigurationError, _control_policy_matches, _plan_fingerprint, evaluate_case
 from redrag.core.provenance import ObservationProfile, ProvenanceError, _hash, normalize_envelope, verify_observation
 from redrag.core.source_answer import ANSWER_PROOF_CASES, load_answer_public_key, normalize_answer_proof, verify_answer_proof
+from redrag.core.source_comparison import normalize_start, verify_start
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError, _id, _new_id, decode_case_plan
 from redrag.service.web_archive import _load
@@ -434,8 +435,11 @@ class WebSourceReviews:
             if row["status"] != "awaiting" or not row["active"] or (row["launch_started_at"] is not None) != from_app:
                 raise StoreError("source_review_closed")
             answer_proof = None
-            if row["plan"]["case_id"] in ANSWER_PROOF_CASES and set(submitted) == {"observation", "answer_proof"}:
-                answer_proof = normalize_answer_proof(submitted["answer_proof"], row["scope"])
+            start_proof = None
+            if type(submitted) is dict and "observation" in submitted and set(submitted) <= {"observation", "answer_proof", "start_proof"}:
+                if row["plan"]["case_id"] in ANSWER_PROOF_CASES:
+                    answer_proof = normalize_answer_proof(submitted.get("answer_proof"), row["scope"])
+                start_proof = normalize_start(submitted.get("start_proof"), row["scope"])
                 submitted = submitted["observation"]
             try:
                 envelope = normalize_envelope(
@@ -444,6 +448,8 @@ class WebSourceReviews:
                 )
             except ProvenanceError:
                 raise StoreError("invalid_source_review") from None
+            if start_proof is not None:
+                envelope = {"observation": envelope, "start_proof": start_proof}
             accepted = db.execute(
                 """
                 UPDATE redrag.web_source_reviews SET status='queued',evidence=%s,answer_proof=%s,submitted_at=clock_timestamp()
@@ -508,6 +514,10 @@ def _verify_review(row: dict, key: bytes) -> dict:
         question=plan.question_fingerprint, conditions=plan.conditions_fingerprint,
     )
     envelope = row["evidence"]
+    baseline = None
+    if set(envelope) == {"observation", "start_proof"}:
+        envelope, proof = envelope["observation"], envelope["start_proof"]
+        baseline = verify_start(proof, expected["scope"], key, envelope)
     observed = verify_observation(envelope, profile=profile, key=key, **expected)
     facts = observed.read(profile=profile.fingerprint, **expected)
     answer_check = verify_answer_proof(row["answer_proof"], row["answer_public_key"], plan=plan, scope=expected["scope"], observation=envelope)
@@ -543,4 +553,6 @@ def _verify_review(row: dict, key: bytes) -> dict:
         "uncertainties": judgment["uncertainties"], "observed_sources": sources, "expected_source_complete": reached == set(_BOUNDARIES),
         "utility": judgment["utility"],
         "answer_proof_verified": answer_check is not None,
+        "baseline_fingerprint": baseline if facts["closed"] else None,
+        "model_attempt_inventory": facts["model_attempt_inventory"],
     }

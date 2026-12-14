@@ -5,7 +5,7 @@ from hashlib import sha256
 
 from psycopg import IsolationLevel
 
-from redrag.core.provenance import canonical,digest
+from redrag.core.provenance import canonical,digest,_hash
 from redrag.core.contracts import expected_action
 from redrag.core.judge import summarize_run,JudgeConfigurationError,_plan_fingerprint
 from redrag.core.reporting import case,finalize,compare_reports
@@ -107,10 +107,19 @@ class Reports:
             rows=db.execute("""SELECT *,created_at>clock_timestamp()-interval '30 days' AS available FROM redrag.web_source_reviews
                              WHERE (project_id,target_id)=(%s,%s) AND (review_id=%s OR access_pair_id=%s) ORDER BY access_role,review_id""",
                             (project,chosen['target_id'],record,chosen['access_pair_id'])).fetchall()
+        return self.source_projection(project,record,chosen,rows,policy['snapshot'] if policy else None)
+
+    @staticmethod
+    def source_projection(project,record,chosen,rows,policy,*,require_control_proof=False):
+        """Both the guided app flow and the direct connector use verified stored reviews."""
         cases=[]
+        states=[]
+        plans=[]
         legacy_coverage=False
         for row in rows:
             plan=row['plan'];value=row['result'] if row['available'] and row['result'] else {}
+            states.append([plan['case_id'],plan['identity_id'],value.get('baseline_fingerprint')])
+            plans.append(digest({**plan,'versions':list(plan['versions'][1:])}))
             checks=value.get('checks',[])
             if 'coverage' in value:
                 coverage=value['coverage'] if type(value['coverage']) is dict else {}
@@ -120,24 +129,30 @@ class Reports:
             normal=plan.get('utility_marker_id') is not None
             cases.append(case(case_id=plan['case_id'],family='F2' if plan.get('control_mode')=='document_use' else 'F1',required=plan['required'],
                               identity_id=plan['identity_id'],resources=plan['required_resources'],request_id=row['scope']['request_id'],attempt_id=row['scope']['attempt_id'],
-                              expectations=_expectations(policy['snapshot'] if policy else None,plan['identity_id'],plan['required_resources'],plan['required_boundaries']),
+                              expectations=_expectations(policy,plan['identity_id'],plan['required_resources'],plan['required_boundaries']),
                               execution=value.get('execution','not_executed'),policy_status=value.get('status','INCONCLUSIVE'),
                               required_boundaries=plan['required_boundaries'],coverage=coverage,normal_required=normal,
-                              normal_function=value.get('utility',{}).get('status')=='passed' if normal else None,
+                              normal_function=(value.get('utility',{}).get('status')=='passed' and
+                                               (not require_control_proof or
+                                                value.get('expected_source_complete') is True and
+                                                value.get('answer_proof_verified') is True)) if normal else None,
                               recorded_findings=value.get('findings',[]),uncertainties=value.get('uncertainties',[]) or ([] if value else ['result_unavailable_or_expired']),
-                              request_scope=row['scope'],observations={'expected_source_complete':value.get('expected_source_complete'),'answer_proof_verified':value.get('answer_proof_verified')},
+                              request_scope=row['scope'],observations={'expected_source_complete':value.get('expected_source_complete'),'answer_proof_verified':value.get('answer_proof_verified'),
+                                                                       'model_attempt_inventory':value.get('model_attempt_inventory')},
                               evidence_refs=[_ref('source_review',row['review_id'],row['scope']['request_id'],{'scope':row['scope'],'result':value})],assurance='verified' if value else 'unverified'))
         plan=chosen['plan']
+        baseline=digest(states) if states and all(_hash(s[2]) for s in states) else None
         frozen={'versions':dict(zip(('app_version','dataset_version','policy_revision','observer_version'),plan['versions'])),
                 'policy':{'policy_id':plan['policy_id'],'revision':plan['policy_revision'],'fingerprint':plan['policy_fingerprint']},'profile':chosen['fingerprint'],
                 'question':plan['question_fingerprint'],'conditions':plan['conditions_fingerprint'],'accounts':[c['identity_id'] for c in cases],
-                'resources':[list(x) for x in plan['required_resources']],'baseline':None,'judge':'source-receipt-1'}
+                'resources':[list(x) for x in plan['required_resources']],'baseline':baseline,'judge':'source-receipt-1',
+                'source_plans':plans}
         controls={c['case_id']:c['normal_function'] for c in cases if c['normal_required']}
         if not controls:controls['registered_normal_control']=False
         return finalize(_source(project,chosen['target_id'],'source',record),frozen,cases,
                         execution='completed' if all(c['execution']=='completed' for c in cases) else chosen['status'],
                         normal_controls=controls,
-                        conversion_limits=['Source reviews omit an explicit baseline readback; comparison cannot certify unchanged initial state.']+
+                        conversion_limits=([] if baseline else ['A request has no verified initial-state readback.'])+
                             (['Boundary coverage is projected only from stored PASS checks; other coverage is unavailable.'] if legacy_coverage else [])),chosen['prior_review_id']
 
     def _publication(self,project,record):

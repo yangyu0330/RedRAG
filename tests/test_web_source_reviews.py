@@ -17,6 +17,8 @@ from experiments.m2_workspace.identity_app import IdentityHandler, MAPPING, iden
 from experiments.m2_workspace.saved_runs import FIXTURES
 from experiments.m2_workspace.source_review_fixture import signed_answer_proof, signed_fixture
 from redrag.core.provenance import ObservationProfile
+from redrag.core.source_comparison import capture_start
+from redrag.service.reports import Reports
 from redrag.service.secrets import SecretVault
 from redrag.service.store import Store, StoreError, decode_case_plan
 from redrag.service.web import create_web
@@ -452,3 +454,41 @@ class WebSourceReviewTests(unittest.TestCase):
                             db.execute("UPDATE redrag.web_source_reviews SET plan=jsonb_set(plan,'{case_id}',%s::jsonb) WHERE (project_id,review_id)=(%s,%s)",
                                 (json.dumps(new_case),project_id,allow['review_id']))
                     self.assertEqual(rejected.exception.diag.constraint_name,'web_source_planned_launch_scope')
+
+                def with_state(scope, credential, plan):
+                    state = capture_start(scope, key, lambda: dict(
+                        data_revision="guide-1", index_revision="r1", access_revision="policy-1",
+                        cache_state="disabled", session_state="new"))
+                    packet = json.loads(planned(scope, credential, plan))
+                    if "observation" not in packet:
+                        packet = {"observation": packet}
+                    packet["start_proof"] = state.bind(key, packet["observation"])
+                    return json.dumps(packet)
+
+                identity._endpoint.observe_planned = with_state
+                reports = Reports(store)
+                for path in (post(owner, pair_route, pair_fields).headers["location"],
+                             post(owner, use_route, use_fields).headers["location"]):
+                    for iteration in range(2):
+                        case_id = path.rsplit("/", 1)[-1]
+                        original = queue.get(project_id, "sample-app", observation, case_id)
+                        paths = [path]
+                        if original["paired_review"]:
+                            paths.append(root + "/" + original["paired_review"]["review_id"])
+                        for current in paths:
+                            self.assertEqual(post(owner, current + "/start-normal", {}).status_code, 303)
+                            self.assertTrue(worker.verify_next(fresh_vault))
+                        report = reports.get(project_id, "source", case_id)
+                        self.assertEqual(report["gate"]["exit_code"], 0, report["gate"])
+                        self.assertTrue(report["frozen"]["baseline"])
+                        self.assertTrue(all(c["observations"]["model_attempt_inventory"] == 1
+                                            for c in report["cases"]))
+                        if iteration == 0:
+                            path = post(owner, path + "/recheck", {"app": "app-2"}).headers["location"]
+                            baseline = report["frozen"]["baseline"]
+                        else:
+                            self.assertEqual(report["frozen"]["baseline"], baseline)
+                            self.assertEqual(report["comparison"]["condition_change_reasons"], [])
+
+                legacy = reports.get(project_id, "source", allow["review_id"])
+                self.assertIsNone(legacy["frozen"]["baseline"])
