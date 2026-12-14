@@ -40,3 +40,8 @@ jobs:
         run: uv run --locked python -m unittest discover -s tests -v
       - name: Check the synthetic policy example
         run: uv run --locked python examples/python/validate_policy.py examples/integration/policy.example.json
+      - name: Check SDK question and policy controls
+        run: node --test tests/workspace_policy.test.cjs
+      - name: Verify SDK installation, HTTPS pairing and normal recheck
+        timeout-minutes: 5
+        run: uv run --locked python -m tests.acceptance.sdk_https_flow

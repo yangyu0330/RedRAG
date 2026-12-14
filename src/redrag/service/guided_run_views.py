@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from redrag.service.guided_ordinary import BUSY
+from redrag.service.guided_ordinary_views import can_queue, runner_panel
 from redrag.service.guided_plan import NOTES
-from redrag.service.guided_ordinary_views import runner_panel
 from redrag.service.guided_results import reference_ready
 from redrag.service.guided_setup_views import FAMILY, when
 from redrag.service.web_runs import show, table
@@ -97,14 +98,27 @@ def stage_for(data):
     return 5 if latest["selected"] or latest["prior_id"] else 4
 
 
-def _waiting(link, run, watch):
+def _waiting(base, link, run, watch, runner):
     frozen = run["frozen"]
     missing = [a for a in frozen["accounts"] if not run["attempts"][a]["result"]]
     first = missing[0]
     item = run["attempts"][first]
     started = item["started"]
-    explanation = (f'{show(first)} 계정의 요청을 처리 중입니다. 끝날 때까지 기다리세요.' if started else
-                   f'먼저 {show(first)} 계정으로 로그인한 뒤 이 테스트를 실행하세요.')
+    normal = first == frozen["accounts"][0]
+    phase = runner["phase"] if normal and runner and runner["run"] == run["run_id"] else None
+    ready = normal and can_queue(runner, run["run_id"])
+    uncertain = phase in {"expired", "interrupted"}
+    if uncertain:
+        explanation = "같은 요청을 다시 보내기 전에 앱에서 실행 여부를 확인하세요."
+    elif started or phase in BUSY:
+        explanation = f'{show(first)} 계정의 요청을 처리 중입니다. 끝날 때까지 기다리세요.'
+    elif ready:
+        explanation = f'{show(first)} 계정으로 보낼 정상 질문을 앱에서 승인했습니다.'
+    else:
+        explanation = f'앱에서 {show(first)} 계정으로 로그인한 뒤 준비 단계와 같은 명령으로 한 번 실행하세요.'
+    action = runner_panel(base, runner, run["run_id"]) if ready or phase in BUSY or uncertain else ""
+    if normal and not action and not started:
+        explanation += " 웹에서 실행하려면 같은 조건의 정상 테스트를 앱 실행기에 등록하세요."
     changed = ""
     if run["changes"]:
         different = " · ".join(CHANGE[k] for k in run["changes"])
@@ -117,17 +131,15 @@ def _waiting(link, run, watch):
             다시 준비하면 이전 요청의 결과를 받지 않습니다. 완료된 계정의 기록은 유지됩니다.</p>
             <button formaction="{link}/retry">미완료 요청 다시 준비 · 남은 횟수 {2-len(item["past"])}</button></details>"""
     total = len(frozen["accounts"])
-    return f"""<section class="panel stack">
-        <div><p class="sdk-overline">내 개발 환경 · {total-len(missing)} / {total}건 도착</p>
-        <h2>{show(frozen["case"])} 테스트를 실행하세요</h2>
-        <p>{explanation} 앱 버전은 <strong>{show(frozen["app"])}</strong>입니다.
-        준비 단계와 같은 명령으로 계정별로 한 번씩, 아래 순서대로 실행하세요.</p></div>
-        {changed}{watch}
+    return f"""<div class="stack">
+        <div><strong>{show(frozen["case"])} · 앱 {show(frozen["app"])} · {total-len(missing)} / {total}건 도착</strong>
+        <p>{explanation}</p></div>
+        {changed}{action}{watch}
         <form method="post" action="{link}/cancel">
         <input type="hidden" name="expected" value="{run["updated_at"].isoformat()}">
         {retry}<details><summary>검사 중단</summary><p>이미 받은 결과는 남습니다.
         사이트에서 취소해도 앱에서 시작한 모델 호출과 과금은 중단되지 않습니다.</p><button>이 검사 취소</button></details>
-        </form></section>"""
+        </form></div>"""
 
 
 def _summary(run, report):
@@ -339,9 +351,8 @@ def run_view(base, data, watch):
     link = f'{base}/runs/{run["run_id"]}'
     open_run = run["status"] == "waiting"
     stage = 5 if run["prior_id"] or run["selected_at"] else 3 if open_run else 4
-    summary = _waiting(link, run, watch) if open_run else _summary(run, report)
-    if open_run and data["active"]:
-        summary += runner_panel(base, data.get("runner"), run["run_id"])
+    runner = data.get("runner") if data["active"] else None
+    summary = _waiting(base, link, run, watch, runner) if open_run else _summary(run, report)
     comparison = _differences(base, before, report["comparison"]) if report["comparison"] and not open_run else ""
     command = f'python -m redrag.sdk linked-report --project {run["project_id"]} --run {run["run_id"]}'
     return f"""<div class="stack">{_steps(stage)}

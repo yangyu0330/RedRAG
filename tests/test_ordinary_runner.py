@@ -107,20 +107,34 @@ class OrdinaryWebTests(GuidedWebCase):
 
     def test_positive_preparation_confirmed_run_and_new_build_from_web(self):
         runner = self.connect_runner()
-        self.assertIn("준비 질문 1건 실행", self.web.get(self.base).text)
+        home = self.web.get(self.base).text
+        self.assertIn("준비 질문 1건 실행", home)
+        self.assertIn("준비 질문을 실행한 뒤 검사 기준을 정하세요", home)
+        self.assertIn("연동 코드와 설치 파일 다시 보기", home)
+        self.assertIn("남은 요청 2건", home)
         key = self.field(self.base, "key")
         self.assertEqual(self.post(self.queue, key=key).status_code, 303)
         self.assertEqual(self.post(self.queue, key=key).status_code, 409)
         self.assertIn("기다립니다", self.web.get(self.base).text)
         receipt = runner.poll()
         self.assertEqual(receipt["status"], "PREVIEW")
+        home = self.web.get(self.base).text
+        self.assertLess(home.index("기준 정하기"), home.index("준비 질문 1건 실행"))
         path = self.base + "/tests/garden/F2/staff/-"
         response = self.post(path + "/approve", version=self.field(path, "version"), device=self.device,
                              r0_0="read", r0_1="allow", restricted="0")
         self.assertEqual(response.status_code, 303)
         link = response.headers["location"]
-        self.assertIn("정상 질문 1건 실행", self.web.get(link).text)
+        ready = self.web.get(link).text
+        self.assertIn("정상 질문 1건 실행", ready)
+        self.assertIn("남은 요청 1건", ready)
+        self.assertNotIn("준비 단계와 같은 명령", ready)
+        self.assertNotIn("앱에서 기록을 받았습니다", ready)
         self.assertEqual(self.post(self.queue, key=self.field(link, "key")).headers["location"], link)
+        queued = self.web.get(link).text
+        self.assertIn("실행 요청만 취소", queued)
+        self.assertNotIn("정상 질문 1건 실행", queued)
+        self.assertNotIn("준비 단계와 같은 명령", queued)
         receipt = runner.poll()
         self.assertTrue(link.endswith(receipt["run"]))
         self.assertEqual(self.web.get(link + "/report.json").json()["gate"]["exit_code"], 0)
@@ -182,6 +196,25 @@ class OrdinaryWebTests(GuidedWebCase):
         self.assertEqual(runner.remaining, 2)
         self.assertEqual(self.calls, [])
         self.assertIn("대기 시간이 끝났습니다", self.web.get(self.base).text)
+
+    def test_expired_run_keeps_the_warning_even_when_the_runner_is_offline(self):
+        runner = self.connect_runner()
+        self.post(self.queue, key=self.field(self.base, "key"))
+        runner.poll()
+        path = self.base + "/tests/garden/F2/staff/-"
+        response = self.post(path + "/approve", version=self.field(path, "version"), device=self.device,
+                             r0_0="read", r0_1="allow", restricted="0")
+        link = response.headers["location"]
+        self.post(self.queue, key=self.field(link, "key"))
+        with self.store._connect() as db:
+            db.execute("""UPDATE redrag.guided_ordinary SET last_poll=clock_timestamp()-interval '1 minute'
+                          WHERE project_id=%s""", (self.project,))
+        expired = self.web.get(link).text
+        self.assertIn("대기 시간이 끝났습니다", expired)
+        self.assertIn("앱에서 실행 여부를 확인하세요", expired)
+        self.assertNotIn("준비 단계와 같은 명령", expired)
+        self.assertNotIn("정상 질문 1건 실행", expired)
+        self.assertEqual(self.calls, [self.host.question])
 
     def test_preview_ticket_cannot_be_consumed_after_policy_approval(self):
         runner = self.connect_runner()

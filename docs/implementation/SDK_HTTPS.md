@@ -148,3 +148,22 @@ python -m redrag.service.deployment --config <runtime.json> serve-web --sdk-whee
 공개용 설정의 `public_origin`은 경로나 별도 포트가 없는 HTTPS 사이트 주소다. `redrag-https-1` 설정은 별도 인증서를 받지 않는다. [HTTPX의 TLS 검증](https://www.python-httpx.org/advanced/ssl/)을 사용하고 리다이렉트와 [환경 변수 설정](https://www.python-httpx.org/environment_variables/)을 사용하지 않는다. HTTPX 0.28.1은 [BSD-3-Clause](https://github.com/encode/httpx/blob/0.28.1/LICENSE.md)다. 개발용 `redrag-loopback-1`은 지정한 127.0.0.1 포트와 로컬 발급 인증서만 쓴다.
 
 공개 설정에서 설치 파일이 없으면 시작을 중단한다. SDK 사이트에는 직접 연결용 계정·요청 매핑 화면과 경로를 등록하지 않는다. `redrag.ps1 local`은 과거 직접 연결 호환을 위한 별도 개발 환경이다. 이전 HTTPS 시험 서버는 종료됐다. 현재 확인 범위는 로컬 TLS와 프록시 요청 계약이며, 새 공개 도메인 배포와 외부 개발자 수용은 별도로 확인해야 한다.
+
+## 새 환경에서 설치부터 재검사까지
+
+저장소 루트에서 Python 3.12.10과 uv를 사용한다. `REDRAG_TEST_DATABASE_URL`에는 폐기할 PostgreSQL 테스트 DB만 지정한다. 이 검사는 스키마를 적용하고 합성 사용자와 프로젝트를 만들며 DB 기록은 남는다. 운영 DB나 평소 쓰는 개발 DB에 연결하지 않는다.
+
+```text
+uv sync --locked --python 3.12.10
+node --test tests/workspace_policy.test.cjs
+uv run --locked python -m tests.acceptance.sdk_https_flow
+```
+
+[설치 검사](../../tests/acceptance/sdk_https_flow.py)는 임시 HTTPS 서버와 새 Python 환경을 사용한다. 앞선 동기화에서 내려받은 패키지로 `uv.lock`의 기본 및 `linked` 의존성만 새 환경에 준비한다. 저장소 코드는 설치하지 않는다. 사이트에서 받은 wheel을 오프라인으로 설치하고 의존성 일치 여부를 확인한다. [합성 앱](../../tests/acceptance/installed_app.py)은 ZIP에 동봉한 예시를 그대로 불러온다.
+
+1. 새 프로젝트의 ZIP과 빌드한 wheel을 대조한다. 앱 환경에 웹 서버용 FastAPI, PostgreSQL 드라이버와 기존 직접 연결 코드가 없는지 확인한다.
+2. 설치한 CLI가 출력한 연결 번호를 웹과 대조하고 승인한다. 문서 한 개의 두 버전을 가져와 추천 질문 여섯 개 중 최신판에 맞는 하나를 선택한다.
+3. 앱에 등록한 준비 질문을 웹에서 시작한다. 독립 기준을 확정하고 새 요청으로 F2 결과를 확인한다. 앱 빌드를 바꿔 같은 기준으로 다시 실행한다.
+4. 두 실행의 요청 ID가 다르고 정책이 같아야 한다. 웹과 CLI의 JSON, JUnit 결과, 기기 연결 해제까지 확인한다.
+
+2026-12-15 Windows에서 로컬 인증서를 검증하는 HTTPS와 별도 PostgreSQL로 이 흐름을 확인했다. 브라우저에서는 합성 실행에서 저장한 화면을 열어 질문 선택, 그룹별 빈칸 채우기, 비교 결과와 모바일 너비를 확인했다. 서버 요청은 HTTPX가 실행했다. 챗봇 모델 응답은 고정한 예시이며 두 빌드 모두 정상인 경우다. 실제 모델을 쓴 질문 표현 변경 실험, 외부 개발자 사용, 공개 도메인 배포와는 검증 범위가 다르다.

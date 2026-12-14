@@ -1,0 +1,230 @@
+"""Opt-in acceptance run against disposable PostgreSQL, loopback TLS and an isolated wheel.
+
+Run from the repository root with REDRAG_TEST_DATABASE_URL set. Requires a
+populated offline uv cache. The application has no external model dependency.
+"""
+
+from contextlib import contextmanager
+from html import unescape
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+from queue import Empty, Queue
+import re
+import secrets
+import socket
+import ssl
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+import time
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+import httpx
+import uvicorn
+
+from deploy.build_sdk import build
+from deploy.loopback import application, run_server
+from redrag.service.store import Store
+
+
+def wait_for(check, label, *, timeout=40):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if result := check():
+            return result
+        time.sleep(.4)
+    raise AssertionError(f"Timeout waiting for {label}")
+
+
+@contextmanager
+def serve(store, home, wheel):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        config, origin, _ = application(store, home, wheel, sock.getsockname()[1])
+        server = uvicorn.Server(config)
+        thread = Thread(target=run_server, args=(server,), kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            wait_for(lambda: server.started, "temporary HTTPS listener")
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            ctx.load_verify_locations(cafile=home / "workspace-ca.pem")
+            with httpx.Client(base_url=origin, headers={"Origin": origin}, verify=ctx,
+                              trust_env=False, follow_redirects=False, timeout=10) as client:
+                yield client
+        finally:
+            server.should_exit = True
+            thread.join(15)
+            assert not thread.is_alive()
+
+
+def field(html, name):
+    match = re.search(f'name="{name}" value="([^"]+)"', html)
+    return unescape(match[1]) if match else None
+
+
+def install(folder, bundle, wheel, project):
+    with ZipFile(BytesIO(bundle)) as archive:
+        assert archive.read(wheel.name) == wheel.read_bytes()
+        script = Path("src/redrag/sdk/linked_template.py").read_text(encoding="utf8")
+        assert archive.read("redrag_integration.py").decode() == script.replace("PROJECT_ID_PLACEHOLDER", project)
+        for name in ("redrag-project.json", "redrag_integration.py", wheel.name):
+            (folder / name).write_bytes(archive.read(name))
+    venv = folder / "venv"
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    # A clean CI cache from uv sync has the locked wheels but need not have a
+    # package index. Preserve offline operation without installing the checkout.
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
+    env.pop("VIRTUAL_ENV", None)
+    subprocess.run(["uv", "sync", "--offline", "--quiet", "--locked", "--no-dev", "--extra", "linked",
+                    "--no-install-project", "--python", sys.executable], env=env, check=True, timeout=120)
+    subprocess.run(["uv", "pip", "install", "--quiet", "--offline", "--python", str(python),
+                    str(folder / wheel.name) + "[linked]"], check=True, timeout=120)
+    subprocess.run(["uv", "pip", "check", "--quiet", "--offline", "--python", str(python)],
+                   check=True, timeout=30)
+    (folder / "installed_app.py").write_bytes(Path(__file__).with_name("installed_app.py").read_bytes())
+    return python
+
+
+@contextmanager
+def process(python, folder, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("REDRAG_", "PYTHON"))}
+    env.update(REDRAG_SDK_HOME=str(folder / "sdk-home"))
+    with subprocess.Popen([str(python), "-I", "-X", "utf8", *args], cwd=folder, env=env,
+                          stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as child:
+        try:
+            yield child
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=10)
+
+
+def confirm_number(client, device):
+    # Read before approval, with a deadline even if a changed CLI forgets to flush.
+    lines = Queue()
+    reader = Thread(target=lambda: lines.put(client.stdout.readline()), daemon=True)
+    reader.start()
+    try:
+        first_line = lines.get(timeout=10)
+    except Empty:
+        raise AssertionError("Timed out waiting for the installed CLI's device number") from None
+    assert first_line.decode().strip().endswith("연결 번호 " + device[:8].upper())
+
+
+def finished(child):
+    output = child.communicate(timeout=30)[0].decode()
+    if child.returncode:
+        raise AssertionError(f"Installed app or CLI failed, exit code {child.returncode}")
+    return output
+
+
+def run(capture=lambda _name, _html: None):
+    if not __debug__:
+        raise RuntimeError("Run acceptance checks with assertions enabled.")
+    store = Store(os.environ["REDRAG_TEST_DATABASE_URL"])
+    store.migrate()
+    with TemporaryDirectory() as temp:
+        home = Path(temp).resolve()
+        folder = home / "app"
+        folder.mkdir()
+        wheel = build(home / "release", offline=True)
+        print(wheel.name, flush=True)
+        with serve(store, home, wheel) as site:
+            def get(path):
+                response = site.get(path)
+                assert response.status_code == 200, response.status_code
+                return response.text
+
+            def post(path, **fields):
+                response = site.post(path, data=fields)
+                assert response.status_code == 303, response.status_code
+                return response.headers["location"]
+
+            password = secrets.token_urlsafe(24)
+            signup = site.post("/signup", data=dict(username="local-" + secrets.token_hex(6),
+                                                     password=password, confirm=password))
+            assert signup.status_code == 200
+            base = post("/projects", name="건물 방문 안내")
+            project = base.split("/")[2]
+            python = install(folder, site.get(base + "/setup.zip").content, wheel, project)
+            with process(python, folder, "-m", "redrag.sdk", "connect", "--no-browser") as client:
+                device = wait_for(lambda: field(get(base), "device"), "device registration")
+                confirm_number(client, device)
+                post(base + "/approve", device=device)
+                finished(client)
+            print("Signup, downloaded wheel, isolated install and device approval OK", flush=True)
+
+            def app(step):
+                return process(python, folder, "-c",
+                               "import sys; sys.path.append('.'); import installed_app; installed_app.run(*sys.argv[1:])",
+                               project, step)
+
+            with app("catalog") as client:
+                finished(client)
+            edit = base + "/catalog"
+            html = get(edit)
+            capture("catalog", html)
+            labels = dict(re.findall(r'name="(stamp|app_\w+|d[0-9]+_\w+)"(?: maxlength="[0-9]+")? value="([^"]*)"', html))
+            assert len(labels) == 12
+            post(edit, **{k: unescape(v) for k, v in labels.items()})
+            selection = base + "/questions"
+            html = get(selection)
+            capture("questions", html)
+            keys = re.findall('name="(q_[0-9a-f]+)"', html)
+            assert len(keys) == 6
+            post(selection, stamp=field(html, "stamp"), **{keys[3]: "on"})
+            print("Reviewed inventory and selected version-specific question OK", flush=True)
+
+            def start(link, stage):
+                key = wait_for(lambda: field(get(link), "key"), stage + " runner online")
+                capture(stage, get(link))
+                assert post(base + "/ordinary/queue", key=key) == link
+
+            with app("v1") as client:
+                start(base, "project")
+                policy = base + "/tests/garden/F2/staff/-"
+                wait_for(lambda: policy in get(base), "preparation receipt")
+                html = get(policy)
+                capture("policy", html)
+                link = post(policy + "/approve", device=device, version=field(html, "version"),
+                            r0_0="read", r0_1="allow", restricted="0")
+                start(link, "waiting")
+                finished(client)
+            first = json.loads(get(link + "/report.json"))
+            assert first["gate"]["exit_code"] == 0
+            capture("report", get(link))
+            post(link + "/select")
+            after = post(link + "/recheck", build="v2", note="other")
+            with app("v2") as client:
+                start(after, "recheck")
+                finished(client)
+            current = json.loads(get(after + "/report.json"))
+            assert current["comparison"]["state"] == "still_satisfied"
+            assert current["gate"]["exit_code"] == 0
+            assert current["frozen"]["policy"] == first["frozen"]["policy"]
+            assert first["cases"][0]["request_id"] != current["cases"][0]["request_id"]
+            content = json.dumps(current, ensure_ascii=False)
+            assert "본관 7층" not in content and "옥상 정원" not in content
+            xml = ElementTree.fromstring(get(after + "/junit.xml"))
+            assert xml.findall(".//testcase")
+            assert not any(xml.findall(".//" + tag) for tag in ("failure", "error", "skipped"))
+            capture("comparison", get(after))
+            capture("history", get(base))
+            with process(python, folder, "-m", "redrag.sdk", "linked-report", "--project", project,
+                         "--run", after.split("/")[-1], "--require-comparison") as client:
+                assert json.loads(finished(client)) == current
+            post(base + "/detach", device=device)
+            assert "연결 파일 받기" in get(base)
+            print("Web preparation, policy, normal response, new build comparison, CLI and unlink OK", flush=True)
+
+
+if __name__ == "__main__":
+    run()
