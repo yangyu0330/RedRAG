@@ -159,7 +159,7 @@ node --test tests/workspace_policy.test.cjs
 uv run --locked python -m tests.acceptance.sdk_https_flow
 ```
 
-[설치 검사](../../tests/acceptance/sdk_https_flow.py)는 임시 HTTPS 서버와 새 Python 환경을 사용한다. wheel 빌드와 앱 설치에 필요한 패키지가 uv 캐시에 있어야 한다. 앱 환경에는 사이트에서 받은 wheel과 `[linked]` 의존성만 설치한다. [합성 앱](../../tests/acceptance/installed_app.py)은 ZIP에 동봉한 예시를 그대로 불러온다.
+[설치 검사](../../tests/acceptance/sdk_https_flow.py)는 임시 HTTPS 서버와 새 Python 환경을 사용한다. 앞선 동기화에서 내려받은 패키지로 `uv.lock`의 기본 및 `linked` 의존성만 새 환경에 준비한다. 저장소 코드는 설치하지 않는다. 사이트에서 받은 wheel을 오프라인으로 설치하고 의존성 일치 여부를 확인한다. [합성 앱](../../tests/acceptance/installed_app.py)은 ZIP에 동봉한 예시를 그대로 불러온다.
 
 1. 새 프로젝트의 ZIP과 빌드한 wheel을 대조한다. 앱 환경에 웹 서버용 FastAPI, PostgreSQL 드라이버와 기존 직접 연결 코드가 없는지 확인한다.
 2. 설치한 CLI가 출력한 연결 번호를 웹과 대조하고 승인한다. 문서 한 개의 두 버전을 가져와 추천 질문 여섯 개 중 최신판에 맞는 하나를 선택한다.

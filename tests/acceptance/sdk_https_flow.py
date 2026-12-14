@@ -75,10 +75,16 @@ def install(folder, bundle, wheel, project):
             (folder / name).write_bytes(archive.read(name))
     venv = folder / "venv"
     python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    subprocess.run(["uv", "venv", "--offline", "--quiet", "--python", sys.executable, str(venv)],
-                   check=True, timeout=60)
+    # A clean CI cache from uv sync has the locked wheels but need not have a
+    # package index. Preserve offline operation without installing the checkout.
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
+    env.pop("VIRTUAL_ENV", None)
+    subprocess.run(["uv", "sync", "--offline", "--quiet", "--locked", "--no-dev", "--extra", "linked",
+                    "--no-install-project", "--python", sys.executable], env=env, check=True, timeout=120)
     subprocess.run(["uv", "pip", "install", "--quiet", "--offline", "--python", str(python),
                     str(folder / wheel.name) + "[linked]"], check=True, timeout=120)
+    subprocess.run(["uv", "pip", "check", "--quiet", "--offline", "--python", str(python)],
+                   check=True, timeout=30)
     (folder / "installed_app.py").write_bytes(Path(__file__).with_name("installed_app.py").read_bytes())
     return python
 
