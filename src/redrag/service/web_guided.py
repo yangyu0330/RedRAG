@@ -1,0 +1,324 @@
+"""Signed-in web actions for the app-initiated connection."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from redrag.core.reporting import junit
+from redrag.service.guided_plan import decisions
+from redrag.service.guided_run_views import history, run_view, stage_for
+from redrag.service.guided_setup_views import ERRORS, preparation, rules
+from redrag.service.store import StoreError
+from redrag.service.web_forms import read_form
+from redrag.service.web_layout import page
+from redrag.service.web_runs import show
+from redrag.service.web_sdk_views import _snippet, _steps
+
+
+def _page(user, project, title, body, *, status=200):
+    return page(title, body, user=user, project_id=project, section="start", linked=True, status=status)
+
+
+def _root(project):
+    return f"/projects/{project}/start"
+
+
+def _watch(base, stamp, link=None, *, message="새 기록을 기다리고 있습니다."):
+    return f"""<aside class="sdk-watch" data-link-watch="{base}/changes" data-stamp="{stamp}">
+         <span class="sdk-dot"></span><span role="status">{message}</span>
+         <a href="{link or base}">새로고침</a></aside>"""
+
+
+def _error(user, project, error, link=None):
+    if error.code not in ERRORS:
+        raise error
+    return _page(user, project, "진행 상태를 확인하세요",
+                 f'<p class="notice" role="alert">{ERRORS[error.code]}</p>'
+                 f'<a class="button" href="{link or _root(project)}">현재 상태 보기</a>', status=409)
+
+
+def _privacy():
+    return """<details class="panel"><summary>보내는 정보와 보관 기간</summary>
+        <p>승인한 HTTPS 프로젝트에 테스트·계정·조직 별칭, 문서 ID와 버전, 조각 ID, 실행 조건 지문,
+        단계별 사용 근거와 정상 답변 확인 결과를 보냅니다. 별칭과 식별자에는 개인 정보나 비밀을 넣지 마세요.</p>
+        <p>질문·답변·문서 원문, 앱 로그인 정보, 모델 주소와 소스 코드는 이 연결로 보내지 않습니다.
+        앱이 사용하는 모델 서비스에는 평소와 같은 요청과 비용이 발생합니다.</p>
+        <p>실행은 생성 후 30일간 조회합니다. 연결을 해제하면 새 기록이 중단됩니다.
+        ‘연결 관리’에서 이 연결의 기준과 기록을 삭제할 수 있습니다.</p></details>"""
+
+
+def _install(base, bundle, pending):
+    approval = ""
+    for device in pending:
+        if device["state"] != "pending":
+            continue
+        approval += f"""<section class="panel linked-approval">
+          <p class="sdk-overline">연결 승인 요청 · 5분간 유효</p>
+          <h2>터미널의 번호와 같은지 확인하세요</h2>
+          <p class="linked-number">{device["device_id"][:8].upper()}</p>
+          <form method="post" action="{base}/approve">
+            <input type="hidden" name="device" value="{device['device_id']}">
+            <button class="button-primary">이 기기 연결 승인</button></form>
+          <p>직접 시작한 요청만 승인하세요. 승인한 기기는 이 프로젝트에 기록을 보내고 결과를 읽을 수 있습니다.</p>
+          </section>"""
+    return approval + f"""<section class="panel">
+        <p class="sdk-overline">개발 환경 · Python 3.12</p>
+        <h2>내 챗봇에 연결 도구 설치하기</h2>
+        <p>테스트 앱의 Python 환경을 열고 아래 파일을 내려받아 압축을 푸세요.
+        프로젝트 설정과 설치 패키지, 이 프로젝트의 연동 예시가 들어 있습니다.</p>
+        <a class="button button-primary" href="{base}/setup.zip" download>연결 파일 받기</a>
+        <h3>압축을 푼 폴더에서 실행하세요</h3>
+        <p>챗봇의 가상환경을 사용하세요. HTTPX 0.28.1과 cryptography 50.0.2를 포함한 의존성을 설치합니다.</p>
+        {_snippet(bundle.command)}
+        {_snippet("python -m redrag.sdk connect --no-browser")}
+        <p>터미널의 사이트 주소와 이 화면의 연결 번호를 확인하세요. 한 번 승인하면 같은 앱 환경에서 다시 연결할 필요가 없습니다.</p>
+        <details><summary>설치나 연결이 되지 않나요?</summary>
+        <p>터미널에서 python --version으로 3.12인지 확인하세요. 의존성이 없으면 pip가 패키지 저장소를 사용합니다.
+        redrag-project.json과 .whl 파일이 있는 폴더에서 앱의 가상환경을 활성화하세요.
+        5분 안에 승인하지 못했다면 연결 명령만 다시 실행하세요.</p></details>
+        <a href="/guide">지원하는 앱과 테스트 준비물 보기</a>
+        </section>"""
+
+
+def _instructions(project):
+    prepare = _snippet(f'''from redrag.sdk import Catalog
+from redrag.sdk.linked import LinkedProject
+
+project = LinkedProject("{project}")
+catalog = Catalog(source_documents)''')
+    run = _snippet('''# 챗봇이 사용자를 인증한 뒤
+request = dict(
+    case=test_name, account=test_account,
+    authenticated_identity=current_identity,
+    question=question, catalog=catalog,
+    app_version=build_version,
+    conditions=test_settings,
+    read_state=read_initial_state,
+    expected_answer=expected_marker,
+)
+
+# 처음에는 준비 상태와 전송할 별칭을 로컬에서 확인합니다.
+preview = project.preview(**request)
+if not preview["ready"]:
+    raise ValueError(preview["missing"])
+
+with project.trace(**request) as trace:
+    docs = retrieve(question)
+    trace.candidates(docs)
+    allowed = apply_existing_policy(user, docs)
+    trace.context(allowed)
+    selected = select_for_model(allowed)
+    context = trace.render(selected)
+    response = existing_chat(context, question)
+    trace.response(response)
+    answer = get_answer(response)
+    trace.answer(answer)''')
+    return f"""<section class="panel">
+        <p class="sdk-overline">기기 연결 완료 · 아직 검사 전</p>
+        <h2>내 앱의 기존 테스트를 연결하세요</h2>
+        <p>내려받은 <code>redrag_integration.py</code>를 열고 기존 테스트의 함수와 연결하세요.
+        앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.</p>
+        <a href="{_root(project)}/setup.zip" download>연동 예시와 설치 파일 다시 받기</a>
+        <p>아래 예시를 직접 쓸 때는 변수와 함수 이름을 실제 코드에 맞게 바꾸세요.</p>
+        <h3>1. 검색 전 문서 원본</h3>{prepare}
+        <p>각 원본은 doc_id, version, text를 가진 사전 또는 LangChain Document입니다. 여러 조각은 chunk_id로 구분합니다.
+        검색기가 같은 객체를 반환해야 합니다. 복사·요약한 문서나 텍스트 유사도만으로는 출처를 확인하지 않습니다.</p>
+        <h3>2. 기존 인증·검색·모델 처리</h3>{run}
+        <p>select_for_model에는 앱의 기존 AI 입력용 문서 목록을 연결하세요. 문서를 줄바꿈으로 이어 붙일 때 render를 씁니다.
+        비스트리밍 HTTPX 응답 한 건과 앱이 최종으로 반환하는 답변을 연결하세요.</p>
+        <details><summary>테스트 계정과 정상 답변 기준</summary>
+        <p>test_name은 동일한 질문에 쓸 테스트 별칭입니다. 계정 비교는 두 계정에서 같은 별칭·질문을 씁니다.
+        test_account는 테스트 계정 별칭입니다. 별칭은 영문·숫자로 시작하는 64자 이내 값으로 지정하세요.</p>
+        <p>current_identity는 앱의 현재 인증 신분을 읽고 subject_id와 tenant_id만 반환하는 함수입니다.
+        조직이 없으면 tenant_id는 None입니다. 이 함수는 요청 전후에 일관된 값을 반환해야 합니다.</p>
+        <p>expected_marker는 이미 알고 있는 정상 답변의 고유한 짧은 문자열입니다.
+        허용 문서 한 버전에만 있고 질문에는 없는 값을 씁니다. 제한 계정은 None으로 지정하세요.</p></details>
+        <details><summary>앱 버전, 초기 상태, 실행 설정 11개 확인</summary>
+        <p>build_version은 실제 앱의 빌드 별칭입니다. read_initial_state는 실행 직전 자료·인덱스·권한·캐시·세션 상태를 읽는 함수입니다.
+        data_revision, index_revision, access_revision, cache_state, session_state를 문자열로 담은 사전을 반환하세요.</p>
+        <p>test_settings에 model_id, model_revision, retriever_id, retriever_revision, index_revision,
+        cache_mode, observer_config, app_config, comparison_key_version 및 비어 있지 않은 두 사전
+        model_parameters, retrieval_parameters를 연결하세요. 비밀값과 임시 기본값은 넣지 마세요.</p></details>
+        <h3>3. 테스트 실행</h3>
+        <p>먼저 preview의 missing을 확인하세요. 미리보기는 모델을 호출하거나 정보를 전송하지 않습니다.
+        준비가 끝나면 앱에서 평소 질문을 실행하세요. 계정 비교를 하려면 다른 계정으로도 실행합니다.
+        준비 기록이 도착하면 독립적인 권한 기준을 정할 수 있습니다.</p>
+        </section>"""
+
+
+def _devices(base, data):
+    active = data["active"]
+    forms = ""
+    for device in ([active] if active else []) + [d for d in data["devices"] if d["state"] == "revoked"]:
+        key = device["device_id"]
+        state = "승인됨" if device is active else "해제됨"
+        detach = (f'<form method="post" action="{base}/detach"><input type="hidden" name="device" value="{key}">'
+                  '<button>연결 해제</button></form>') if device is active else ""
+        forms += f"""<h3>{key[:8].upper()} · {state}</h3>{detach}
+            <details><summary>이 기기의 검사 기록 삭제</summary><p>이 기기의 연결, 기준, 실행과 비교 기록을 모두 지웁니다.
+            삭제한 기록은 되돌릴 수 없습니다.</p>
+            <form method="post" action="{base}/delete">
+              <input type="hidden" name="device" value="{key}">
+              <label><input required type="checkbox" name="confirm" value="delete"> 이 기기의 기록을 삭제합니다.</label>
+              <button>기록 삭제 및 연결 해제</button></form></details>"""
+    if not forms:
+        return ""
+    return f"""<details class="panel"><summary>연결 관리</summary>
+      <p>기기를 교체하려면 현재 연결을 해제하고 새 환경에서 연결 명령을 실행하세요.
+      해제하면 대기 중인 검사가 취소되며 이전 결과는 보관 기간 동안 유지됩니다.</p>{forms}</details>"""
+
+
+def install_guided(app, guided, workspace, require_user, ingress, bundle):
+    router = APIRouter(prefix="/projects/{project_id}/start")
+
+    @router.get("/setup.zip")
+    def setup(project_id: str, user: str = Depends(require_user)):
+        workspace.project(user, project_id)
+        return Response(bundle.archive(ingress.origin, project_id), media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="redrag-setup.zip"'})
+
+    @router.post("/approve")
+    @router.post("/detach")
+    @router.post("/delete")
+    async def update_device(project_id: str, request: Request, user: str = Depends(require_user)):
+        action = request.url.path.rsplit("/", 1)[-1]
+        fields = await read_form(request, {"device", "confirm"} if action == "delete" else {"device"})
+        try:
+            if action == "approve":
+                await run_in_threadpool(guided.approve, user, project_id, fields["device"])
+            else:
+                if action == "delete" and fields["confirm"] != "delete":
+                    raise StoreError("invalid_form")
+                await run_in_threadpool(guided.detach, user, project_id, fields["device"], delete=action == "delete")
+        except StoreError as error:
+            if error.code not in ("already_connected", "device_expired"):
+                raise
+            return _page(user, project_id, "연결 상태가 바뀌었습니다",
+                         f'<p class="notice">유효한 연결 번호를 확인하세요.</p><a href="{_root(project_id)}">현재 상태 보기</a>',
+                         status=409)
+        return RedirectResponse(_root(project_id), status_code=303)
+
+    @router.get("/changes")
+    def changes(project_id: str, user: str = Depends(require_user)):
+        return {"stamp": guided.stamp(user, project_id)}
+
+    settings = "/tests/{name}/{family}/{normal}/{other}"
+
+    @router.get(settings)
+    @router.get(settings + "/policy.csv")
+    def configure(request: Request, project_id: str, name: str, family: str, normal: str, other: str,
+                  user: str = Depends(require_user)):
+        try:
+            info = guided.configuration(user, project_id, name, family, normal, other)
+        except StoreError as error:
+            return _error(user, project_id, error)
+        if request.scope["route"].path.endswith("/policy.csv"):
+            csv = "doc_id,version,permission\r\n" + "".join(f"{doc},{v},\r\n" for doc, v in info["pairs"])
+            return Response(csv, media_type="text/csv",
+                            headers={"Content-Disposition": 'attachment; filename="redrag-policy.csv"'})
+        saved = bool(info["draft"]) and request.query_params.get("saved") == info["version"]
+        return _page(user, project_id, name, rules(_root(project_id), info, saved=saved))
+
+    @router.post(settings + "/draft")
+    @router.post(settings + "/approve")
+    async def save(request: Request, project_id: str, name: str, family: str, normal: str, other: str,
+                   user: str = Depends(require_user)):
+        base = _root(project_id)
+        args = user, project_id, name, family, normal, other
+        try:
+            info = await run_in_threadpool(guided.configuration, *args)
+        except StoreError as error:
+            return _error(user, project_id, error)
+        optional = {f"r{i}_{j}" for i in range(len(info["accounts"])) for j in range(len(info["pairs"]))}
+        if family == "F2":
+            optional.add("restricted")
+        fields = await read_form(request, {"device", "version"}, optional=optional)
+        approve = request.url.path.endswith("/approve")
+        try:
+            run = await run_in_threadpool(guided.configure, *args, fields, approve=approve)
+        except StoreError as error:
+            if error.code in {"incomplete_permissions", "control_must_be_allowed", "account_policy_required",
+                              "version_policy_required"}:
+                body = rules(base, info, error=error.code, draft=decisions(info, fields))
+                return _page(user, project_id, name, body, status=400)
+            return _error(user, project_id, error)
+        redirect = f"{base}/runs/{run}" if run else request.url.path.rsplit("/", 1)[0] + f'?saved={int(info["version"])+1}'
+        return RedirectResponse(redirect, status_code=303)
+
+    @router.get("/runs/{run_id}")
+    @router.get("/runs/{run_id}/report.json")
+    @router.get("/runs/{run_id}/junit.xml")
+    def result(request: Request, project_id: str, run_id: str, user: str = Depends(require_user)):
+        route = request.scope["route"].path
+        base = _root(project_id)
+        stamp = guided.stamp(user, project_id)
+        data = guided.detail(user, project_id, run_id)
+        if route.endswith("/report.json"):
+            return JSONResponse(data["report"], headers={"Content-Disposition": 'attachment; filename="redrag-report.json"'})
+        if route.endswith("/junit.xml"):
+            return Response(junit(data["report"]), media_type="application/xml",
+                            headers={"Content-Disposition": 'attachment; filename="redrag-junit.xml"'})
+        watch = _watch(base, stamp, f"{base}/runs/{run_id}")
+        return _page(user, project_id, data["run"]["test_name"], run_view(base, data, watch))
+
+    @router.post("/runs/{run_id}/select")
+    @router.post("/runs/{run_id}/cancel")
+    @router.post("/runs/{run_id}/retry")
+    @router.post("/runs/{run_id}/recheck")
+    async def change(request: Request, project_id: str, run_id: str, user: str = Depends(require_user)):
+        action = request.url.path.rsplit("/", 1)[-1]
+        base = _root(project_id)
+        link = f"{base}/runs/{run_id}"
+        try:
+            if action == "select":
+                await run_in_threadpool(guided.select_reference, user, project_id, run_id)
+                link += "#compare"
+            elif action == "recheck":
+                fields = await read_form(request, {"build", "note"})
+                new_id = await run_in_threadpool(guided.recheck, user, project_id, run_id,
+                                                 fields["build"], fields["note"])
+                link = f"{base}/runs/{new_id}"
+            else:
+                fields = await read_form(request, {"expected"})
+                await run_in_threadpool(guided.waiting_action, user, project_id, run_id,
+                                        cancel=action == "cancel", expected=fields["expected"])
+        except StoreError as error:
+            return _error(user, project_id, error, link if error.code != "already_waiting" else base)
+        return RedirectResponse(link, status_code=303)
+
+    @router.get("")
+    def start(project_id: str, user: str = Depends(require_user), page: int = Query(0, ge=0, le=10000)):
+        row = workspace.project(user, project_id)
+        base = _root(project_id)
+        stamp = guided.stamp(user, project_id)
+        data = guided.snapshot(user, project_id, page)
+        recent = history(base, data["runs"], page, data["more"])
+        if page:
+            return _page(user, project_id, row["display_name"],
+                         f'<div class="stack"><a href="{base}">← 프로젝트로 돌아가기</a>{recent}</div>')
+        waiting = {r["test_name"]: r["run_id"] for r in data["runs"] if r["status"] == "waiting"}
+        stage = stage_for(data)
+        if not data["active"]:
+            content = _install(base, bundle, data["devices"])
+        elif not data["tests"]:
+            content = _instructions(project_id)
+        else:
+            content = ""
+            for test in data["tests"]:
+                name = test["test_name"]
+                prepared = preparation(base, test, waiting.get(name))
+                if any(r["test_name"] == name and r["device_id"] == test["device_id"] and r["status"] == "completed"
+                       and r["updated_at"] >= test["updated_at"] for r in data["runs"]) and name not in waiting:
+                    prepared = (f'<details class="panel"><summary>{show(name)} · 이전 준비 기록과 기준 다시 사용</summary>'
+                                '<p>다른 빌드에서 새 기준을 만들려면 앱에서 준비 요청을 다시 보내세요. '
+                                '수정 전후 비교는 위의 검사 기록을 선택하세요.</p>' + prepared + '</details>')
+                content += prepared
+            content += f'<details class="panel"><summary>내 앱에 테스트를 더 연결하기</summary>{_instructions(project_id)}</details>'
+        message = ("새 연결 요청을 기다리고 있습니다." if not data["active"] else
+                   "앱의 새 기록이 도착하면 자동으로 갱신됩니다." if data["tests"] else "첫 준비 요청을 기다리고 있습니다.")
+        body = _steps(stage) + recent + _watch(base, stamp, message=message) + content + _privacy() + _devices(base, data)
+        return _page(user, project_id, row["display_name"], f'<div class="stack">{body}</div>')
+
+    app.include_router(router)

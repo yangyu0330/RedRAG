@@ -1,10 +1,11 @@
-"""Loopback-only web workspace backed by the RedRAG PostgreSQL store."""
+"""Web workspace for SDK projects and separate legacy installations."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
+from functools import partial
 import getpass
 import hashlib
 import json
@@ -12,7 +13,6 @@ from html import escape
 import logging
 import os
 import time
-from urllib.parse import parse_qsl
 import warnings
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -20,7 +20,6 @@ from fastapi.responses import PlainTextResponse, RedirectResponse, JSONResponse,
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from starlette.concurrency import run_in_threadpool
-from starlette.requests import ClientDisconnect
 import uvicorn
 
 from redrag.service.secrets import SecretVault, read_vault_key
@@ -40,7 +39,8 @@ from redrag.service.web_archive import ArchiveStore, FILE_LIMIT
 from redrag.service.web_identity import LocalIdentityEndpoint, WebIdentity
 from redrag.service.web_identity_views import CREDENTIAL_FILE_JS, identity_target, identity_targets
 from redrag.service.web_import_views import UPLOAD_JS, archive_detail, history_page, policy_page
-from redrag.service.web_layout import WORKSPACE_CSS, login_page, page as _page
+from redrag.service.web_forms import read_form as _form
+from redrag.service.web_layout import WORKSPACE_CSS, WORKSPACE_JS, guide_page, login_page, page
 from redrag.service.web_observation_views import profile_detail, profiles_view
 from redrag.service.web_observations import PROFILE_LIMIT, WebObservations
 from redrag.service.web_publication_reviews import CONTROL_FIELDS, WebPublicationReviews
@@ -54,34 +54,22 @@ from redrag.service.web_store import SESSION_SECONDS, WebStore
 _COOKIE = "redrag_session"
 
 
-async def _form(request: Request, expected: set[str], *, limit: int = 8192) -> dict[str, str]:
-    try:
-        if request.headers.get("content-type", "").split(";", 1)[0] != "application/x-www-form-urlencoded":
-            raise ValueError
-        data = bytearray()
-        async for chunk in request.stream():
-            if len(data) + len(chunk) > limit:
-                raise ValueError
-            data.extend(chunk)
-        pairs = parse_qsl(data.decode("ascii"), keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=len(expected))
-        values = dict(pairs)
-        if len(pairs) == len(values) and values.keys() == expected:
-            return values
-    except (ValueError, UnicodeError, ClientDisconnect):
-        pass
-    raise StoreError("invalid_form")
-
-
 def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
-               state_worker: StateWorker | None = None, ingress=None, public_connections=None, draining=None) -> FastAPI:
+               state_worker: StateWorker | None = None, ingress=None, public_connections=None, draining=None,
+               linked_bundle=None) -> FastAPI:
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ValueError("Invalid local web port")
     host = f"127.0.0.1:{port}"
-    from redrag.service.ingress import WebIngress
-    if ingress is not None and type(ingress) is not WebIngress:
+    from redrag.service.ingress import LoopbackTLS, WebIngress
+    linked = linked_bundle is not None
+    if (ingress is not None and type(ingress) not in (WebIngress, LoopbackTLS)
+            or type(ingress) is LoopbackTLS and (not linked or ingress.port != port)
+            or linked and (ingress is None or any(x is not None for x in (public_connections, identity, state_worker))
+                           or (linked_bundle.certificate is not None) != (type(ingress) is LoopbackTLS))):
         raise ValueError("Invalid web ingress")
     origin = f"http://{host}" if ingress is None else ingress.origin
     cookie_name = _COOKIE if ingress is None else "__Host-redrag_session"
+    _page = partial(page, linked=linked)
     workspace = WebStore(store)
     from redrag.service.login_limits import PublicLogin
     public_login=PublicLogin(store,workspace) if ingress is not None else None
@@ -103,9 +91,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         async def retention():
             while True:
                 try:
-                    await run_in_threadpool(archives.purge_expired)
-                    await run_in_threadpool(source_reviews.purge_expired)
-                    await run_in_threadpool(publication_reviews.purge_expired)
+                    if linked:
+                        await run_in_threadpool(guided.purge)
+                    else:
+                        await run_in_threadpool(archives.purge_expired)
+                        await run_in_threadpool(source_reviews.purge_expired)
+                        await run_in_threadpool(publication_reviews.purge_expired)
                 except psycopg.Error:
                     logging.getLogger(__name__).warning("Workspace retention sweep failed")
                 await asyncio.sleep(3600)
@@ -139,6 +130,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             except Exception:response=PlainTextResponse('Workspace unavailable',status_code=503)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        if linked and request.url.path.split("/")[3:4] == ["start"]:
+            response.headers["Content-Security-Policy"] += "; connect-src 'self'"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         if ingress is not None:
@@ -196,7 +189,11 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             return _page("원문·인용 비교 확인", '<p class="error" role="alert">완료된 두 검토를 이전과 이후 순서로 선택하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         if error.code == "publication_recheck_unavailable":
             return _page("원문·인용 재검사 확인", '<p role="alert">완료된 검토와 같은 등록 대상에서 해당 정책 개정의 테스트 계정을 확인하세요.</p>', status=409)
-        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive", "invalid_review_policy", "invalid_observation_profile"}:
+        if error.code == "invalid_review_policy":
+            return _page("문서 권한 확인", '<p class="error" role="alert">앱과 프로젝트 ID, 계정별 문서 권한, 정책 버전을 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code == "invalid_observation_profile":
+            return _page("출처 파일 확인", '<p class="error" role="alert">v3 출처 파일의 문서 ID와 버전이 선택한 정책과 일치하는지 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
+        if error.code in {"invalid_form", "invalid_project_name", "invalid_comparison", "invalid_configuration", "invalid_archive"}:
             return _page("입력 확인", '<p class="error" role="alert">입력 형식과 길이를 확인하세요.</p><a href="/">프로젝트 목록</a>', status=400)
         return PlainTextResponse("Workspace unavailable", status_code=503)
 
@@ -214,6 +211,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             raise HTTPException(status_code=303, headers={"Location": "/login"})
         return user
 
+    if linked:
+        from redrag.service.web_linked import install_linked
+        guided = install_linked(app, store, workspace, require_user, cookie_name, ingress, linked_bundle)
+
     def identity_workspace(project_id: str, request: Request, user: str = Depends(require_user)) -> WebIdentity:
         workspace.project(user, project_id)
         target=request.path_params.get('target_id')
@@ -222,6 +223,17 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         if identity is None:
             raise StoreError("identity_not_configured")
         return identity
+
+    @app.get("/guide")
+    def guide():
+        if linked:
+            from redrag.service.web_linked import linked_guide
+            return linked_guide()
+        return guide_page()
+
+    @app.get("/workspace.js")
+    def workspace_script():
+        return PlainTextResponse(WORKSPACE_JS, media_type="text/javascript")
 
     @app.get("/workspace.css")
     def css():
@@ -232,17 +244,9 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         with store._connect() as db:db.execute('SELECT 1').fetchone()
         return JSONResponse({'status':'ready'})
 
-    @app.get("/archive-upload.js")
-    def upload_script():
-        return PlainTextResponse(UPLOAD_JS, media_type="text/javascript")
-
-    @app.get("/credential-file.js")
-    def credential_file_script():
-        return PlainTextResponse(CREDENTIAL_FILE_JS, media_type="text/javascript")
-
     @app.get("/login")
     def sign_in():
-        return login_page()
+        return login_page(linked=linked)
 
     @app.post("/login")
     async def login(request: Request):
@@ -253,7 +257,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
                 return PlainTextResponse('Login rate limit; try again in one minute',status_code=429,headers={'Retry-After':'60'})
         else:token = await run_in_threadpool(workspace.login, fields["username"], fields["password"])
         if token is None:
-            return login_page(error=True)
+            return login_page(error=True, linked=linked)
         await run_in_threadpool(workspace.logout, request.cookies.get(cookie_name))
         response = RedirectResponse("/", status_code=303)
         response.set_cookie(cookie_name, token, max_age=SESSION_SECONDS, httponly=True,
@@ -269,20 +273,42 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @app.get("/")
     def home(user: str = Depends(require_user)):
-        projects = workspace.projects(user)
-        rows = "".join(
-            f'<li><a class="record-link" href="/projects/{show(row["project_id"])}">{show(row["display_name"])}</a></li>'
-            for row in projects
-        )
+        projects = guided.projects(user) if linked else workspace.projects(user)
+        if linked and not projects:
+            return _page("첫 챗봇 연결", """
+                <section class="panel">
+                <h2>챗봇의 이름을 지어 주세요</h2>
+                <p>권한 기준과 실행 기록이 프로젝트별로 저장됩니다. 테스트 환경에서 사용할 이름을 적어 주세요.</p>
+                <form action="/projects" method="post">
+                <label>프로젝트 이름<input name="name" maxlength="100" placeholder="예 · 사내 규정 챗봇" required></label>
+                <button class="button-primary">프로젝트 만들기</button></form>
+                <a href="/guide">내 앱 준비물 확인하기</a></section>""", user=user)
+        if linked:
+            from redrag.service.guided_run_views import project_rows
+            rows = project_rows(projects)
+        else:
+            rows = "".join(
+                f'<li><a class="record-link" href="/projects/{show(row["project_id"])}">{show(row["display_name"])}</a></li>'
+                for row in projects
+            )
+        attach = "" if linked else """
+                <details class="panel"><summary>기존 프로젝트 연결</summary>
+                  <form action="/projects/attach" method="post">
+                    <label>표시 이름<input name="name" maxlength="100" required></label>
+                    <label>프로젝트 소유자 토큰<input type="password" name="owner_token" autocomplete="off" maxlength="256" required></label>
+                    <button type="submit">기존 프로젝트 연결</button>
+                  </form>
+                </details>
+        """
         project_list = (
             f'<ul class="record-list">{rows}</ul>' if rows else
-            '<div class="empty-state"><p>등록된 프로젝트가 없습니다.</p>'
-            '<p>새 프로젝트를 만들면 앱과 테스트 계정을 연결할 수 있습니다.</p></div>'
+            '<div class="empty-state"><p>첫 프로젝트를 만들어 보세요.</p>'
+            '<p>챗봇 하나에 프로젝트 하나를 만들면 권한과 검사 결과를 한곳에서 볼 수 있습니다.</p></div>'
         )
         return _page(
             "프로젝트",
             f"""
-            <div class="split-layout">
+            <div class="split-layout projects">
               <section class="panel" aria-labelledby="my-projects">
                 <div class="section-heading"><h2 id="my-projects">등록한 프로젝트</h2><span class="record-count">{len(projects)}개</span></div>
                 {project_list}
@@ -291,30 +317,40 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
                 <section class="panel" aria-labelledby="create-project-title">
                   <h2 id="create-project-title">새 프로젝트</h2>
                   <form action="/projects" method="post">
-                    <label>프로젝트 이름<input name="name" maxlength="100" required></label>
+                    <label>프로젝트 이름<input name="name" maxlength="100" placeholder="예 · 사내 지식 챗봇" required></label>
                     <button class="button-primary" type="submit">프로젝트 만들기</button>
                   </form>
                 </section>
-                <section class="panel" aria-labelledby="attach-project-title">
-                  <h2 id="attach-project-title">기존 프로젝트 연결</h2>
-                  <form action="/projects/attach" method="post">
-                    <label>표시 이름<input name="name" maxlength="100" required></label>
-                    <label>프로젝트 소유자 토큰<input type="password" name="owner_token" autocomplete="off" maxlength="256" required></label>
-                    <button type="submit">기존 프로젝트 연결</button>
-                  </form>
-                </section>
+                {attach}
               </div>
             </div>
             """,
             user=user,
-            description="RAG 앱별로 정책과 검사 기록을 관리합니다.",
+            description="챗봇을 연결하고, 계정별로 허용한 문서만 사용하는지 확인하세요.",
         )
 
     @app.post("/projects")
     async def create_project(request: Request, user: str = Depends(require_user)):
         fields = await _form(request, {"name"})
         project_id = await run_in_threadpool(workspace.create_project, user, fields["name"])
-        return RedirectResponse(f"/projects/{project_id}", status_code=303)
+        return RedirectResponse(f"/projects/{project_id}" + ("/start" if linked else ""), status_code=303)
+
+    if linked:
+        @app.get("/projects/{project_id}")
+        def linked_project(project_id: str, user: str = Depends(require_user)):
+            workspace.project(user, project_id)
+            return RedirectResponse(f"/projects/{project_id}/start", status_code=303)
+
+        # An SDK site has no direct target, account-secret or connector routes.
+        return app
+
+    @app.get("/archive-upload.js")
+    def upload_script():
+        return PlainTextResponse(UPLOAD_JS, media_type="text/javascript")
+
+    @app.get("/credential-file.js")
+    def credential_file_script():
+        return PlainTextResponse(CREDENTIAL_FILE_JS, media_type="text/javascript")
 
     @app.post("/projects/attach")
     async def attach_project(request: Request, user: str = Depends(require_user)):

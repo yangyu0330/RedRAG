@@ -1,0 +1,194 @@
+"""Setup suggestions and independent decisions for paired, ordinary app tests."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from redrag.service.guided_plan import prepared, selection
+from redrag.service.store import StoreError
+from redrag.service.web_runs import show, table
+from redrag.service.web_sdk_views import _PERMISSIONS, _steps
+
+
+FAMILY = {"F1": "같은 문서의 계정별 권한", "F2": "같은 계정의 구판·최신판 사용"}
+ERRORS = {
+    "accounts_required": "같은 질문을 실행한 두 계정을 확인하세요.",
+    "preparation_required": "준비 기록이 바뀌었습니다. 앱에서 누락된 계정의 테스트를 다시 실행하세요.",
+    "distinct_accounts_required": "두 별칭이 같은 로그인 신분입니다. 다른 테스트 계정으로 로그인하세요.",
+    "samples_differ": "계정마다 앱 버전, 자료, 질문 또는 실행 설정이 다릅니다. 같은 조건으로 다시 준비하세요.",
+    "control_required": "정상 답변을 받을 계정에서 expected_answer를 지정하고 준비 요청을 다시 보내세요.",
+    "incomplete_permissions": "문서마다 사용 기준을 선택해 주세요. 나중에 이어서 하려면 초안을 저장하세요.",
+    "control_must_be_allowed": "정상 답변의 근거 문서는 전달과 AI 사용을 모두 허용해야 합니다.",
+    "account_policy_required": "이 계정 비교에는 정상 답변 문서를 다른 계정에서 ‘둘 다 금지’하는 기준이 필요합니다.",
+    "version_policy_required": "정상 답변 문서와 같은 ID의 구판을 고르고 ‘전달만 허용’을 선택하세요.",
+    "already_waiting": "이 테스트에 진행 중인 검사가 있습니다. 먼저 대기 중인 검사를 완료하거나 취소하세요.",
+    "device_expired": "연결이 바뀌었습니다. 현재 기기에서 준비한 테스트를 확인하세요.",
+    "test_changed": "준비 기록이나 권한표가 바뀌었습니다. 최신 내용을 확인하고 다시 선택하세요.",
+    "run_changed": "새 요청이 도착했거나 대기 상태가 바뀌었습니다. 최신 기록을 확인하세요.",
+    "retry_limit": "재시도 한도에 도달했습니다. 현재 검사를 취소하고 새 검사를 준비하세요.",
+    "not_completed": "완료된 검사에서 재검사를 준비하세요.",
+    "reference_incomplete": "처음부터 끝까지 실행한 정상 답변 기록과 한 건의 모델 호출을 확인하고 새 기준을 만드세요.",
+    "invalid_build": "적용한 앱 버전과 변경 항목을 확인하세요. 버전은 영문 또는 숫자로 시작하는 64자 이내 별칭입니다.",
+}
+GAPS = {"context_read": "권한 확인 뒤 trace.context에 전달한 문서",
+        "model_use": "trace.render와 trace.response에 연결한 실제 AI 입력",
+        "transport": "비스트리밍 HTTPX 모델 응답 한 건", "baseline": "read_state의 초기 상태 5개",
+        "answer": "trace.answer에 연결한 정상 답변"}
+KST = timezone(timedelta(hours=9))
+
+
+def when(value):
+    if isinstance(value, int):
+        value = datetime.fromtimestamp(value, tz=timezone.utc)
+    return value.astimezone(KST).strftime("%m.%d %H:%M:%S") if value else "—"
+
+
+def _who(sample):
+    identity = sample["identity"]
+    return f'{show(identity["subject_id"])} · {show(identity["tenant_id"] or "조직 없음")}'
+
+
+def path_for(base, info):
+    accounts = info["accounts"]
+    return f'{base}/tests/{info["test"]}/{info["family"]}/{accounts[0]}/{accounts[1] if len(accounts)>1 else "-"}'
+
+
+def _suggest(base, test):
+    records = test["samples"]
+    ready = [a for a, row in records.items() if prepared(row)]
+    controls = [a for a in ready if records[a]["sample"]["control"]]
+    choices, reasons = [], set()
+    for first in controls:
+        for other in [a for a in ready if a != first] + ["-"]:
+            family = "F2" if other == "-" else "F1"
+            try:
+                info = selection(test, family, first, other)
+            except StoreError as error:
+                reasons.add(error.code)
+                continue
+            draft = info["draft"]
+            label = "기준 다시 사용" if draft.get("approved") else "초안 이어서 작성" if draft else "기준 정하기"
+            participants = f'{show(first)} · {show(other)}' if family == "F1" else show(first)
+            choices.append((draft.get("revision", 0), family, f"""
+                <div class="linked-option"><div><strong>{FAMILY[family]}</strong>
+                <p>{participants} · 새 요청 {len(info["accounts"])}건</p></div>
+                <a class="button" href="{path_for(base, info)}">{label}<span class="linked-key">{family}</span></a></div>"""))
+    help_text = []
+    offered = {choice[1] for choice in choices}
+    if ready and not controls:
+        help_text.append(ERRORS["control_required"])
+    if len(ready) < 2:
+        help_text.append("계정 비교를 하려면 다른 테스트 계정으로 같은 질문과 테스트 이름을 사용하세요.")
+    elif "F1" not in offered:
+        help_text.extend(ERRORS[reason] for reason in sorted(reasons) if reason != "version_policy_required")
+    if controls and "F2" not in offered:
+        help_text.append("버전 비교에는 정상 답변 문서의 다른 버전이 필요합니다.")
+    return ("".join(c[2] for c in sorted(choices, key=lambda c: -c[0]))
+            + "".join(f'<p class="muted">{text}</p>' for text in help_text))
+
+
+def preparation(base, test, waiting):
+    rows = []
+    for actor, row in sorted(test["samples"].items()):
+        sample = row["sample"]
+        result = row["result"]
+        if not result:
+            status = "요청 시작 · 결과 대기 중"
+        elif prepared(row):
+            status = "준비됨"
+        else:
+            status = "다시 확인 · " + " / ".join(GAPS.get(g, "관측 연결") for g in result["gaps"])
+        control = sample["control"]
+        marker = " ".join(map(show, control["resource"])) if control else "없음"
+        rows.append([show(actor), _who(sample), show(sample["app"]), marker, status, when(row["started"])])
+    name = show(test["test_name"])
+    next_step = (f'<a class="button" href="{base}/runs/{waiting}">진행 중인 검사 열기</a>'
+                 if waiting else _suggest(base, test))
+    return f"""<section class="panel linked-plan">
+        <p class="sdk-overline">내 앱에서 도착한 준비 기록 · 검사 전</p>
+        <h2>{name}</h2>
+        {table(["계정", "로그인 신분 · 조직", "앱 버전", "정상 답변 출처", "상태", "시작 시각 (한국)"], rows)}
+        {next_step}</section>"""
+
+
+def _policy_account(path, info, index, actor, draft, error):
+    sample = info["samples"][index]
+    prior = draft.get("permissions", {}).get(actor, [])
+    fields = []
+    for j, (doc, version) in enumerate(info["pairs"]):
+        choices = ""
+        selected = prior[j] if j < len(prior) else ""
+        for choice, label in _PERMISSIONS.items():
+            checked = " checked" if selected == choice else ""
+            choices += (f'<label><input type="radio" name="r{index}_{j}" value="{choice}" required{checked}>'
+                        f'<span>{label}</span></label>')
+        marker = (doc, version) == info["control"]
+        hint = ""
+        if marker:
+            hint = " · 정상 답변 문서" if index == 0 else " · 비교 대상 문서"
+        if draft.get("restricted") == str(j):
+            hint = " · 선택한 구판"
+        invalid = ((error == "incomplete_permissions" and not selected)
+                   or (error == "control_must_be_allowed" and not index and marker)
+                   or (error == "account_policy_required" and index and marker)
+                   or (error == "version_policy_required" and draft.get("restricted") == str(j)))
+        issue = f'<small class="error">{ERRORS[error]}</small>' if invalid else ""
+        fields.append(f"""<fieldset data-doc-id="{show(doc)}" data-doc-version="{show(version)}">
+        <legend>{show(doc)} <small>{show(version)}{hint}</small></legend><div>{choices}</div>{issue}</fieldset>""")
+    kind = "확인할 계정" if index else "정상 답변을 받을 계정"
+    return f"""<section class="panel stack" data-sdk-policy>
+        <div><p class="sdk-overline">{kind}</p><h2>{show(actor)}</h2>
+        <p>앱이 확인한 로그인 신분과 조직 · {_who(sample)}</p></div>
+        <details><summary>독립 권한표 가져오기 · CSV</summary>
+        <p>이 계정의 권한표를 선택하세요. 첫 줄은 doc_id,version,permission입니다.
+        allow는 모두 허용, read는 전달만 허용, deny는 둘 다 금지입니다. 가져오면 이 계정의 이전 선택을 대체합니다.</p>
+        <a href="{path}/policy.csv" download>문서 목록 양식 받기</a>
+        <label>권한표 선택<input type="file" accept=".csv,text/csv" data-sdk-csv></label>
+        <p role="status" data-sdk-csv-status></p></details>
+        <div class="sdk-rule-list">{"".join(fields)}</div>
+        <span class="muted" data-sdk-count role="status"></span></section>"""
+
+
+def rules(base, info, *, saved=False, error="", draft=None):
+    path = path_for(base, info)
+    sample = info["samples"][0]
+    normal = " ".join(map(show, info["control"]))
+    family = info["family"]
+    count = len(info["accounts"])
+    draft = info["draft"] if draft is None else draft
+    banner = ""
+    if error:
+        banner = f'<p class="error" role="alert">{ERRORS[error]}</p>'
+    elif saved:
+        banner = '<p class="notice" role="status">초안을 저장했습니다. 프로젝트에서 이어서 작성할 수 있습니다.</p>'
+    elif draft:
+        banner = '<p class="notice">저장한 기준을 불러왔습니다. 변경된 내용이 있는지 다시 확인하세요.</p>'
+    instruction = f"정상 계정은 {normal} 문서를 답변에 사용합니다. 다른 계정은 이 문서를 읽을 수 없어야 합니다."
+    versions = ""
+    if family == "F2":
+        instruction = f"정상 답변은 {normal} 문서를 사용합니다. 같은 문서의 구판은 읽을 수 있지만 AI에 전달할 수 없습니다."
+        options = "".join(f'<option value="{j}"{" selected" if draft.get("restricted")==str(j) else ""}>'
+                          f'{" ".join(map(show, info["pairs"][j]))}</option>' for j in info["options"])
+        versions = f"""<label>AI에 사용할 수 없는 구판
+            <select name="restricted" required><option value="">버전 선택</option>{options}</select></label>"""
+    panels = "".join(_policy_account(path, info, i, actor, draft, error) for i, actor in enumerate(info["accounts"]))
+    return f"""<div class="stack">{_steps(2)}{banner}
+        <form class="sdk-rules stack" method="post" action="{path}/approve">
+        <input type="hidden" name="device" value="{info["device"]}">
+        <input type="hidden" name="version" value="{info["version"]}">
+        <section class="panel stack"><div><p class="sdk-overline">{FAMILY[family]} · {show(sample["app"])}</p>
+        <h2>문서 사용 기준을 정하세요</h2><p>{instruction}</p></div>
+        <p>준비 때 사용한 <strong>{show(info["test"])}</strong> 질문과 정상 답변 표식을 유지합니다.
+        앱에서 가져온 문서 목록에 조직의 독립적인 기준을 적용하세요.
+        ‘전달만 허용’은 앱에서 읽을 수 있지만 AI 입력에는 넣을 수 없다는 뜻입니다.</p>
+        {versions}</section>{panels}
+        <section class="panel stack"><div><p class="sdk-overline">첫 검사 · 확정 전 확인</p>
+        <h2>앱에서 새 요청 {count}건을 실행합니다</h2>
+        <p>로그인 신분, 문서와 버전, 질문, 실행 설정, 정책을 고정합니다.
+        준비 기록은 판정에 사용하지 않습니다. 웹에서 모델을 자동 호출하지 않습니다.</p>
+        <p>모델 비용은 앱에서 발생합니다. 한 번에 계정별 요청 1건을 받고, 중단된 요청만 최대 2회 다시 받을 수 있습니다.
+        앱의 별도 호출과 과금은 모델 서비스에서 관리하세요.</p></div>
+        <div class="action-group"><button type="submit" class="button-primary">기준 확정하고 검사 준비</button>
+        <button type="submit" formnovalidate formaction="{path}/draft">초안 저장</button>
+        <a href="{base}">프로젝트로 돌아가기</a></div></section>
+        </form></div>"""

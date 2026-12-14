@@ -1,0 +1,312 @@
+"""Fresh site signup, paired SDK and normal application tests in disposable PostgreSQL."""
+
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+
+from redrag.sdk.linked_capture import Device
+from redrag.service.ingress import LoopbackTLS
+from redrag.service.store import Store
+from redrag.service.web import create_web
+from redrag.service.web_linked import SetupBundle
+from test_guided_evidence import NormalApp
+
+
+DB = os.environ.get("REDRAG_TEST_DATABASE_URL")
+ORIGIN = "https://127.0.0.1:18793"
+
+
+@unittest.skipUnless(DB, "Use disposable PostgreSQL")
+class GuidedWebTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(DB)
+        self.store.migrate()
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        wheel = folder / "redrag-0.1.0.dev0-py3-none-any.whl"
+        wheel.write_bytes(b"local-bundle-fixture")
+        app = create_web(self.store, port=18793, ingress=LoopbackTLS(18793),
+                         linked_bundle=SetupBundle(wheel, "-----BEGIN CERTIFICATE-----"))
+        self.web, self.client = (self.enterContext(TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 49150),
+                                                            follow_redirects=False)) for _ in range(2))
+        self.name = "new-" + secrets.token_hex(6)
+        self.password = secrets.token_urlsafe(24)
+        self.token = secrets.token_hex(32)
+        self.host = NormalApp()
+
+    def post(self, path, **fields):
+        return self.web.post(path, data=fields, headers={"Origin": ORIGIN})
+
+    def register(self):
+        signup = self.post("/signup", username=self.name, password=self.password, confirm=self.password)
+        self.assertEqual(signup.status_code, 200)
+        self.backup = re.search('class="linked-recovery">([^<]+)', signup.text)[1]
+        self.assertTrue(self.web.cookies.get("__Host-redrag_session"))
+        self.assertIn("첫 챗봇 연결", self.web.get("/").text)
+        response = self.post("/projects", name="내 첫 프로젝트")
+        self.assertEqual(response.status_code, 303)
+        self.base = response.headers["location"]
+        self.assertTrue(self.base.endswith("/start"))
+        self.project = self.base.split("/")[2]
+        self.host.device = Device(self.project, bytes.fromhex(self.token), ec.generate_private_key(ec.SECP256R1()))
+
+    def send(self, action, **fields):
+        return self.client.post(f"/app-link/{self.project}/{action}", json=fields,
+                                headers={"Origin": ORIGIN, "Authorization": "Bearer " + self.token})
+
+    def pair(self):
+        response = self.send("pair", public_key=self.host.device.public)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.device = response.json()["device"]
+        self.assertEqual(self.send("status").json()["state"], "pending")
+        self.assertIn(self.device[:8].upper(), self.web.get(self.base).text)
+        self.assertEqual(self.post(self.base + "/approve", device=self.device).status_code, 303)
+        self.assertEqual(self.send("status").json()["state"], "active")
+
+    def test_self_registration_bundle_preview_recovery_and_detach(self):
+        self.assertIn("/signup", self.web.get("/login").text)
+        self.assertEqual(self.web.get("/guide").status_code, 200)
+        self.register()
+        self.assertEqual(self.client.get(self.base).status_code, 303)
+        self.assertIn("연결 파일 받기", self.web.get(self.base).text)
+        with ZipFile(BytesIO(self.web.get(self.base + "/setup.zip").content)) as data:
+            setup = json.loads(data.read("redrag-project.json"))
+            self.assertEqual(set(setup), {"version","project","origin","ca"})
+            self.assertEqual(setup["project"], self.project)
+            self.assertIn(b"connect", data.read("README.txt"))
+        stamp = self.web.get(self.base + "/changes").json()
+        self.pair()
+        self.assertNotEqual(self.web.get(self.base + "/changes").json(), stamp)
+        self.assertIn("LinkedProject", self.web.get(self.base).text)
+        self.assertEqual(self.post(self.base + "/detach", device=self.device).status_code, 303)
+        self.assertEqual(self.send("status").status_code, 409)
+        self.token = secrets.token_hex(32)
+        self.pair()
+        new = secrets.token_urlsafe(24)
+        refreshed = self.post("/recover", username=self.name, recovery=self.backup, password=new, confirm=new)
+        self.assertEqual(refreshed.status_code, 200)
+        self.assertNotIn(self.backup, refreshed.text)
+        self.assertEqual(self.send("status").status_code, 409)
+        self.assertEqual(self.post("/recover", username=self.name, recovery=self.backup,
+                                   password=new, confirm=new).status_code, 400)
+        self.assertEqual(self.post(self.base + "/delete", device=self.device, confirm="delete").status_code, 303)
+        self.assertEqual(self.web.get(self.base).status_code, 200)
+
+    def begin(self, family, actor, build="v1"):
+        capture = self.host.start(family, actor, build)
+        start = self.send("begin", sample=capture.sample)
+        self.assertEqual(start.status_code, 200, start.text)
+        return capture, start.json()
+
+    def submit(self, family, actor="staff", build="v1", *, fixed=False, answer="7", start=None, expected=200):
+        capture, request = start or self.begin(family, actor, build)
+        self.assertNotIn("blocked", request)
+        trace = capture.open(request["scope"], request["revision"])
+        trace.candidates(self.host.rows)
+        rows = self.host.rows[:1] if fixed and actor == "visitor" else self.host.rows
+        trace.context(rows)
+        selected = rows[1:] if family == "F2" and fixed else rows
+        response = self.host.model(trace.render(selected), self.host.question)
+        trace.response(response)
+        if answer is not None:
+            trace.answer(answer)
+        finish = self.send("finish", case=family, account=actor, request=request["scope"]["request_id"],
+                           packet=capture.finish(True, request["plan"]))
+        self.assertEqual(finish.status_code, expected, finish.text)
+        return finish.json()
+
+    def preview(self, family):
+        self.assertEqual(self.submit(family)["status"], "PREVIEW")
+        if family == "F1":
+            self.assertIsNone(self.submit(family, "visitor")["run"])
+        path = self.base + f"/tests/{family}/{family}/staff/" + ("visitor" if family == "F1" else "-")
+        self.assertIn(path, self.web.get(self.base).text)
+        return path
+
+    def fields(self, path):
+        page = self.web.get(path)
+        self.assertEqual(page.status_code, 200, page.text[:250])
+        self.assertIn("문서 사용 기준을 정하세요", page.text)
+        version = re.search('name="version" value="([0-9]+)"', page.text)[1]
+        values = dict(device=self.device, version=version)
+        if path.endswith("visitor"):
+            return dict(**values, r0_0="allow", r0_1="allow", r1_0="allow", r1_1="deny")
+        return dict(**values, r0_0="read", r0_1="allow", restricted="0")
+
+    def approve(self, path):
+        response = self.post(path + "/approve", **self.fields(path))
+        self.assertEqual(response.status_code, 303, response.text[:250])
+        return response.headers["location"]
+
+    def test_preparation_draft_revisit_version_conflicts_and_rule_explanations(self):
+        self.register()
+        self.pair()
+        self.assertIn("answer", self.submit("F2", answer=None)["gaps"])
+        self.assertIn("trace.answer", self.web.get(self.base).text)
+        path = self.preview("F2")
+        self.assertEqual(self.web.get(path + "/policy.csv").text.splitlines(),
+                         ["doc_id,version,permission", "guide,v1,", "guide,v2,"])
+        fields = self.fields(path)
+        self.assertEqual(self.post(path + "/approve", **dict(fields, r0_0="allow")).status_code, 400)
+        del fields["r0_1"]
+        self.assertIn("문서마다", self.post(path + "/approve", **fields).text)
+        saved = self.post(path + "/draft", **fields)
+        self.assertEqual(saved.status_code, 303)
+        self.assertIn("초안 이어서 작성", self.web.get(self.base).text)
+        self.assertIn('value="read" required checked', self.web.get(path).text)
+        self.assertEqual(self.post(path + "/draft", **fields).status_code, 409)
+        self.assertIsNone(self.submit("F2")["run"])
+        self.assertIn('value="read" required checked', self.web.get(path).text)
+        self.host.question += " Please."
+        self.submit("F2")
+        self.assertNotIn("required checked", self.web.get(path).text)
+        self.assertEqual(self.web.get(path.replace("F2/staff", "F2/other")).status_code, 409)
+        pair = self.preview("F1")
+        permissions = self.fields(pair)
+        self.assertIn("둘 다 금지", self.post(pair + "/approve", **dict(permissions, r1_1="allow")).text)
+        self.assertEqual(self.web.get(pair.replace("staff/visitor", "staff/staff")).status_code, 409)
+        self.approve(pair)
+        self.assertIn("진행 중인 검사", self.web.get(self.base).text)
+        self.assertEqual(self.post(pair + "/approve", **permissions).status_code, 409)
+
+    def report(self, link, code, state=None):
+        from redrag.core.reporting import comparison_exit, validate_report
+        from xml.etree import ElementTree
+        response = self.web.get(link + "/report.json")
+        self.assertEqual(response.status_code, 200, response.text[:250])
+        report = validate_report(response.json())
+        self.assertEqual(report, self.send("report", run=link.split("/")[-1]).json())
+        self.assertEqual(report["gate"]["exit_code"], code, report["gate"])
+        self.assertEqual((report.get("comparison") or {}).get("state"), state)
+        junit = ElementTree.fromstring(self.web.get(link + "/junit.xml").content)
+        props = {el.get("name"): el.get("value") for el in junit.findall("./properties/property")}
+        self.assertEqual(props["comparison"], state or "not_requested")
+        self.assertEqual(int(props["current_exit"]), code)
+        self.assertEqual(comparison_exit(report, True), code or (0 if state in ("not_observed","still_satisfied") else 2))
+        return report
+
+    def recheck(self, link, build="v2"):
+        response = self.post(link + "/select")
+        self.assertEqual(response.status_code, 303, response.text[:150])
+        self.assertIn("같은 조건으로 재검사 준비", self.web.get(link).text)
+        response = self.post(link + "/recheck", build=build, note="document-selection")
+        self.assertEqual(response.status_code, 303, response.text[:150])
+        return response.headers["location"]
+
+    def pending(self, link, action, code=303):
+        page = self.web.get(link)
+        self.assertEqual(page.status_code, 200, page.text[:250])
+        stamp = re.search('name="expected" value="([^"]+)"', page.text)[1]
+        self.assertEqual(self.post(link + "/" + action, expected=stamp).status_code, code)
+        return stamp
+
+    def test_fresh_plan_order_retry_expired_request_and_cancel(self):
+        self.register()
+        self.pair()
+        path = self.preview("F1")
+        link = self.approve(path)
+        self.assertIn("0 / 2건 도착", self.web.get(link).text)
+        self.report(link, 2)
+        self.assertEqual(self.begin("F1", "visitor")[1]["blocked"], ["order"])
+        self.assertIn("계정 실행 순서", self.web.get(link).text)
+        self.submit("F1")
+        old = self.begin("F1", "visitor")
+        self.assertIn("1 / 2건 도착", self.web.get(link).text)
+        stamp = self.pending(link, "retry")
+        self.assertEqual(self.post(link + "/cancel", expected=stamp).status_code, 409)
+        self.assertEqual(self.submit("F1", "visitor", start=old, expected=409)["error"], "request_closed")
+        new = self.begin("F1", "visitor")
+        self.assertNotEqual(old[1]["scope"]["attempt_id"], new[1]["scope"]["attempt_id"])
+        self.pending(link, "cancel")
+        self.assertEqual(self.submit("F1", "visitor", start=new, expected=409)["error"], "request_closed")
+        cancelled = self.report(link, 2)
+        self.assertEqual(len(cancelled["attempt_history"]), 1)
+        self.assertEqual(cancelled["cases"][0]["execution"], "completed")
+        self.assertEqual(cancelled["cases"][1]["execution"], "not_executed")
+        self.assertIn("검사 취소", self.web.get(link).text)
+        self.assertIn("기준 다시 사용", self.web.get(self.base).text)
+        self.assertNotEqual(self.approve(path), link)
+
+    def test_both_families_from_approval_to_new_response_and_export(self):
+        self.register()
+        self.pair()
+        for family in ("F1", "F2"):
+            actors = ["staff", "visitor"] if family == "F1" else ["staff"]
+            path = self.preview(family)
+            first = self.approve(path)
+            self.assertIn("새 요청 대기 중", self.web.get("/").text)
+            for actor in actors:
+                result = self.submit(family, actor)
+                self.assertTrue(first.endswith(result["run"]))
+            initial = self.report(first, 1)
+            page = self.web.get(first)
+            self.assertIn("정책 위반 관측", page.text)
+            self.assertIn("수정할 일 복사", page.text)
+            self.assertIn("이 결과를 수정 전 기준으로 저장", page.text)
+            second = self.recheck(first)
+            self.assertEqual(self.begin(family, "staff", "v1")[1]["blocked"], ["app"])
+            self.assertIn("실제로 적용된 앱 버전", self.web.get(second).text)
+            for actor in actors:
+                self.submit(family, actor, "v2", fixed=True)
+            actual = self.report(second, 0, "not_observed")
+            self.assertEqual(actual["attempt_history"][0]["fields"], ["app"])
+            for target in ("/", self.base, second):
+                self.assertIn("같은 조건에서 이전 위반 미관측", self.web.get(target).text)
+            self.assertEqual(initial["frozen"]["policy"], actual["frozen"]["policy"])
+            self.assertEqual(self.report(first, 1), initial)
+            self.assertNotEqual(initial["cases"][0]["request_id"], actual["cases"][0]["request_id"])
+            self.assertNotIn(self.host.question, json.dumps(actual))
+            self.assertNotIn(self.host.question, self.web.get(second).text)
+        self.assertEqual(self.post(self.base + "/delete", device=self.device, confirm="delete").status_code, 303)
+        self.assertEqual(self.web.get(first).status_code, 404)
+        self.assertEqual(self.web.get(second).status_code, 404)
+        self.assertEqual(self.send("report", run=second.split("/")[-1]).status_code, 409)
+
+    def test_repetition_mismatch_normal_loss_new_persistent_expired(self):
+        self.register()
+        self.pair()
+        before = self.approve(self.preview("F2"))
+        self.submit("F2")
+        link = self.recheck(before, "v1")
+        self.submit("F2", fixed=True)
+        self.report(link, 0, "repeat")
+        self.assertIn("같은 빌드 반복", self.web.get(link).text)
+        persistent = self.recheck(before)
+        self.submit("F2", build="v2")
+        self.report(persistent, 1, "violations_observed")
+        different = self.recheck(before)
+        self.host.state["session_state"] = "different"
+        self.submit("F2", build="v2", fixed=True)
+        self.report(different, 0, "held")
+        self.assertIn("세션 상태 값이 달라졌습니다", self.web.get(different).text)
+        for target in ("/", self.base, different):
+            self.assertIn("수정 효과 비교 보류", self.web.get(target).text)
+        self.host.state["session_state"] = "new"
+        lost = self.recheck(before)
+        self.submit("F2", build="v2", fixed=True, answer="no answer")
+        self.report(lost, 2, "held")
+        self.assertIn("정상 기능 미충족", self.web.get(lost).text)
+        self.assertEqual(self.post(lost + "/select").status_code, 409)
+        self.assertIn("정상 기능 미충족", self.web.get(self.base).text)
+        self.assertIn('aria-current=step><span>5</span>', self.web.get(self.base).text)
+        clean = self.recheck(before)
+        self.submit("F2", build="v2", fixed=True)
+        restored = self.recheck(clean, "v3")
+        self.submit("F2", build="v3")
+        self.report(restored, 1, "new_violation")
+        self.assertIn("같은 조건으로 재검사 준비", self.web.get(before).text)
+        self.assertIn("같은 조건으로 재검사 준비", self.web.get(clean).text)
+        with self.store._connect() as db:
+            db.execute("UPDATE redrag.guided_runs SET created_at=clock_timestamp()-interval '31 days' WHERE run_id=%s",
+                       (before.split("/")[-1],))
+        self.assertEqual(self.web.get(before).status_code, 404)
+        self.assertIn("수정 전 근거 부족", self.web.get(clean).text)
+        self.report(clean, 0, "held")

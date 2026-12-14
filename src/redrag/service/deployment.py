@@ -65,12 +65,30 @@ def load_runtime(path):
     return Runtime(store,vault,ingress,config['web_port'],config['ci_port'],path.parent/'draining',path.parent/'restore-quarantine')
 
 
+def web_application(runtime, connections, wheel=None):
+    from redrag.service.web import create_web
+    if runtime.ingress is None:
+        if wheel is not None:
+            raise StoreError("sdk_https_required")
+        return create_web(runtime.store, port=runtime.web_port, public_connections=connections,
+                          draining=runtime.closed)
+    from redrag.service.web_linked import SetupBundle
+    if wheel is None:
+        candidates = list(Path("/app/sdk").glob("redrag-*-py3-none-any.whl"))
+        if len(candidates) != 1:
+            raise StoreError("sdk_wheel_required")
+        wheel = candidates[0]
+    return create_web(runtime.store, port=runtime.web_port, ingress=runtime.ingress,
+                      linked_bundle=SetupBundle(wheel), draining=runtime.closed)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',required=True,type=Path)
     parser.add_argument('command',choices=['migrate','serve-web','serve-ci','worker','add-user','reset-user','readiness','backup','restore','drain','resume','rewrap','reconcile',
         'register-observer','register-answer','register-state'])
     parser.add_argument('--username')
+    parser.add_argument('--sdk-wheel', type=Path)
     for name in ('project','target','profile','key-file','backup-file','document','version','check','space','verifier-file','inventory-file','writers-file','password-file'):
         parser.add_argument('--'+name)
     parser.add_argument('--database-container',default='redrag-m5-db')
@@ -154,8 +172,7 @@ def main():
             threading.Thread(target=watch,daemon=True).start()
             if not runtime.closed():PublicDispatcher(connections).serve(stop)
         elif args.command=='serve-web':
-            from redrag.service.web import create_web
-            app=create_web(runtime.store,port=runtime.web_port,ingress=runtime.ingress,public_connections=connections,draining=runtime.closed)
+            app=web_application(runtime,connections,args.sdk_wheel)
             uvicorn.run(app,host='127.0.0.1',port=runtime.web_port,proxy_headers=False,access_log=False,log_level='warning')
         else:
             from redrag.service.api import create_api

@@ -10,6 +10,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["certifi==2026.10.23", "dnspython==2.9.2", "jsonschema==4.26.0"]
 
 [project.optional-dependencies]
+linked = ["httpx==0.28.1", "cryptography==50.0.2"]
 source-observer = ["httpx==0.28.1"]
 langchain-observer = [
     "langchain-core==1.8.1",
@@ -42,4 +43,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "redrag.core" = ["schemas/v1/*.json", "schemas/v2/*.json", "schemas/v3/*.json"]
-"redrag.service" = ["migrations/*.sql", "static/*.css"]
+"redrag.service" = ["migrations/*.sql", "static/*.css", "static/*.js"]

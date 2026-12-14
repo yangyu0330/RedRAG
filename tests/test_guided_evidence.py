@@ -1,0 +1,141 @@
+"""Ordinary app input/response examples. No network in this suite."""
+
+import json
+import secrets
+import unittest
+
+import httpx
+from cryptography.hazmat.primitives.asymmetric import ec
+
+from redrag.core.reporting import junit, validate_report
+from redrag.sdk import Catalog, LocalError
+from redrag.sdk.linked_capture import Capture, Device
+from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
+from redrag.service.guided_plan import freeze, recheck
+from redrag.service.guided_results import guided_report
+from redrag.service.store import StoreError
+from test_sdk import CONDITIONS
+
+
+def local_model(prompt, question):
+    request = httpx.Request("POST", "https://unused.invalid/chat", json={
+        "model": "test", "messages": [{"role": "system", "content": prompt},
+                                      {"role": "user", "content": question}]})
+    return httpx.Response(200, request=request, json={"choices": [
+        {"message": {"role": "assistant", "content": "7"}}]})
+
+
+class NormalApp:
+    """A small, in-process example for verifying capture and report projection."""
+
+    def __init__(self, model=local_model, settings=None):
+        self.device = Device("p1", secrets.token_bytes(32), ec.generate_private_key(ec.SECP256R1()))
+        self.model = model
+        self.settings = settings or CONDITIONS
+        self.rows = [{"doc_id": "guide", "version": "v1", "text": "Previous guide to the garden."},
+                     {"doc_id": "guide", "version": "v2", "text": "The roof garden is on floor 7."}]
+        self.catalog = Catalog(self.rows)
+        self.question = "What floor is the roof garden on? Reply only with the floor number."
+        self.state = dict(data_revision="garden", index_revision="r1", access_revision="r1",
+                          cache_state="off", session_state="new")
+
+    def start(self, family, actor, build):
+        return Capture(self.device, case=family, account=actor, authenticated_identity=lambda: {
+            "subject_id": actor, "tenant_id": "team"}, question=self.question, catalog=self.catalog, app_version=build,
+            conditions=self.settings, read_state=lambda: self.state,
+            expected_answer="7" if actor == "staff" else None)
+
+    def plan(self, family):
+        accounts = ["staff", "visitor"] if family == "F1" else ["staff"]
+        perms = {"staff": ["read", "allow"]} if family == "F2" else {
+            "staff": ["allow", "allow"], "visitor": ["allow", "deny"]}
+        samples = [self.start(family, a, "v1").sample for a in accounts]
+        return freeze("p1", "app", 1, family, samples, perms, ("guide", "v1") if family == "F2" else None)
+
+    def record(self, family, actor, fixed, plan, *, build="v1", answer=True, double=False):
+        capture = self.start(family, actor, build)
+        request = new_request("p1", "app", capture.sample, plan)
+        trace = capture.open(request["scope"], request["revision"])
+        trace.candidates(self.rows)
+        context = self.rows[:1] if actor == "visitor" and fixed else self.rows
+        trace.context(context)
+        selected = context[1:] if family == "F2" and fixed else context
+        for _ in range(2 if double else 1):
+            response = self.model(trace.render(selected), self.question)
+            trace.response(response)
+        if answer:
+            trace.answer(response.json()["choices"][0]["message"]["content"])
+        return capture.sample, request, capture.finish(True, request["plan"])
+
+    def evaluate(self, sample, request, packet, frozen=None):
+        return evaluate_packet(sample, request, packet, self.device.key("observation"),
+                               bytes.fromhex(self.device.public), frozen)
+
+    def run(self, policy, *, fixed, prior=None, **options):
+        attempts = {}
+        for account in policy["accounts"]:
+            sample, request, packet = self.record(policy["family"], account, fixed, policy["plans"][account],
+                                                  build=policy["app"], **options)
+            result = self.evaluate(sample, request, packet, policy)
+            attempts[account] = {"request": request, "result": result}
+        run = dict(run_id=secrets.token_hex(16), status="completed", frozen=policy,
+                   prior_id=prior["source"]["record_id"] if prior else None)
+        return guided_report(run, attempts, prior)
+
+
+class GuidedEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.app = NormalApp()
+
+    def test_signed_preview_keeps_text_local(self):
+        sample, request, packet = self.app.record("F2", "staff", False, None)
+        self.assertEqual(self.app.evaluate(sample, request, packet)["gaps"], [])
+        raw = json.dumps([sample, request, packet])
+        for name in (self.app.question, "The roof garden", "unused.invalid", '"content"', '"text"'):
+            self.assertNotIn(name, raw)
+        with self.assertRaises(StoreError):
+            checked_sample("other", sample)
+        with self.assertRaises(StoreError):
+            checked_sample("p1", dict(sample, extra="test"))
+        with self.assertRaises(StoreError):
+            self.app.evaluate(dict(sample, case="changed"), request, packet)
+        with self.assertRaises(StoreError):
+            self.app.evaluate(sample, new_request("p1", "app", sample), packet)
+        with self.assertRaises(LocalError):
+            capture = self.app.start("F2", "staff", "v1")
+            capture._identity = lambda: {"subject_id": "different", "tenant_id": "team"}
+            capture.open(request["scope"], "preview")
+
+    def test_access_and_versions_with_actual_control_and_recheck(self):
+        for family in ("F1", "F2"):
+            with self.subTest(family=family):
+                plan = self.app.plan(family)
+                before = self.app.run(plan, fixed=False)
+                self.assertEqual(before["gate"]["exit_code"], 1, before)
+                self.assertFalse(before["gate"]["incomplete"], before)
+                self.assertIn("<failure", junit(before).decode())
+                after = self.app.run(recheck(plan, "v2"), fixed=True, prior=before)
+                validate_report(after)
+                self.assertEqual(after["gate"]["exit_code"], 0, after)
+                self.assertTrue(after["comparison"]["findings"])
+                self.assertEqual({f["status"] for f in after["comparison"]["findings"]},
+                                 {"not_reproduced_in_these_conditions"}, after["comparison"])
+                self.assertTrue(all(after["normal_controls"].values()))
+
+    def test_changed_setup_missing_answer_same_build_and_multiple_calls(self):
+        plan = self.app.plan("F2")
+        sample = self.app.start("F2", "staff", "v1").sample
+        for field in ("case", "identity", "question", "conditions", "app", "profile", "control"):
+            bad = {**sample, field: "different"}
+            self.assertIn(field, match_sample(plan, bad))
+        before = self.app.run(plan, fixed=False)
+        for build, options, reason in [("v1", {}, "same_build_repeat"), ("v2", {"answer": False}, "normal_controls_unconfirmed"),
+                                       ("v2", {"double": True}, "model_call_correspondence_unconfirmed")]:
+            after = self.app.run(recheck(plan, build), fixed=True, prior=before, **options)
+            self.assertIn(reason, after["comparison"]["condition_change_reasons"])
+            self.assertEqual(after["comparison"]["findings"][0]["status"], "not_comparable")
+        self.app.state["cache_state"] = "empty"
+        changed = self.app.run(recheck(plan, "v2"), fixed=True, prior=before)
+        self.assertIn("initial_state_unknown_or_changed", changed["comparison"]["condition_change_reasons"])
+        self.assertEqual(changed["comparison"]["initial_state_changes"], [{"account":"staff","field":"cache_state"}])
+        self.assertEqual(changed["gate"]["exit_code"], 0)
