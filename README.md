@@ -17,6 +17,7 @@
 
 ## 먼저 읽기
 
+- [SDK 단일 연결 전환 계획](docs/implementation/SDK_ROADMAP.md)에서 새 연결 흐름과 단계별 검증 범위를 확인할 수 있다.
 - [에이전트 작업 지침](AGENTS.md): 매 작업 시작·재개 시 목표를 다시 읽는 절차와 유지할 구현 원칙
 - [1개월차 작업 지도](docs/implementation/MONTH_1.md): GitHub 작업 이슈, 선행 관계와 완료 근거
 - [3개월차 작업 지도](docs/implementation/MONTH_3.md): 이월 검증·상태 제어·F5/F6·F3 fixture와 완료 근거
