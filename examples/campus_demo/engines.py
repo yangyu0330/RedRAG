@@ -209,7 +209,7 @@ class FaqReader:
         return turn.answer(turn.trace.render([turn.doc], prefix=system), messages)
 
 
-def load_upstream():
+def load_modules():
     verify()
     # Import just the pinned package directories. The upstream web servers and
     # credential discovery routines are not started.
@@ -234,6 +234,11 @@ def load_upstream():
     if not hasattr(kb, "_with_hangul"):
         kb.tokenize = korean_tokens
         kb._with_hangul = True
+    return kb, chat
+
+
+def load_upstream():
+    kb, chat = load_modules()
 
     class FaqIndex(kb.KnowledgeBase):
         def search(self, query, top_k=1, min_score=MIN_SCORE):
