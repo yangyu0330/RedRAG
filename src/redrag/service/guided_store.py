@@ -14,6 +14,7 @@ from psycopg.types.json import Jsonb
 from redrag.core.source_answer import load_answer_public_key
 from redrag.sdk.ledger import identifier
 from redrag.service import guided_inventory as inventory
+from redrag.service import guided_ordinary as ordinary
 from redrag.service import guided_questions as questions
 from redrag.service.admission import require_admission
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
@@ -212,6 +213,7 @@ class GuidedStore:
             if not db.execute(cmd + " WHERE project_id=%s AND device_id=%s RETURNING 1", ref).fetchone():
                 raise StoreError("not_found")
             if not delete:
+                db.execute("DELETE FROM redrag.guided_ordinary WHERE project_id=%s AND device_id=%s", ref)
                 db.execute("""
                     UPDATE redrag.guided_runs SET status='cancelled',updated_at=clock_timestamp()
                     WHERE project_id=%s AND device_id=%s AND status='waiting'
@@ -262,7 +264,30 @@ class GuidedStore:
         with self._device(project, token) as (db, device):
             return questions.export(inventory.get_inventory(db, project, device["device_id"]))
 
-    def begin(self, project, token, sample):
+    def poll(self, project, token, instance, offers, remaining):
+        with self._device(project, token) as (db, device):
+            require_admission(db)
+            return ordinary.poll(db, project, device["device_id"], instance, offers, remaining)
+
+    def offline(self, project, token, instance):
+        with self._device(project, token) as (db, device):
+            return ordinary.offline(db, project, device["device_id"], instance)
+
+    def interrupted(self, project, token, ticket):
+        with self._device(project, token) as (db, device):
+            return ordinary.interrupted(db, project, device["device_id"], ticket)
+
+    def ordinary_action(self, user, project, fields):
+        with self._project(project, user=user) as db:
+            active = _active(db, project)
+            if not active:
+                raise StoreError("device_expired")
+            if "revision" in fields:
+                return ordinary.cancel(db, project, active["device_id"], fields["revision"])
+            require_admission(db)
+            return ordinary.enqueue(db, project, active["device_id"], fields["key"])
+
+    def begin(self, project, token, sample, *, ticket=None):
         checked_sample(project, sample)
         name, actor = sample["case"], sample["account"]
         with self._device(project, token) as (db, device):
@@ -274,6 +299,8 @@ class GuidedStore:
             """, ref)
             test = _test(db, *ref)
             run = _waiting(db, test)
+            registration = (ordinary.validate_start(db, project, device["device_id"], ticket, sample, test, run)
+                            if ticket is not None else None)
             now = int(time.time())
             if run:
                 differences = match_sample(run["frozen"], sample)
@@ -292,6 +319,7 @@ class GuidedStore:
                     return {"blocked": ["order"]}
                 attempt.update(started=now, sample=sample)
                 _record_run(db, run)
+                ordinary.started(db, registration, attempt["request"])
                 return attempt["request"]
             samples = test["samples"]
             if actor not in samples and len(samples) >= 8:
@@ -299,6 +327,7 @@ class GuidedStore:
             request = new_request(project, device["device_id"], sample)
             samples[actor] = dict(sample=sample, request=request, started=now, result=None)
             _store_samples(db, ref, samples)
+            ordinary.started(db, registration, request)
             return request
 
     def finish(self, project, token, name, account, request_id, packet):
@@ -315,6 +344,7 @@ class GuidedStore:
                                      _device_key(project, token), device["public_key"],
                                      run["frozen"] if run else None)
             attempt["result"] = result
+            ordinary.completed(db, project, device["device_id"], request_id)
             if run:
                 attempt.pop("sample")
                 if all(a["result"] is not None for a in records.values()):
@@ -399,6 +429,7 @@ class GuidedStore:
             run = _get_run(db, project, run_id)
             if run["status"] != "waiting" or run["updated_at"].isoformat() != expected:
                 raise StoreError("run_changed")
+            ordinary.stop_pending(db, run)
             if cancel:
                 run["status"] = "cancelled"
             else:
@@ -422,8 +453,10 @@ class GuidedStore:
             before = _prior(db, run)
             active = _active(db, project)
             current = _waiting(db, run)
+            runner = (ordinary.snapshot(db, project, active["device_id"])
+                      if active and active["device_id"] == run["device_id"] and run["status"] == "waiting" else None)
         available = bool(active and active["device_id"] == run["device_id"])
-        return dict(run=run, before=before, report=_report(run, before), active=available,
+        return dict(run=run, before=before, report=_report(run, before), active=available, runner=runner,
                     waiting=current["run_id"] if current else None)
 
     def app_report(self, project, token, run_id):
@@ -448,7 +481,7 @@ class GuidedStore:
             """, (project, user)).fetchone()
             if not row:
                 raise StoreError("not_found")
-            return hashlib.sha256(str(row).encode()).hexdigest()
+            return hashlib.sha256(str((row, ordinary.stamp(db, project))).encode()).hexdigest()
 
     def projects(self, user):
         with self.store._connect() as db:
@@ -490,6 +523,7 @@ class GuidedStore:
             """, (project, 30 * page)).fetchall()
             more = len(runs) > 30
             catalog = inventory.get_inventory(db, project, active["device_id"]) if active else None
+            runner = ordinary.snapshot(db, project, active["device_id"]) if active else None
             latest = max((record for test in tests for record in test["samples"].values()
                           if (record.get("result") or {}).get("status") == "PREVIEW"),
                          default=None, key=lambda r: r["started"])
@@ -498,12 +532,13 @@ class GuidedStore:
                                if (record.get("result") or {}).get("status") == "PREVIEW"})
             runs = [_summary(db, row) for row in runs[:30]]
         return {"active": active, "devices": devices, "tests": tests, "runs": runs, "more": more,
-                "catalog": catalog, "accounts": accounts, "stale_catalog": stale}
+                "catalog": catalog, "accounts": accounts, "stale_catalog": stale, "runner": runner}
 
     def purge(self):
         with self.store._connect() as db:
             db.execute("DELETE FROM redrag.guided_runs WHERE created_at<=clock_timestamp()-interval '30 days'")
             db.execute("DELETE FROM redrag.guided_inventory WHERE updated_at<=clock_timestamp()-interval '30 days'")
+            db.execute("DELETE FROM redrag.guided_ordinary WHERE last_poll<=clock_timestamp()-interval '1 day'")
             db.execute("""
                 DELETE FROM redrag.guided_tests t WHERE updated_at<=clock_timestamp()-interval '30 days'
                 AND NOT EXISTS (SELECT 1 FROM redrag.guided_runs r

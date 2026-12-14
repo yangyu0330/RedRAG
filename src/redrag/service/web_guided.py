@@ -10,6 +10,7 @@ from redrag.core.reporting import junit
 from redrag.sdk.questions import drafts
 from redrag.service.guided_inventory import inputs
 from redrag.service.guided_inventory_views import catalog_page, inventory_summary
+from redrag.service.guided_ordinary_views import runner_panel
 from redrag.service.guided_plan import decisions
 from redrag.service.guided_questions import question_page
 from redrag.service.guided_run_views import history, run_view, stage_for
@@ -130,7 +131,8 @@ with project.trace(**request) as trace:
         <p class="sdk-overline">기기 연결 완료 · 아직 검사 전</p>
         <h2>내 앱의 기존 테스트를 연결하세요</h2>
         <p>내려받은 <code>redrag_integration.py</code>를 열고 기존 테스트의 함수와 연결하세요.
-        앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.</p>
+        앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.
+        웹에서 시작하려면 연동 예시의 <code>wait_for_web</code>에 검토한 정상 질문을 연결하세요.</p>
         <a href="{_root(project)}/setup.zip" download>연동 예시와 설치 파일 다시 받기</a>
         <p>아래 예시를 직접 쓸 때는 변수와 함수 이름을 실제 코드에 맞게 바꾸세요.</p>
         <h3>1. 검색 전 문서 원본</h3>{prepare}
@@ -255,6 +257,18 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
             return _error(user, project_id, error)
         return _page(user, project_id, "추천 질문", body)
 
+    @router.post("/ordinary/queue")
+    @router.post("/ordinary/cancel")
+    async def ordinary(request: Request, project_id: str, user: str = Depends(require_user)):
+        base = _root(project_id)
+        field = "revision" if request.url.path.endswith("/cancel") else "key"
+        fields = await read_form(request, {field})
+        try:
+            run = await run_in_threadpool(guided.ordinary_action, user, project_id, fields)
+        except StoreError as error:
+            return _error(user, project_id, error)
+        return RedirectResponse(f"{base}/runs/{run}" if run else base, status_code=303)
+
     settings = "/tests/{name}/{family}/{normal}/{other}"
 
     @router.get(settings)
@@ -369,7 +383,8 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
             content += f'<details class="panel"><summary>내 앱에 테스트를 더 연결하기</summary>{_instructions(project_id)}</details>'
         message = ("새 연결 요청을 기다리고 있습니다." if not data["active"] else
                    "앱의 새 기록이 도착하면 자동으로 갱신됩니다." if data["tests"] else "첫 준비 요청을 기다리고 있습니다.")
-        body = (_steps(stage) + recent + _watch(base, stamp, message=message)
+        runner = runner_panel(base, data["runner"]) if data["active"] else ""
+        body = (_steps(stage) + recent + _watch(base, stamp, message=message) + runner
                 + inventory_summary(base, data) + content + _privacy() + _devices(base, data))
         return _page(user, project_id, row["display_name"], f'<div class="stack">{body}</div>')
 

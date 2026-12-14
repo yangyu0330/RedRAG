@@ -580,6 +580,9 @@ pre {
 .sdk-rules [data-sdk-csv-status]:not(:empty) { margin-top: .7rem; color: var(--red-text); }
 .sdk-rule-list { display: grid; gap: 1rem; width: 100%; }
 .sdk-inventory { overflow-wrap: anywhere; }
+.linked-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.linked-choice p { margin: .25rem 0 0; }
 .sdk-inventory p:empty { display: none; }
 .sdk-meta { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: 1rem;
   min-width: 0; margin: 0; padding: 0; border: none; }

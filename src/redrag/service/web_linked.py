@@ -62,6 +62,8 @@ class SetupBundle:
                              + "사이트에서 연결 번호를 확인한 뒤 승인하세요.\n"
                              + "redrag_integration.py를 열고 기존 테스트 함수와 연결하세요.\n"
                              + "project.preview(**request)로 보내기 전에 별칭과 누락 항목을 확인할 수 있습니다.\n"
+                             + "선택 사항으로 display_preview로 제목을 검토하고 review_questions로 질문을 가져옵니다.\n"
+                             + "정상 질문을 웹에서 실행하려면 로그인과 예상 답변을 확인한 뒤 wait_for_web을 사용하세요.\n"
                              + f"{origin}/projects/{project}/start\n")
         return data.getvalue()
 
@@ -90,7 +92,7 @@ def linked_guide():
         <h2>처음부터 재검사까지</h2>
         <ol class="sdk-notes"><li>사이트 가입 후 프로젝트를 만들고 앱 환경에서 연결 도구를 설치합니다.</li>
         <li>기존 테스트를 실행해 준비 기록을 보내고 별도 권한표로 검사 기준을 승인합니다.</li>
-        <li>앱에서 같은 테스트를 실행합니다. 허용된 계정의 정상 답변도 확인합니다.</li>
+        <li>앱에서 승인한 정상 질문을 웹에서 한 건씩 시작하거나 앱에서 같은 테스트를 직접 실행합니다.</li>
         <li>문제가 보이면 사용 단계와 조치를 확인하고 수정 전 기록을 선택합니다.</li>
         <li>앱을 수정하고 새 빌드 버전으로 같은 테스트를 실행해 전후 차이를 봅니다.</li></ol>
         <p>챗봇을 외부에 공개할 필요가 없습니다. 앱에서 SDK가 이 사이트로 연결합니다.
@@ -147,6 +149,14 @@ def _app_request(guided, action, project, token, payload):
         return guided.publish_inventory(project, token, payload["inventory"])
     if action == "questions" and not payload:
         return guided.selected_questions(project, token)
+    if action == "poll" and set(payload) == {"instance", "offers", "remaining"}:
+        return guided.poll(project, token, payload["instance"], payload["offers"], payload["remaining"])
+    if action == "offline" and set(payload) == {"instance"}:
+        return guided.offline(project, token, payload["instance"])
+    if action == "interrupted" and set(payload) == {"ticket"}:
+        return guided.interrupted(project, token, payload["ticket"])
+    if action == "begin" and set(payload) == {"sample", "ticket"} and type(payload["ticket"]) is dict:
+        return guided.begin(project, token, payload["sample"], ticket=payload["ticket"])
     if action == "begin" and set(payload) == {"sample"}:
         return guided.begin(project, token, payload["sample"])
     if action == "finish" and set(payload) == {"case", "account", "request", "packet"}:

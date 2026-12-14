@@ -12,6 +12,7 @@ from redrag.service.web_sdk_views import _PERMISSIONS, _steps
 
 FAMILY = {"F1": "같은 문서의 계정별 권한", "F2": "같은 계정의 구판·최신판 사용"}
 ERRORS = {
+    "ordinary_registration_changed": "앱 실행기 연결 또는 테스트 조건이 바뀌었습니다. 앱에서 승인한 테스트를 다시 확인하세요.",
     "questions_changed": "문서 목록이나 선택이 바뀌었습니다. 가져온 정보를 확인하고 질문을 다시 선택하세요.",
     "accounts_required": "같은 질문을 실행한 두 계정을 확인하세요.",
     "preparation_required": "준비 기록이 바뀌었습니다. 앱에서 누락된 계정의 테스트를 다시 실행하세요.",

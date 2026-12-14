@@ -26,7 +26,7 @@ ORIGIN = "https://127.0.0.1:18793"
 
 
 @unittest.skipUnless(DB, "Use disposable PostgreSQL")
-class GuidedWebTests(unittest.TestCase):
+class GuidedWebCase(unittest.TestCase):
     def setUp(self):
         self.store = Store(DB)
         self.store.migrate()
@@ -71,6 +71,8 @@ class GuidedWebTests(unittest.TestCase):
         self.assertEqual(self.post(self.base + "/approve", device=self.device).status_code, 303)
         self.assertEqual(self.send("status").json()["state"], "active")
 
+
+class GuidedWebTests(GuidedWebCase):
     def test_self_registration_bundle_preview_recovery_and_detach(self):
         self.assertIn("/signup", self.web.get("/login").text)
         self.assertEqual(self.web.get("/guide").status_code, 200)
