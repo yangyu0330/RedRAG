@@ -160,6 +160,9 @@ def run(capture=lambda _name, _html: None):
                 confirm_number(client, device)
                 post(base + "/approve", device=device)
                 finished(client)
+            welcome = get(base)
+            assert "preview_app(source_documents)" in welcome
+            capture("welcome", welcome)
             print("Signup, downloaded wheel, isolated install and device approval OK", flush=True)
 
             def app(step):

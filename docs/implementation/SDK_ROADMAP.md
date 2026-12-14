@@ -28,6 +28,7 @@
 | 4a | [일반 질문 추천 #107](https://github.com/yangyu0330/RedRAG/pull/107) | 버전별 초안과 앱에서의 수정, 선택형 로컬 모델 표현 변경 |
 | 4b | [웹에서 정상 요청 시작 #108](https://github.com/yangyu0330/RedRAG/pull/108) | 앱에서 승인한 한 건의 실행과 취소, 조건 변경, 중복 실행 방지 |
 | 5 | [검사 범위와 과거 보고서 #109](https://github.com/yangyu0330/RedRAG/pull/109) | F3~F6 앱 기능과 과거 집계의 표시, 새 판정과 분리 |
+| 통합 | [설치 검증 #110](https://github.com/yangyu0330/RedRAG/pull/110) | 웹에서 받은 패키지를 새 환경에 설치하고 정상 응답, 비교, 보고서와 기기 해제까지 확인 |
 
 개발자용 [연결 가이드](SDK_HTTPS.md)와 [새 환경에서 설치부터 재검사까지 확인하는 방법](SDK_HTTPS.md#새-환경에서-설치부터-재검사까지)을 참고한다.
 

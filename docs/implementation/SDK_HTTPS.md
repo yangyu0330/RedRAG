@@ -10,7 +10,58 @@
 2. **연결 파일 받기**를 누른다. 신뢰하는 사이트에서 받은 ZIP을 별도 폴더에 풀고 챗봇의 Python 3.12 가상환경을 활성화한다. ZIP에는 프로젝트 설정, 설치용 wheel, 연동 예시와 README가 있다.
 3. 압축을 푼 폴더에서 사이트가 표시하는 `python -m pip install` 명령을 실행한다. 프로젝트에서 제공한 wheel 이름과 `[linked]` 옵션을 유지한다. 이어서 `python -m redrag.sdk connect --no-browser`를 실행한다.
 4. 터미널의 사이트 주소와 연결 번호를 대조하고 5분 안에 웹에서 승인한다. 프로젝트마다 한 기기를 연결한다. 교체 시 **연결 관리**에서 기존 기기를 먼저 해제한다.
-5. `redrag_integration.py`에서 현재 로그인 신분과 원본 목록, 기존 검색과 문서 선택, 실제 모델 요청과 최종 응답을 연결한다. `project.preview(**request)`가 알려 주는 누락 항목부터 채운다. 이 단계에서는 모델을 호출하지 않는다.
+5. 질문이 없으면 아래 미리보기부터 시작한다. 이미 쓸 질문이 있으면 `redrag_integration.py`에서 현재 로그인 신분과 원본 목록, 기존 검색과 문서 선택, 실제 모델 요청과 최종 응답을 연결한다. `project.preview(**request)`에서 누락 항목을 확인한다.
+
+## 질문 없이 시작하기
+
+연결 파일의 `redrag_integration.py`를 앱 코드에서 불러온다. `source_documents`를 검색 전에 앱이 보유한 원본 목록으로 바꾼다. 각 원본에는 `doc_id`, `version`, `text`가 필요하다. 같은 버전의 조각이 여러 개면 `chunk_id`로 구별한다. LangChain Document를 쓸 때는 본문이 `page_content`에 있고 나머지 값은 `metadata`에 있어야 한다.
+
+```python
+from redrag_integration import preview_app
+
+project, preview = preview_app(source_documents)
+```
+
+이 호출은 앱의 모델이나 사이트에 요청을 보내지 않는다. 로그인 신분, 질문, 기대 답변은 실제 테스트를 준비할 때 연결한다. 이미 앱에 프로젝트 정보와 설정이 있으면 아래처럼 함께 넘긴다. `app_info`에는 예를 들어 앱에서 읽은 `pyproject.toml`의 `project` 사전을 사용할 수 있다.
+
+```python
+project, preview = preview_app(source_documents, project_metadata=app_info, settings=test_settings)
+```
+
+| 가져올 정보 | 읽는 값 |
+|---|---|
+| 앱 이름·설명과 프레임워크 | 프로젝트 정보의 `name`, `description`, `framework` |
+| 모델과 검색기 | 설정의 `model_id`, `retriever_id` |
+| 문서 제목 | `title`이 없으면 `file_name`, `filename` 순으로 경로의 마지막 이름 |
+| 문서 설명과 그룹 | `description`과 `group`이 비어 있을 때 각각 `summary`와 `category` |
+
+파일이나 계정 목록을 자동으로 뒤지지 않는다. 같은 문서 버전의 조각들이 서로 다른 값을 가지면 원본에서 충돌을 정리한다. 앱에서 원본과 같은 순서로 목록을 유지한다. 표시용 값에는 개인 정보와 비밀, 사내 전용 이름이 포함될 수 있다. 공유하기 어려운 필드는 빈 문자열로 바꾼다.
+
+### 선택 사항 · 앱과 문서의 빈칸에 설명 제안받기
+
+로컬 전용 [Ollama 설정](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)과 설치된 모델을 먼저 확인한다. 이 기능은 기본적으로 꺼져 있다. 개발자가 고른 짧은 발췌문을 한 번에 하나씩 사용한다. 앱에서 고른 자료가 이 PC의 로컬 모델에 전달돼도 되는지 확인한다. 읽을 수 있는 표시 정보가 이미 있다면 이 단계는 생략한다.
+
+```python
+from redrag.sdk.local_labels import local_labels
+
+app_draft = local_labels(preview, excerpt=reviewed_app_intro)
+proposed = local_labels(
+    app_draft,
+    document=(doc_id, version),
+    excerpt=reviewed_document_excerpt,
+    groups=("이용 안내", "신청 절차"),
+)
+```
+
+`reviewed_app_intro`에는 확인한 앱 소개 문장을, `reviewed_document_excerpt`에는 해당 문서의 발췌문을 넣는다. 발췌문의 길이는 최대 1,200자다. `document`를 생략하면 앱 이름과 설명을 제안한다. 문서는 ID와 버전을 지정해야 한다. 후보 그룹은 최대 12개이며 목록에 없는 그룹은 받지 않는다. 그룹을 지정하지 않으면 분류를 생략한다.
+
+이 호출은 개발자가 고른 발췌문과 요청할 필드 형식, 해당하는 경우 그룹 후보를 로컬 모델에 전달한다. SDK가 카탈로그에서 본문이나 신분을 읽어 추가하지 않는다. 모델은 기존 값이 비어 있는 항목만 제안한다. 결과는 새 사전으로 돌려주며 원래 미리보기와 사용 정책을 그대로 둔다. 제안에 빠진 사실이나 원문이 남아 있을 수 있으므로 내용을 확인한 뒤 채택할 때만 `preview = proposed`로 바꾼다. 모델이 없거나 오류가 발생하면 원래 미리보기에서 계속한다.
+
+2026-12-15에 Ollama 0.40.18과 Qwen3 8B로 합성 자료 두 건을 확인했다. 문서의 위치와 주제 분류를 제안하고 앱 소개도 만들었지만 문서의 운영 시간은 빠졌다. 기존 이름과 제목은 바뀌지 않았다. 문서 제안은 약 90초, 앱 소개는 약 26초가 걸렸다. 이 두 건으로 평균 속도나 요약 품질을 추정할 수는 없다.
+
+### 검토하고 사이트에 공유하기
+
+개발 환경에서 미리보기를 확인한 뒤에만 `project.publish_inventory(preview)`를 실행한다. 웹에서 **가져온 정보 확인·수정**을 저장하고 **추천 질문 고르기**로 이동한다. 질문을 선택한 뒤 `project.selected_questions()`를 불러와 원본과 정상 답변을 확인하고 실제 테스트를 연결한다.
 
 ## 문서와 계정 가져오기
 

@@ -60,9 +60,10 @@ def minimal_inventory(profile, pairs):
                            for doc, version in sorted(pairs)])
 
 
-def preview_inventory(device, catalog, *, include_metadata=False, app=None, conditions=None):
+def preview_inventory(device, catalog, *, include_metadata=False, app=None, conditions=None, use_aliases=False):
     """Build the exact payload offline. Explicit app labels are always opt-in."""
-    if type(catalog) is not Catalog or not catalog._unchanged() or type(include_metadata) is not bool:
+    if (type(catalog) is not Catalog or not catalog._unchanged() or type(include_metadata) is not bool
+            or type(use_aliases) is not bool or use_aliases and not include_metadata):
         raise LocalError("invalid_catalog")
     profile = catalog._profile(device, ADAPTER)
     payload = minimal_inventory(profile.fingerprint, {row.key[:2] for row in catalog._rows})
@@ -83,8 +84,12 @@ def preview_inventory(device, catalog, *, include_metadata=False, app=None, cond
             item = docs[row.key[:2]]
             for field, limit in DOC_FIELDS.items():
                 value = meta.get(field)
-                if not value and field == "title" and type(meta.get("file_name")) is str:
-                    value = re.split(r"[\\/]", meta["file_name"])[-1]
+                if not value and field == "title":
+                    name = meta.get("file_name") or (meta.get("filename") if use_aliases else None)
+                    if type(name) is str:
+                        value = re.split(r"[\\/]", name)[-1]
+                if use_aliases and not value and field in {"description", "group"}:
+                    value = meta.get("summary" if field == "description" else "category")
                 if value is None:
                     continue
                 value = label(value, limit)

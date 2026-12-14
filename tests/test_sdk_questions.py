@@ -70,7 +70,7 @@ class QuestionsTests(unittest.TestCase):
             return httpx.Response(code, json=output)
 
         http = httpx.Client(transport=httpx.MockTransport(handler))
-        with patch("redrag.sdk.local_questions.httpx.Client", return_value=http) as create:
+        with patch("redrag.sdk._ollama.httpx.Client", return_value=http) as create:
             result = local_paraphrases(self.first)
             self.assertFalse(create.call_args.kwargs["trust_env"])
             self.assertFalse(create.call_args.kwargs["follow_redirects"])

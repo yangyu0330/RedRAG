@@ -17,6 +17,7 @@ import httpx
 from redrag.service.ingress import WebIngress
 from redrag.core.source_comparison import missing_state
 from redrag.sdk import coverage, inventory
+from redrag.sdk.catalog import Catalog
 from redrag.sdk.ledger import LocalError, _home
 from redrag.sdk.linked_capture import Capture, Device
 from redrag.sdk.questions import selected
@@ -153,6 +154,15 @@ class LinkedProject:
 
     def report(self, run):
         return self._request("report", {"run": run})
+
+    def preview_app(self, sources, *, project_metadata=None, settings=None):
+        """Build an offline, pre-question preview. Review the return value before publishing it."""
+        if project_metadata is not None and type(project_metadata) is not dict:
+            raise LocalError("invalid_display_fields")
+        metadata = project_metadata or {}
+        app = {k: metadata[k] for k in ("name", "description", "framework") if k in metadata}
+        return inventory.preview_inventory(self._device, Catalog(sources), include_metadata=True, app=app,
+                                           conditions=settings, use_aliases=True)
 
     def preview_inventory(self, catalog, *, include_metadata=False, app=None, conditions=None):
         """Preview locally. No text or metadata is uploaded by this call."""
