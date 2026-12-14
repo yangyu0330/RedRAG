@@ -60,7 +60,12 @@ def _privacy():
         ‘연결 관리’에서 이 연결의 기준과 기록을 삭제할 수 있습니다.</p></details>"""
 
 
-def _install(base, bundle, pending):
+def _filename(project_id):
+    return f"redrag-{project_id[:8]}-setup.zip"
+
+
+def _install(project_id, bundle, pending):
+    base = _root(project_id)
     approval = ""
     for device in pending:
         if device["state"] != "pending":
@@ -80,6 +85,8 @@ def _install(base, bundle, pending):
         <p>테스트 앱의 Python 환경을 열고 아래 파일을 내려받아 압축을 푸세요.
         프로젝트 설정과 설치 패키지, 이 프로젝트의 연동 예시가 들어 있습니다.</p>
         <a class="button button-primary" href="{base}/setup.zip" download>연결 파일 받기</a>
+        <p class="muted">이 프로젝트의 파일 이름은 <code>{show(_filename(project_id))}</code>입니다.
+        다른 챗봇에는 해당 프로젝트에서 받은 파일을 사용하세요.</p>
         <h3>압축을 푼 폴더에서 실행하세요</h3>
         <p>챗봇의 가상환경을 사용하세요. HTTPX 0.28.1과 cryptography 50.0.2를 포함한 의존성을 설치합니다.</p>
         {_snippet(bundle.command)}
@@ -212,7 +219,7 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
     def setup(project_id: str, user: str = Depends(require_user)):
         workspace.project(user, project_id)
         return Response(bundle.archive(ingress.origin, project_id), media_type="application/zip",
-                        headers={"Content-Disposition": 'attachment; filename="redrag-setup.zip"'})
+                        headers={"Content-Disposition": f'attachment; filename="{_filename(project_id)}"'})
 
     @router.post("/approve")
     @router.post("/detach")
@@ -383,7 +390,7 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
         waiting = {r["test_name"]: r["run_id"] for r in data["runs"] if r["status"] == "waiting"}
         stage = stage_for(data)
         if not data["active"]:
-            content = _install(base, bundle, data["devices"])
+            content = _install(project_id, bundle, data["devices"])
         elif not data["tests"]:
             content = _instructions(project_id)
             if data["runner"] or data["catalog"]:

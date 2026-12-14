@@ -209,9 +209,10 @@ def install_linked(app, store, workspace, require_user, cookie_name, ingress, bu
             slots.release()
         response = page("복구 코드를 보관하세요", f"""<section class="panel linked-entry">
             <p>비밀번호를 잊었을 때 한 번 쓸 수 있습니다. 이 화면을 나가면 다시 표시되지 않습니다.</p>
+            <details class="linked-backup"><summary>복구 코드 보기 · 화면 공유를 멈춘 뒤 열어 주세요</summary>
             <code class="linked-recovery">{escape(code)}</code>
-            <p>개인 암호 관리자에 보관하세요. 챗봇 코드나 공유할 검사 기록에는 넣지 마세요.</p>
-            <a class="button button-primary" href="/">보관했습니다 · 프로젝트로 이동 →</a></section>""")
+            <p>개인 암호 관리자에 보관하세요. 챗봇 코드나 공유할 검사 기록에는 넣지 마세요.</p></details>
+            <a class="button button-primary" href="/">프로젝트로 이동 →</a></section>""")
         if token:
             response.set_cookie(cookie_name, token, httponly=True, secure=True, samesite="strict",
                                 path="/", max_age=SESSION_SECONDS)

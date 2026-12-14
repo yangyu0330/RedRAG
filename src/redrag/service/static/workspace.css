@@ -661,6 +661,13 @@ details > .sdk-start { margin-top: 1rem; }
 .sdk-attention h2 { color: #754700; }
 .linked-entry { max-width: 34rem; margin-inline: auto; }
 .linked-entry form { margin: 1.3rem 0; }
+.linked-backup { padding-block: .9rem; margin-bottom: 1.4rem; border-block: 1px solid var(--line); }
+.linked-project { padding: 1.2rem .1rem; overflow-wrap: anywhere; }
+.linked-project strong { font-size: 1.1rem; }
+.linked-project p { font-size: .86rem; color: var(--muted); margin-block: .35rem .7rem; }
+.linked-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; font-size: .9rem; }
+.linked-actions .sdk-badge { margin-right: auto; font-size: .92rem; padding: .35rem .7rem; }
+.linked-actions .button { padding: .42rem .8rem; min-height: 0; font-size: .9rem; }
 .linked-recovery, .linked-number { display: block; width: fit-content; max-width: 100%; margin-block: 1rem; font: 600 1rem var(--mono); background: var(--raised); color: var(--ink); padding: .85rem; border-radius: .5rem; overflow-wrap: anywhere; }
 .linked-number { font-size: 1.4rem; letter-spacing: .12em; }
 .linked-approval { border: 1px solid #91afd6; }

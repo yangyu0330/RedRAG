@@ -43,13 +43,18 @@ INITIAL = {"data_revision": "자료 버전", "index_revision": "인덱스 버전
 STATUS = {"PASS": "충족", "FAIL": "위반", "INCONCLUSIVE": "판정 불가"}
 
 
+def _verdict(row):
+    if row["normal_failed"] and row["exit"] == 2:
+        return "정상 기능 미충족"
+    return CURRENT[row["exit"]]
+
+
 def summary_text(row):
     if row["status"] == "waiting":
         return "재검사 진행 중" if row["prior_id"] else "새 요청 대기 중"
     if row["status"] == "cancelled":
         return "검사 취소 · 일부 위반 관측" if row["exit"] == 1 else "검사 취소"
-    current = "정상 기능 미충족" if row["normal_failed"] and row["exit"] == 2 else CURRENT[row["exit"]]
-    return f'{current} · {COMPARE[row["comparison"]]}'
+    return f'{_verdict(row)} · {COMPARE[row["comparison"]]}'
 
 
 def project_rows(projects):
@@ -58,12 +63,28 @@ def project_rows(projects):
         base = f'/projects/{row["project_id"]}/start'
         info = row.get("summary")
         text = "연결 파일 받기" if not row["device_id"] else "첫 준비 기록 대기"
+        badge, style, action = "설정 중", "preview", ""
         if row["test_name"]:
             text = f'{show(row["test_name"])} · 검사 기준 작성'
         if info:
-            text = f'{show(info["test_name"])} · {summary_text(info)}'
-        rows += f"""<li><a class="record-link" href="{base}"><strong>{show(row["display_name"])}</strong>
-            <span>{text}</span><span>이어서 하기 →</span></a></li>"""
+            current = info["device_id"] == row["device_id"]
+            status = info["status"]
+            if current and status == "completed":
+                style = {0: "pass", 1: "fail"}.get(info["exit"], "unknown")
+            summary = summary_text(info)
+            badge = _verdict(info) if status == "completed" else summary
+            if not current:
+                badge = "이전 연결 기록"
+            text = f'{show(info["family"])} · {show(info["test_name"])} · 앱 {show(info["app"])} · {when(info["created_at"])}'
+            if status == "completed" or not current:
+                text += " · " + (COMPARE[info["comparison"]] if current else summary)
+            label = "진행 상황" if status == "waiting" else "결과 보기"
+            action = f'<a class="button" href="{base}/runs/{show(info["run_id"])}">{label}</a>'
+        rows += f"""<li class="linked-project">
+            <div><a href="{base}"><strong>{show(row["display_name"])}</strong></a>
+            <p>{text}</p></div><div class="linked-actions">
+            <span class="sdk-badge sdk-{style}">{badge}</span>
+            {action}<a href="{base}">프로젝트 열기</a></div></li>"""
     return rows
 
 
