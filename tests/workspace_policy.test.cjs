@@ -9,6 +9,31 @@ const workspace = vm.createContext({});
 const js = path.join(__dirname, "../src/redrag/service/static/workspace.js");
 vm.runInContext(fs.readFileSync(js, "utf8"), workspace);
 
+test("choose the first question in each version, respect the selection limit and clear", () => {
+  const inputs = Array.from({length: 9}, () => ({checked: false, disabled: false}));
+  const actions = {hidden: true, querySelector: selector => ({addEventListener: (_event, fn) => {
+    actions[selector] = fn;
+  }})};
+  const counter = {};
+  const form = {
+    dataset: {questionForm: "2"},
+    querySelector: selector => selector === "[data-question-actions]" ? actions : counter,
+    querySelectorAll: selector => selector === "fieldset" ?
+      [0, 3, 6].map(i => ({querySelector: () => inputs[i]})) : inputs,
+    addEventListener: (_event, fn) => { form.refresh = fn; },
+  };
+  workspace.bindQuestionForm(form);
+  assert.equal(actions.hidden, false);
+  actions["[data-question-first]"]();
+  assert.deepEqual(inputs.filter(i => i.checked), [inputs[0], inputs[3]]);
+  assert.equal(inputs.filter(i => i.disabled).length, 7);
+  inputs[3].checked = false;
+  form.refresh();
+  assert.equal(inputs[6].disabled, false);
+  actions["[data-question-clear]"]();
+  assert.equal(inputs.some(i => i.checked || i.disabled), false);
+});
+
 test("CSV uses exact document versions, never fills empty or ambiguous rows", () => {
   const known = new Set(['["guide","v1"]', '["guide","v2"]']);
   const header = "\uFEFFdoc_id,version,permission\r\n";

@@ -198,6 +198,68 @@ class GuidedWebTests(unittest.TestCase):
         self.assertNotIn("정원", updated)
         self.assertIn("이 목록과 다릅니다", self.web.get(self.base).text)
 
+    def test_questions_are_suggestions_bound_to_the_confirmed_inventory(self):
+        from redrag.sdk.inventory import preview_inventory
+        from redrag.sdk.questions import drafts
+        self.register()
+        self.pair()
+        self.host.rows[0].update(title="정원 안내", description="정원 위치")
+        listing = preview_inventory(self.host.device, self.host.catalog, include_metadata=True)
+        self.assertEqual(self.send("inventory", inventory=listing).status_code, 200)
+        path = self.base + "/questions"
+        self.assertEqual(self.web.get(path).status_code, 409)
+        self.assertEqual(self.send("questions").status_code, 409)
+        self.assertEqual(self.client.get(path).status_code, 303)
+        edit = self.base + "/catalog"
+
+        def labels():
+            html = self.web.get(edit).text
+            return dict(re.findall(r'name="(stamp|app_\w+|d[0-9]+_\w+)"(?: maxlength="[0-9]+")? value="([^"]*)"', html))
+
+        self.assertEqual(self.post(edit, **labels()).status_code, 303)
+        form = self.web.get(path).text
+        self.assertIn("6개 제안", form)
+        self.assertIn("이용할 수 있는 장소", form)
+        items = drafts(listing)
+        stamp = re.search('name="stamp" value="([^"]*)"', form)[1]
+        fields = {"stamp": stamp, "q_" + items[1].key: "on", "q_" + items[4].key: "on"}
+        self.assertEqual(self.post(path, **fields).status_code, 303)
+        self.assertEqual(self.post(path, **fields).status_code, 409)
+        saved = self.send("questions").json()
+        self.assertEqual(saved["selected"], [items[1].key, items[4].key])
+        self.assertEqual(saved["inventory"], listing)
+        self.assertNotIn(self.host.question, json.dumps(saved))
+        self.assertIn("선택한 질문 2개", self.web.get(self.base).text)
+        self.assertEqual(self.post(edit, **labels()).status_code, 303)
+        self.assertEqual(self.send("questions").json(), saved)
+        self.assertEqual(self.post(edit, **dict(labels(), d0_title="정원 안내문")).status_code, 303)
+        self.assertEqual(self.send("questions").json()["selected"], [])
+        listing["app"]["name"] = "새 챗봇"
+        self.assertEqual(self.send("inventory", inventory=listing).status_code, 200)
+        self.assertEqual(self.send("questions").status_code, 409)
+
+    def test_question_limit_is_also_checked_when_javascript_is_off(self):
+        from redrag.sdk.inventory import minimal_inventory
+        self.register()
+        self.pair()
+        data = minimal_inventory("0" * 64, [("doc", "v" + str(i)) for i in range(5)])
+        self.assertEqual(self.send("inventory", inventory=data).status_code, 200)
+        edit = self.base + "/catalog"
+        html = self.web.get(edit).text
+        labels = dict(re.findall(r'name="(stamp|app_\w+|d[0-9]+_\w+)"(?: maxlength="[0-9]+")? value="([^"]*)"', html))
+        self.assertEqual(self.post(edit, **labels).status_code, 303)
+        page = self.base + "/questions"
+        html = self.web.get(page).text
+        stamp = re.search('name="stamp" value="([^"]*)"', html)[1]
+        keys = re.findall('name="(q_[a-f0-9]+)"', html)
+        self.assertEqual(len(keys), 15)
+        too_many = self.post(page, stamp=stamp, **dict.fromkeys(keys, "on"))
+        self.assertEqual(too_many.status_code, 400)
+        self.assertIn("12개까지", too_many.text)
+        self.assertEqual(self.send("questions").json()["selected"], [])
+        self.assertEqual(self.post(page, stamp=stamp, **dict.fromkeys(keys[:12], "on")).status_code, 303)
+        self.assertEqual(len(self.send("questions").json()["selected"]), 12)
+
     def test_catalog_does_not_accept_unknown_keys_or_follow_a_replacement_device(self):
         from redrag.sdk.inventory import preview_inventory
         self.register()

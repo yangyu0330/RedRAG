@@ -59,7 +59,7 @@ def publish(db, project, device, payload):
     result = db.execute("""
         INSERT INTO redrag.guided_inventory AS i (project_id,device_id,source,display)
         VALUES (%s,%s,%s,%s) ON CONFLICT (project_id,device_id)
-        DO UPDATE SET source=EXCLUDED.source,display=EXCLUDED.display,confirmed=false,
+        DO UPDATE SET source=EXCLUDED.source,display=EXCLUDED.display,confirmed=false,selected_questions='[]',
                       revision=i.revision+1,updated_at=clock_timestamp()
         RETURNING revision, confirmed
     """, (project, device, Jsonb(data), Jsonb(display))).fetchone()
@@ -111,9 +111,10 @@ def confirm(db, project, device, fields):
     except ValueError:
         raise StoreError("invalid_inventory") from None
     db.execute("""
-        UPDATE redrag.guided_inventory SET display=%s,confirmed=true,revision=revision+1,
+        UPDATE redrag.guided_inventory SET selected_questions=CASE WHEN display=%s THEN selected_questions
+               ELSE '[]'::jsonb END,display=%s,confirmed=true,revision=revision+1,
                updated_at=clock_timestamp() WHERE project_id=%s AND device_id=%s
-    """, (Jsonb(data), project, device))
+    """, (Jsonb(data), Jsonb(data), project, device))
     _changed(db, project, device)
 
 

@@ -1,6 +1,7 @@
 """Reviewable SDK display metadata. These fields never enter the policy or the evidence."""
 
 from redrag.sdk.inventory import APP_FIELDS, DOC_FIELDS
+from redrag.service.guided_questions import question_link
 from redrag.service.web_runs import show
 
 
@@ -33,7 +34,8 @@ def inventory_summary(base, data):
         <div><strong>문서 {count}개 · 버전 {len(docs)}개</strong>
         <ul class="sdk-notes">{labels}</ul>{extra}</div>
         <p><strong>준비 기록의 테스트 계정 {len(data["accounts"])}개</strong> · {aliases}</p>
-        <div class="action-group"><a class="button" href="{base}/catalog">가져온 정보 확인·수정</a></div></section>"""
+        <div class="action-group"><a class="button" href="{base}/catalog">가져온 정보 확인·수정</a>
+        {question_link(base, row)}</div></section>"""
 
 
 def _fields(data, prefix, limits):
@@ -61,7 +63,8 @@ def catalog_page(base, row, *, error=False):
         <section class="panel stack"><h2>문서와 버전</h2>
         <p>같은 그룹의 문서는 사용 기준을 한 번에 채울 수 있습니다. 그룹만으로 사용 권한이 정해지지 않습니다.</p>
         {docs}</section>
-        <section class="panel stack"><p>검사에 쓸 권한표는 테스트별로 따로 확인합니다.
+        <section class="panel stack"><p>표시 정보를 변경하면 추천 질문을 다시 선택해야 합니다.
+        검사에 쓸 권한표는 테스트별로 따로 확인합니다.
         제공한 표시 정보는 마지막 갱신 후 30일간 보관합니다.</p>
         <div class="action-group"><button type="submit" class="button-primary">정보 확인하고 저장</button>
         <a href="{base}">취소</a></div></section></form>"""

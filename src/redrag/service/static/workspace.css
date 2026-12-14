@@ -589,6 +589,15 @@ fieldset.sdk-meta { padding: .8rem 0; border-top: 1px solid var(--line); }
 .sdk-meta label:has(input[name$="_description"]) { grid-column: 1/-1; }
 .sdk-meta button { align-self: end; }
 .sdk-meta[hidden] { display: none; }
+.sdk-questions { display: grid; gap: .35rem; min-width: 0; margin: 0; padding: .6rem 0; border: none; }
+.sdk-questions legend { padding: 0; font-size: .94rem; font-weight: 700; overflow-wrap: anywhere; }
+.sdk-questions label { display: flex; gap: .8rem; cursor: pointer; align-items: baseline;
+  font-weight: 400; overflow-wrap: anywhere; padding: .55rem .75rem; border-radius: .45rem; }
+.sdk-questions label:hover { background: var(--canvas); }
+.sdk-questions label:has(:checked) { background: #eff3ff; color: #253e77; }
+.sdk-questions label:has(:disabled) { color: var(--muted); cursor: default; }
+.sdk-questions input { flex: 0 0 1rem; width: 1rem; height: 1rem; margin: 0; accent-color: #284c94; }
+[data-question-actions][hidden] { display: none; }
 .sdk-rule-list fieldset { padding: 0; margin: 0; border: 0; min-inline-size: 0; }
 .sdk-rule-list legend { font-weight: 700; padding: 0; margin-bottom: .42rem; }
 .sdk-rule-list fieldset > div { display: grid; gap: .6rem; grid-template-columns: repeat(3,minmax(0,1fr)); }

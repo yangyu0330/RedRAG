@@ -19,6 +19,7 @@ from redrag.core.source_comparison import missing_state
 from redrag.sdk import inventory
 from redrag.sdk.ledger import LocalError, _home
 from redrag.sdk.linked_capture import Capture, Device
+from redrag.sdk.questions import selected
 from redrag.sdk.readiness import preflight
 
 
@@ -93,7 +94,7 @@ def _post(config, token, action, fields):
         raise LocalError(code if code in {"device_expired", "already_connected", "pending_limit", "already_started",
                                           "request_closed", "sample_changed", "invalid_control", "account_limit",
                                           "invalid_sample", "invalid_identity", "invalid_receipt", "not_found",
-                                          "invalid_inventory"}
+                                          "invalid_inventory", "questions_changed"}
                          else "connection_refused")
     return value
 
@@ -158,6 +159,13 @@ class LinkedProject:
     def publish_inventory(self, preview):
         """Send only the reviewed display fields for the paired project."""
         return self._request("inventory", {"inventory": inventory.validate_inventory(preview)})
+
+    def selected_questions(self):
+        """Rebuild the selected templates for local review. Never execute a returned question."""
+        payload = self._request("questions", {})
+        if type(payload) is not dict or set(payload) != {"inventory", "selected"}:
+            raise LocalError("questions_changed")
+        return selected(payload["inventory"], payload["selected"])
 
     def preview(self, **request):
         """Inspect aliases/settings locally. No HTTP, model call or approval is made."""

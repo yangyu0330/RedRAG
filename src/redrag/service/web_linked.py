@@ -145,6 +145,8 @@ def _app_request(guided, action, project, token, payload):
         return {"state": guided.pair_status(project, token)}
     if action == "inventory" and set(payload) == {"inventory"}:
         return guided.publish_inventory(project, token, payload["inventory"])
+    if action == "questions" and not payload:
+        return guided.selected_questions(project, token)
     if action == "begin" and set(payload) == {"sample"}:
         return guided.begin(project, token, payload["sample"])
     if action == "finish" and set(payload) == {"case", "account", "request", "packet"}:

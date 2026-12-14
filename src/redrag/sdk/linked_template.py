@@ -20,6 +20,23 @@ def display_preview(project, request, app_labels):
                                      conditions=request["conditions"], app=app_labels)
 
 
+def review_questions(project):
+    """웹에서 문서별로 선택한 일반 질문을 개발 환경에서 검토합니다.
+
+    drafts = review_questions(project)
+    first = drafts[0]  # 선택한 질문이 있을 때
+    edited = first.edited("복지 신청에 필요한 서류는 무엇인가요?")
+
+    로컬 전용 Ollama를 직접 실행한 경우에만 아래 두 줄을 선택해 사용합니다.
+    from redrag.sdk.local_questions import local_paraphrases
+    alternatives = local_paraphrases(first)
+
+    내용을 검토한 뒤 선택한 항목의 .text를 prepare의 question으로 넘기세요.
+    처음 사용한 문장을 앱 테스트에 저장하고 재검사에서 그대로 재사용하세요.
+    """
+    return project.selected_questions()
+
+
 def prepare(*, sources, case, account, question, current_identity, build, settings,
             read_initial_state, expected_marker=None):
     """앱에서 로그인한 직후 호출합니다. 미리보기는 모델이나 사이트를 호출하지 않습니다.

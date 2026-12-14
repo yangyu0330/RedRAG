@@ -7,9 +7,11 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from redrag.core.reporting import junit
+from redrag.sdk.questions import drafts
 from redrag.service.guided_inventory import inputs
 from redrag.service.guided_inventory_views import catalog_page, inventory_summary
 from redrag.service.guided_plan import decisions
+from redrag.service.guided_questions import question_page
 from redrag.service.guided_run_views import history, run_view, stage_for
 from redrag.service.guided_setup_views import ERRORS, preparation, rules
 from redrag.service.store import StoreError
@@ -234,6 +236,24 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
                 return _page(user, project_id, "표시 정보 확인", catalog_page(base, row, error=True), status=400)
             return _error(user, project_id, error)
         return _page(user, project_id, "표시 정보 확인", catalog_page(base, row))
+
+    @router.get("/questions")
+    @router.post("/questions")
+    async def questions(request: Request, project_id: str, user: str = Depends(require_user)):
+        base = _root(project_id)
+        try:
+            row = await run_in_threadpool(guided.catalog, user, project_id)
+            if request.method == "POST":
+                allowed = {"q_" + item.key for item in drafts(row["display"])}
+                fields = await read_form(request, {"stamp"}, optional=allowed, limit=32_768)
+                await run_in_threadpool(guided.select_questions, user, project_id, fields)
+                return RedirectResponse(base + "/questions?saved=1", status_code=303)
+            body = question_page(base, row, saved=request.query_params.get("saved") == "1")
+        except StoreError as error:
+            if error.code == "too_many_questions":
+                return _page(user, project_id, "추천 질문", question_page(base, row, error=True), status=400)
+            return _error(user, project_id, error)
+        return _page(user, project_id, "추천 질문", body)
 
     settings = "/tests/{name}/{family}/{normal}/{other}"
 
