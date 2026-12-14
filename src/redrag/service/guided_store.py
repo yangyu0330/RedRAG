@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 
 from redrag.core.source_answer import load_answer_public_key
 from redrag.sdk.ledger import identifier
+from redrag.service import guided_inventory as inventory
 from redrag.service.admission import require_admission
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
 from redrag.service.guided_plan import NOTES, decisions, freeze, recheck, selection
@@ -226,6 +227,27 @@ class GuidedStore:
                 raise StoreError("device_expired")
             yield db, row
 
+    def publish_inventory(self, project, token, payload):
+        with self._device(project, token) as (db, device):
+            require_admission(db)
+            try:
+                return inventory.publish(db, project, device["device_id"], payload)
+            except ValueError:
+                raise StoreError("invalid_inventory") from None
+
+    def catalog(self, user, project, *, fields=None):
+        with self._project(project, user=user) as db:
+            active = _active(db, project)
+            if not active:
+                raise StoreError("device_expired")
+            device = active["device_id"]
+            if fields is not None:
+                inventory.confirm(db, project, device, fields)
+            row = inventory.get_inventory(db, project, device)
+            if not row:
+                raise StoreError("test_changed")
+            return row
+
     def begin(self, project, token, sample):
         checked_sample(project, sample)
         name, actor = sample["case"], sample["account"]
@@ -286,12 +308,19 @@ class GuidedStore:
                 _record_run(db, run)
             else:
                 _store_samples(db, ref, records)
+                if result["status"] == "PREVIEW":
+                    inventory.discover(db, project, device["device_id"], attempt["sample"])
             return {"status": result["status"], "run": run["run_id"] if run else None,
                     "request": request_id, "gaps": result.get("gaps", [])}
 
     def configuration(self, user, project, name, family, normal, other):
         with self._project(project, user=user) as db:
-            return selection(_current(db, project, name), family, normal, other)
+            info = selection(_current(db, project, name), family, normal, other)
+            row = inventory.get_inventory(db, project, info["device"])
+            info["labels"] = inventory.labels_for(row, info["samples"][0])
+            info["labels_confirmed"] = bool(info["labels"] and row["confirmed"])
+            inventory.suggested_permissions(db, project, info)
+            return info
 
     def configure(self, user, project, name, family, normal, other, values, *, approve):
         with self._project(project, user=user) as db:
@@ -399,6 +428,7 @@ class GuidedStore:
                    WHERE d.project_id=p.project_id AND (state='active' OR state='pending'
                       AND created_at>clock_timestamp()-interval '5 minutes')) AS devices,
                   (SELECT max(updated_at) FROM redrag.guided_tests t WHERE t.project_id=p.project_id) AS tests,
+                  (SELECT max(updated_at) FROM redrag.guided_inventory i WHERE i.project_id=p.project_id) AS inventory,
                   (SELECT max(updated_at) FROM redrag.guided_runs r WHERE r.project_id=p.project_id) AS runs
                 FROM redrag.web_projects p WHERE p.project_id=%s AND p.username=%s
             """, (project, user)).fetchone()
@@ -445,12 +475,21 @@ class GuidedStore:
                 ORDER BY (status='waiting') DESC, created_at DESC, run_id DESC LIMIT 31 OFFSET %s
             """, (project, 30 * page)).fetchall()
             more = len(runs) > 30
+            catalog = inventory.get_inventory(db, project, active["device_id"]) if active else None
+            latest = max((record for test in tests for record in test["samples"].values()
+                          if (record.get("result") or {}).get("status") == "PREVIEW"),
+                         default=None, key=lambda r: r["started"])
+            stale = bool(catalog and latest and not inventory.labels_for(catalog, latest["sample"]))
+            accounts = sorted({record["sample"]["account"] for test in tests for record in test["samples"].values()
+                               if (record.get("result") or {}).get("status") == "PREVIEW"})
             runs = [_summary(db, row) for row in runs[:30]]
-        return {"active": active, "devices": devices, "tests": tests, "runs": runs, "more": more}
+        return {"active": active, "devices": devices, "tests": tests, "runs": runs, "more": more,
+                "catalog": catalog, "accounts": accounts, "stale_catalog": stale}
 
     def purge(self):
         with self.store._connect() as db:
             db.execute("DELETE FROM redrag.guided_runs WHERE created_at<=clock_timestamp()-interval '30 days'")
+            db.execute("DELETE FROM redrag.guided_inventory WHERE updated_at<=clock_timestamp()-interval '30 days'")
             db.execute("""
                 DELETE FROM redrag.guided_tests t WHERE updated_at<=clock_timestamp()-interval '30 days'
                 AND NOT EXISTS (SELECT 1 FROM redrag.guided_runs r

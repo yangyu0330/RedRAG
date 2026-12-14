@@ -78,6 +78,8 @@ def linked_guide():
         <details><summary>가입 전 확인할 전송 범위</summary>
         <p>사이트에는 테스트와 로그인 신분·조직의 별칭, 문서 ID·버전·조각 ID, 질문과 설정·초기 상태의 지문,
         문서 사용 단계와 정상 답변 확인 결과가 전달됩니다. 별칭에는 실명이나 이메일을 쓰지 마세요.</p>
+        <p>선택 사항으로 앱 이름·설명, 모델·검색기·프레임워크 별칭과 문서 제목·설명·그룹을 공유할 수 있습니다.
+        전송 전에 개발 환경에서 공개할 항목만 남기세요.</p>
         <p>질문, 답변, 문서 원문, 앱 소스와 앱의 로그인 정보는 보내지 않습니다.
         개발 환경에서 기존 모델을 호출하므로 평소와 같은 비용이 발생할 수 있습니다.
         검사는 생성 후 30일간 조회하며 프로젝트에서 기기별로 삭제할 수 있습니다.</p></details>
@@ -141,6 +143,8 @@ def _app_request(guided, action, project, token, payload):
         return guided.pair(project, token, payload["public_key"])
     if action == "status" and not payload:
         return {"state": guided.pair_status(project, token)}
+    if action == "inventory" and set(payload) == {"inventory"}:
+        return guided.publish_inventory(project, token, payload["inventory"])
     if action == "begin" and set(payload) == {"sample"}:
         return guided.begin(project, token, payload["sample"])
     if action == "finish" and set(payload) == {"case", "account", "request", "packet"}:

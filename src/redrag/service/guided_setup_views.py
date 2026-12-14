@@ -111,6 +111,17 @@ def preparation(base, test, waiting):
         {next_step}</section>"""
 
 
+def _bulk(info):
+    groups = {item["group"] for item in info.get("labels", {}).values() if item["group"]}
+    options = "".join(f'<option value="{show(group)}">{show(group)}</option>' for group in sorted(groups))
+    choices = "".join(f'<option value="{key}">{label}</option>' for key, label in _PERMISSIONS.items())
+    return f"""<div class="sdk-meta" data-sdk-fill hidden>
+        <label>적용 범위<select data-sdk-group><option value="">모든 그룹</option>{options}</select></label>
+        <label>사용 기준<select data-sdk-choice><option value="">기준 선택</option>{choices}</select></label>
+        <button type="button" disabled>빈 항목만 채우기</button></div>
+        <span class="muted" data-sdk-filled role="status"></span>"""
+
+
 def _policy_account(path, info, index, actor, draft, error):
     sample = info["samples"][index]
     prior = draft.get("permissions", {}).get(actor, [])
@@ -133,8 +144,14 @@ def _policy_account(path, info, index, actor, draft, error):
                    or (error == "account_policy_required" and index and marker)
                    or (error == "version_policy_required" and draft.get("restricted") == str(j)))
         issue = f'<small class="error">{ERRORS[error]}</small>' if invalid else ""
-        fields.append(f"""<fieldset data-doc-id="{show(doc)}" data-doc-version="{show(version)}">
-        <legend>{show(doc)} <small>{show(version)}{hint}</small></legend><div>{choices}</div>{issue}</fieldset>""")
+        item = info.get("labels", {}).get((doc, version), {})
+        title = show(item["title"]) + " · " if item.get("title") else ""
+        group = show(item.get("group", ""))
+        desc = " · ".join(show(item[k]) for k in ("group", "description") if item.get(k))
+        detail = f'<small>{desc}</small>' if desc else ""
+        fields.append(f"""<fieldset data-doc-id="{show(doc)}" data-doc-version="{show(version)}" data-doc-group="{group}">
+        <legend>{title}{show(doc)} <small>{show(version)}{hint}</small></legend>
+        {detail}<div>{choices}</div>{issue}</fieldset>""")
     kind = "확인할 계정" if index else "정상 답변을 받을 계정"
     return f"""<section class="panel stack" data-sdk-policy>
         <div><p class="sdk-overline">{kind}</p><h2>{show(actor)}</h2>
@@ -145,6 +162,7 @@ def _policy_account(path, info, index, actor, draft, error):
         <a href="{path}/policy.csv" download>문서 목록 양식 받기</a>
         <label>권한표 선택<input type="file" accept=".csv,text/csv" data-sdk-csv></label>
         <p role="status" data-sdk-csv-status></p></details>
+        {_bulk(info)}
         <div class="sdk-rule-list">{"".join(fields)}</div>
         <span class="muted" data-sdk-count role="status"></span></section>"""
 
@@ -155,14 +173,20 @@ def rules(base, info, *, saved=False, error="", draft=None):
     normal = " ".join(map(show, info["control"]))
     family = info["family"]
     count = len(info["accounts"])
-    draft = info["draft"] if draft is None else draft
+    suggested = draft is None and not info["draft"] and info.get("suggestion")
+    draft = (info["draft"] or info.get("suggestion", {})) if draft is None else draft
     banner = ""
     if error:
         banner = f'<p class="error" role="alert">{ERRORS[error]}</p>'
     elif saved:
         banner = '<p class="notice" role="status">초안을 저장했습니다. 프로젝트에서 이어서 작성할 수 있습니다.</p>'
+    elif suggested:
+        banner = '<p class="notice">같은 계정과 자료에 확정했던 권한을 제안합니다. 이번 검사에 맞게 확인한 뒤 확정하세요.</p>'
     elif draft:
         banner = '<p class="notice">저장한 기준을 불러왔습니다. 변경된 내용이 있는지 다시 확인하세요.</p>'
+    if info.get("labels") and not info["labels_confirmed"]:
+        banner += (f'<p class="muted">앱에서 받은 표시 정보입니다. 제목과 그룹이 맞는지 '
+                   f'<a href="{base}/catalog">확인·수정</a>할 수 있습니다.</p>')
     instruction = f"정상 계정은 {normal} 문서를 답변에 사용합니다. 다른 계정은 이 문서를 읽을 수 없어야 합니다."
     versions = ""
     if family == "F2":
