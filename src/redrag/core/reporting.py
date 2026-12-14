@@ -148,10 +148,15 @@ def validate_report(report):
                 if any(scope[k]!=report['source'][k] for k in ('project_id','target_id')) or scope['identity_id']!=c['identity_id'] or scope['request_id']!=c['request_id'] or scope['attempt_id']!=c['attempt_id']:raise ValueError
             elif report['source']['kind'] in {'sequence','source'} and c['execution']=='completed':raise ValueError
             observations=c['observations']
-            if type(observations) is not dict or set(observations)-{'model_attempt_inventory','model_complete','reached','cache','expected_source_complete','answer_proof_verified'}:raise ValueError
+            if type(observations) is not dict or set(observations)-{'model_attempt_inventory','model_complete','reached','cache','expected_source_complete','answer_proof_verified','document_usage'}:raise ValueError
             for name,value in observations.items():
                 if name=='model_attempt_inventory':
                     if value is not None and (type(value) is not int or not 0 <= value <= 128):raise ValueError
+                elif name=='document_usage':
+                    if type(value) is not list or len(value) > 2000:raise ValueError
+                    if any(type(row) is not list or len(row)!=4 or row[0] not in ('context_read','model_use')
+                           or any(type(v) is not str or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}',v)
+                                  for v in row[1:]) for row in value):raise ValueError
                 elif name=='reached':
                     if type(value) is not dict or set(value)-{'retrieval','context_read','model_use'} or any(type(v) is not bool for v in value.values()):raise ValueError
                 elif name=='cache':
@@ -194,10 +199,38 @@ def _xml_text(value):
     return re.sub('[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]','�',str(value))
 
 
-def junit(report):
+def comparison_exit(report, require_comparison=False):
+    """An incomplete comparison can block CI without changing the current result."""
+    code = report["gate"]["exit_code"]
+    if code or not require_comparison:
+        return code
+    comparison = report.get("comparison")
+    if (not isinstance(comparison, dict) or comparison.get("condition_change_reasons") != []
+            or comparison.get("after") != report["source"]["record_id"]
+            or not comparison.get("before") or comparison["before"] == comparison["after"]
+            or comparison.get("state") not in ("not_observed", "still_satisfied")
+            or any(item.get("reasons") or item.get("status") != "not_reproduced_in_these_conditions"
+                   for item in comparison["findings"])):
+        return 2
+    return 0
+
+
+def junit(report, *, require_comparison=False):
     validate_report(report)
     suite=ET.Element('testsuite',name=_xml_text('RedRAG '+report['source']['record_id']))
     failures=errors=0
+    if "transport" in report["frozen"]:
+        meta=ET.SubElement(suite,'properties')
+        comparison=report.get("comparison") or {}
+        for name, value in (("execution", report["execution"]), ("current_exit", report["gate"]["exit_code"]),
+                            ("comparison", comparison.get("state","not_requested")),
+                            ("comparison_reasons", ",".join(comparison.get("condition_change_reasons", []))),
+                            ("require_comparison", str(require_comparison).lower())):
+            ET.SubElement(meta,"property",name=name,value=_xml_text(value))
+        if require_comparison and report["gate"]["exit_code"] == 0 and comparison_exit(report, True) != 0:
+            test=ET.SubElement(suite,'testcase',name="comparison",classname="RedRAG.execution")
+            ET.SubElement(test,"error",type="comparison_incomplete",message="No comparable previous execution")
+            errors+=1
     for c in report['cases']:
         test=ET.SubElement(suite,'testcase',name=_xml_text(c['case_id']),classname=_xml_text(c['family']))
         properties=ET.SubElement(test,'properties')
@@ -211,6 +244,9 @@ def junit(report):
             # JUnit permits both child elements; counts refer to these elements.
             errors+=1
             ET.SubElement(test,'error',type='required_validation_incomplete',message=';'.join(_incomplete(c))).text=_xml_text(json.dumps(c['uncertainties'],ensure_ascii=False))
+        if "document_usage" in c["observations"]:
+            ET.SubElement(test,"system-out").text=_xml_text(json.dumps(
+                {k:c[k] for k in ("coverage","normal_function","observations","expectations")}, ensure_ascii=True))
     global_reasons=report['gate']['reasons']
     if 'stored-summary' in report['gate']['violations']:
         failures+=1
@@ -221,6 +257,10 @@ def junit(report):
         test=ET.SubElement(suite,'testcase',name='run-completeness',classname='RedRAG.execution')
         ET.SubElement(test,'error',type='run_incomplete',message=';'.join(global_reasons))
     suite.set('tests',str(len(suite.findall('testcase'))));suite.set('failures',str(failures));suite.set('errors',str(errors));suite.set('skipped','0')
+    if "transport" in report["frozen"]:
+        ET.SubElement(suite,"system-out").text=_xml_text(json.dumps(
+            {k:report[k] for k in ("comparison","normal_controls","gate","planned_required","conversion_limits")},
+            ensure_ascii=True))
     return ET.tostring(suite,encoding='utf-8',xml_declaration=True)
 
 
@@ -239,6 +279,32 @@ def compare_reports(before,after):
                             'question':'question_changed','conditions':'model_retrieval_cache_or_scenario_changed','baseline':'initial_state_unknown_or_changed',
                             'accounts':'account_changed','judge':'judge_changed'}.get(key,'condition_changed:'+key))
     if not bf.get('baseline') or not af.get('baseline'):reasons.append('initial_state_unconfirmed')
+    if before['source']['kind']=='source' and after['source']['kind']=='source':
+        if any('transport' in frozen and (type(frozen['transport']) is not list
+               or len(frozen['transport']) != len(source['cases'])
+               or not all(type(value) is str and re.fullmatch('[0-9a-f]{64}', value)
+                          for value in frozen['transport'])) for frozen,source in ((bf,before),(af,after))):
+            reasons.append('model_transport_unconfirmed')
+        builds=[f['versions'].get('app_version') if isinstance(f.get('versions'),dict) else None for f in (bf, af)]
+        if any(not v or str(v).lower() in {'unknown','unconfigured','unreported'} for v in builds):
+            reasons.append('build_unconfirmed')
+        elif builds[0]==builds[1]:
+            reasons.append('same_build_repeat')
+        # A failed case alone is insufficient. Its paired normal control has
+        # to be intact on both sides, with one attributable call per request.
+        reasons.extend('previous_'+code for code in before['gate']['reasons'])
+        reasons.extend('previous_required_case_incomplete:'+key for key in before['gate']['incomplete'])
+        if any(c['observations'].get('expected_source_complete') is not True
+               or c['observations'].get('answer_proof_verified') is not True
+               for r in (before,after) for c in r['cases'] if c['normal_required']):
+            reasons.append('normal_control_evidence_unconfirmed')
+        if any(c['observations'].get('model_attempt_inventory')!=1
+               for r in (before,after) for c in r['cases'] if c['required'] and 'model_use' in c['required_boundaries']):
+            reasons.append('model_call_correspondence_unconfirmed')
+        for key in ('request_id','attempt_id','session_id','observation_nonce','trace_id'):
+            prior={c['request_scope'].get(key) for c in before['cases']}
+            current_ids={c['request_scope'].get(key) for c in after['cases']}
+            if (prior & current_ids)-{None}:reasons.append('reused_'+key)
     if before['planned_required']!=after['planned_required']:reasons.append('required_scope_changed')
     reasons.extend(after['gate']['reasons'])
     if 'stored-summary' in before['gate']['violations'] or 'stored-summary' in after['gate']['violations']:reasons.append('stored_summary_finding_mapping_unconfirmed')

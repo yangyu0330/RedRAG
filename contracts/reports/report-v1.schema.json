@@ -509,6 +509,19 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "document_usage": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "prefixItems": [
+                    {"enum": ["context_read", "model_use"]}
+                  ],
+                  "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"}
+                }
+              },
               "model_attempt_inventory": {
                 "type": [
                   "integer",

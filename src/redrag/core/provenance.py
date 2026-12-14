@@ -249,5 +249,6 @@ def verify_observation(envelope, *, profile: ObservationProfile, key: bytes, sco
     registered_resources = sorted({source[:2] for source in sources.values()})
     return VerifiedObservation(_CAPABILITY, {
         **refs, "revision": REVISION, "facts": facts, "coverage": coverage,
+        "model_attempt_inventory": len(calls) if coverage["model_use"] == "complete" else None,
         "problems": problems, "closed": bool(closed), "registered_resources": registered_resources,
     })
