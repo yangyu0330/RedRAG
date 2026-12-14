@@ -23,9 +23,16 @@ _INSTRUCTION = (
 
 def local_paraphrases(draft, *, model="qwen3:8b", port=11434):
     """Send only this draft to loopback. The developer must review any wording before use."""
+    def ask(instruction, text, schema):
+        return structured_reply(instruction, text, schema, model=model, port=port, temperature=0.35)
+
+    return _paraphrases(draft, ask)
+
+
+def _paraphrases(draft, ask):
     if type(draft) is not QuestionDraft or draft.kind not in ("summary", "topic", "detail", "example"):
         raise LocalError("invalid_local_model")
-    value = structured_reply(_INSTRUCTION, draft.text, _SCHEMA, model=model, port=port, temperature=0.35)
+    value = ask(_INSTRUCTION, draft.text, _SCHEMA)
     if (type(value) is not dict or set(value) != {"questions"} or type(value["questions"]) is not list
             or not 1 <= len(value["questions"]) <= 3):
         raise LocalError("invalid_local_response")

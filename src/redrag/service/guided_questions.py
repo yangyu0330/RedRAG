@@ -95,5 +95,9 @@ if choices:
         <section class="panel stack"><h2>내 앱에서 확인하고 사용하기</h2>
         <p>연결한 Python 환경에서 목록을 불러오세요. 문서 ID·버전이 같은지 확인하고 질문과 정상 답변을 검토하세요.
         앱에서 수정한 문장은 웹에 저장되지 않습니다. 재검사에는 처음 사용한 문장을 그대로 사용하세요.</p>
-        {snippet}<p>로컬 모델로 표현을 바꾸는 방법은 내려받은 연동 예시에 있습니다. 제안만으로 정책이 바뀌지 않습니다.</p>
+        {snippet}<details><summary>OpenAI API로 질문 표현 바꾸기</summary>
+        <p>앱에서 <code>openai_paraphrases</code>를 직접 실행하면 제목이 포함된 질문 한 개를 OpenAI에 보냅니다.
+        비용이 발생합니다. 외부로 보내도 되는 질문만 선택하세요. 키는 앱 환경에만 설정합니다.</p>
+        <p>내려받은 연동 예시의 <code>review_questions</code>를 참고하세요.
+        제안은 검사에 자동으로 쓰이지 않으며 권한표도 그대로 유지됩니다.</p></details>
         <a class="button" href="{base}">프로젝트로 돌아가기</a></section></div>"""
