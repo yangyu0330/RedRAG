@@ -23,6 +23,18 @@ function parseSDKPermissions(raw, known) {
   return data;
 }
 
+function fillEmptyRules(groups, category, choice) {
+  if (!["allow", "read", "deny"].includes(choice)) return 0;
+  let filled = 0;
+  for (const group of groups.values()) {
+    if (category && group.dataset.docGroup !== category) continue;
+    if (group.querySelector("input:checked")) continue;
+    group.querySelector('input[value="' + choice + '"]').checked = true;
+    filled++;
+  }
+  return filled;
+}
+
 function bindSDKPolicy(form) {
   const upload = form.querySelector("[data-sdk-csv]");
   const message = form.querySelector("[data-sdk-csv-status]");
@@ -42,10 +54,26 @@ function bindSDKPolicy(form) {
   };
   count();
   form.addEventListener("change", count);
+  const bulk = form.querySelector("[data-sdk-fill]");
+  if (bulk) {
+    bulk.hidden = false;
+    const button = bulk.querySelector("button");
+    const choice = bulk.querySelector("[data-sdk-choice]");
+    const category = bulk.querySelector("[data-sdk-group]");
+    const note = form.querySelector("[data-sdk-filled]");
+    bulk.addEventListener("change", () => { button.disabled = !choice.value || upload.disabled; });
+    button.addEventListener("click", () => {
+      if (upload.disabled) return;
+      const updated = fillEmptyRules(groups, category.value, choice.value);
+      note.textContent = updated ? updated + "개를 채웠습니다. 기존 선택은 유지했습니다." : "채울 빈 항목이 없습니다.";
+      count();
+    });
+  }
   upload.addEventListener("change", async () => {
     const file = upload.files[0];
     if (!file) return;
     upload.disabled = true;
+    if (bulk) bulk.querySelector("button").disabled = true;
     submitting();
     try {
       if (file.size > 65536) throw new Error("64 KB 이하의 권한표를 선택하세요.");
@@ -55,11 +83,13 @@ function bindSDKPolicy(form) {
         for (const radio of group.querySelectorAll("input")) radio.checked = radio.value === decisions.get(key);
       }
       message.textContent = decisions.size + "개를 채웠습니다. 내용을 검토한 뒤 확정하세요.";
+      if (bulk) form.querySelector("[data-sdk-filled]").textContent = "";
       count();
     } catch (error) {
       message.textContent = "반영하지 않았습니다. " + error.message;
     } finally {
       upload.disabled = false;
+      if (bulk) bulk.querySelector("button").disabled = !bulk.querySelector("[data-sdk-choice]").value;
       submitting();
       upload.value = "";
     }

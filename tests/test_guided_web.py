@@ -146,6 +146,75 @@ class GuidedWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303, response.text[:250])
         return response.headers["location"]
 
+    def test_catalog_refresh_and_confirmed_permissions(self):
+        from redrag.sdk.inventory import preview_inventory
+        self.register()
+        self.pair()
+        path = self.preview("F2")
+        home = self.web.get(self.base).text
+        self.assertIn("문서 1개 · 버전 2개", home)
+        self.assertIn("테스트 계정 1개", home)
+        self.assertIn("staff", home)
+        prior = self.fields(path)
+        self.host.rows[1].update(title="정원 안내", description="정원 층수", group="시설")
+        listing = preview_inventory(self.host.device, self.host.catalog, include_metadata=True, app={"name": "방문 도우미"})
+        self.assertEqual(self.send("inventory", inventory=listing).status_code, 200)
+        self.assertEqual(self.post(path + "/draft", **prior).status_code, 409)
+        edit = self.base + "/catalog"
+        self.assertEqual(self.client.get(edit).status_code, 303)
+        html = self.web.get(edit).text
+        self.assertIn("정원 안내", html)
+        self.assertNotIn(self.host.question, html)
+        fields = {key: value for key, value in re.findall('name="(stamp|app_\\w+|d[0-9]+_\\w+)"(?: maxlength="[0-9]+")? value="([^"]*)"', html)}
+        self.assertEqual(len(fields), 12)
+        self.assertEqual(self.post(edit, **dict(fields, app_model="private/path")).status_code, 400)
+        fields["d1_title"] = '“옥상” & 정원'
+        self.assertEqual(self.post(edit, **fields).status_code, 303)
+        self.assertEqual(self.post(edit, **fields).status_code, 409)
+        self.assertTrue(self.send("inventory", inventory=listing).json()["confirmed"])
+        policy = self.web.get(path).text
+        self.assertIn('data-doc-group="시설"', policy)
+        self.assertIn("“옥상” &amp; 정원", policy)
+        self.assertIn("빈 항목만 채우기", policy)
+        self.assertNotIn("required checked", policy)
+        listing["app"]["model"] = "demo"
+        self.assertFalse(self.send("inventory", inventory=listing).json()["confirmed"])
+        self.assertIn("“옥상” &amp; 정원", self.web.get(edit).text)
+        self.approve(path)
+        self.submit("F2", fixed=True)
+        self.host.question += " Please."
+        self.submit("F2")
+        suggested = self.web.get(path).text
+        self.assertIn("확정했던 권한을 제안", suggested)
+        self.assertIn('value="read" required checked', suggested)
+        self.assertNotIn('value="0" selected', suggested)
+        # Neither metadata nor old permissions travel to a new catalog revision.
+        self.host.rows[0]["text"] += " New copy."
+        from redrag.sdk import Catalog
+        self.host.catalog = Catalog(self.host.rows)
+        self.submit("F2")
+        updated = self.web.get(path).text
+        self.assertNotIn("required checked", updated)
+        self.assertNotIn("정원", updated)
+        self.assertIn("이 목록과 다릅니다", self.web.get(self.base).text)
+
+    def test_catalog_does_not_accept_unknown_keys_or_follow_a_replacement_device(self):
+        from redrag.sdk.inventory import preview_inventory
+        self.register()
+        self.pair()
+        listing = preview_inventory(self.host.device, self.host.catalog, app={"name": "표시 이름"})
+        response = self.send("inventory", inventory=dict(listing, body="not in schema"))
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("not in schema", response.text)
+        self.assertEqual(self.send("inventory", inventory=listing).status_code, 200)
+        self.assertIn("표시 이름", self.web.get(self.base).text)
+        self.assertEqual(self.post(self.base + "/detach", device=self.device).status_code, 303)
+        self.assertEqual(self.send("inventory", inventory=listing).status_code, 409)
+        self.token = secrets.token_hex(32)
+        self.pair()
+        self.assertNotIn("표시 이름", self.web.get(self.base).text)
+        self.assertEqual(self.web.get(self.base + "/catalog").status_code, 409)
+
     def test_preparation_draft_revisit_version_conflicts_and_rule_explanations(self):
         self.register()
         self.pair()

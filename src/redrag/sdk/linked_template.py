@@ -8,6 +8,18 @@ from redrag.sdk import Catalog
 from redrag.sdk.linked import LinkedProject
 
 
+def display_preview(project, request, app_labels):
+    """제목과 설명을 공유할 때만 사용합니다. 공유할 정보를 직접 확인하세요.
+
+    app_labels에는 name, description, framework 별칭을 넣을 수 있습니다.
+    원본 문서의 title 또는 file_name, description, group과 설정의 model_id,
+    retriever_id를 확인합니다. 원하지 않는 값은 비우세요.
+    확인이 끝난 뒤에만 project.publish_inventory(preview)를 호출합니다.
+    """
+    return project.preview_inventory(request["catalog"], include_metadata=True,
+                                     conditions=request["conditions"], app=app_labels)
+
+
 def prepare(*, sources, case, account, question, current_identity, build, settings,
             read_initial_state, expected_marker=None):
     """앱에서 로그인한 직후 호출합니다. 미리보기는 모델이나 사이트를 호출하지 않습니다.

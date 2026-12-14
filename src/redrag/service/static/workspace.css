@@ -579,6 +579,16 @@ pre {
 .sdk-rules details a { margin: .6rem 0; display: inline-block; }
 .sdk-rules [data-sdk-csv-status]:not(:empty) { margin-top: .7rem; color: var(--red-text); }
 .sdk-rule-list { display: grid; gap: 1rem; width: 100%; }
+.sdk-inventory { overflow-wrap: anywhere; }
+.sdk-inventory p:empty { display: none; }
+.sdk-meta { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: 1rem;
+  min-width: 0; margin: 0; padding: 0; border: none; }
+fieldset.sdk-meta { padding: .8rem 0; border-top: 1px solid var(--line); }
+.sdk-meta legend { font-weight: 700; padding: 0 .5rem 0 0; }
+.sdk-meta label, .sdk-meta input, .sdk-meta select { min-width: 0; width: 100%; }
+.sdk-meta label:has(input[name$="_description"]) { grid-column: 1/-1; }
+.sdk-meta button { align-self: end; }
+.sdk-meta[hidden] { display: none; }
 .sdk-rule-list fieldset { padding: 0; margin: 0; border: 0; min-inline-size: 0; }
 .sdk-rule-list legend { font-weight: 700; padding: 0; margin-bottom: .42rem; }
 .sdk-rule-list fieldset > div { display: grid; gap: .6rem; grid-template-columns: repeat(3,minmax(0,1fr)); }

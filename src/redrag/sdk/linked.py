@@ -16,6 +16,7 @@ import httpx
 
 from redrag.service.ingress import WebIngress
 from redrag.core.source_comparison import missing_state
+from redrag.sdk import inventory
 from redrag.sdk.ledger import LocalError, _home
 from redrag.sdk.linked_capture import Capture, Device
 from redrag.sdk.readiness import preflight
@@ -91,7 +92,8 @@ def _post(config, token, action, fields):
         code = value.get("error") if type(value) is dict else None
         raise LocalError(code if code in {"device_expired", "already_connected", "pending_limit", "already_started",
                                           "request_closed", "sample_changed", "invalid_control", "account_limit",
-                                          "invalid_sample", "invalid_identity", "invalid_receipt", "not_found"}
+                                          "invalid_sample", "invalid_identity", "invalid_receipt", "not_found",
+                                          "invalid_inventory"}
                          else "connection_refused")
     return value
 
@@ -147,6 +149,15 @@ class LinkedProject:
 
     def report(self, run):
         return self._request("report", {"run": run})
+
+    def preview_inventory(self, catalog, *, include_metadata=False, app=None, conditions=None):
+        """Preview locally. No text or metadata is uploaded by this call."""
+        return inventory.preview_inventory(self._device, catalog, include_metadata=include_metadata,
+                                           app=app, conditions=conditions)
+
+    def publish_inventory(self, preview):
+        """Send only the reviewed display fields for the paired project."""
+        return self._request("inventory", {"inventory": inventory.validate_inventory(preview)})
 
     def preview(self, **request):
         """Inspect aliases/settings locally. No HTTP, model call or approval is made."""

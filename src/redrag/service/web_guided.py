@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from redrag.core.reporting import junit
+from redrag.service.guided_inventory import inputs
+from redrag.service.guided_inventory_views import catalog_page, inventory_summary
 from redrag.service.guided_plan import decisions
 from redrag.service.guided_run_views import history, run_view, stage_for
 from redrag.service.guided_setup_views import ERRORS, preparation, rules
@@ -43,6 +45,8 @@ def _privacy():
     return """<details class="panel"><summary>보내는 정보와 보관 기간</summary>
         <p>승인한 HTTPS 프로젝트에 테스트·계정·조직 별칭, 문서 ID와 버전, 조각 ID, 실행 조건 지문,
         단계별 사용 근거와 정상 답변 확인 결과를 보냅니다. 별칭과 식별자에는 개인 정보나 비밀을 넣지 마세요.</p>
+        <p>선택한 앱·모델·검색기 정보, 문서 제목·설명·그룹은 공유 전에 확인하세요.
+        표시 정보는 마지막 갱신 후 30일간 보관합니다.</p>
         <p>질문·답변·문서 원문, 앱 로그인 정보, 모델 주소와 소스 코드는 이 연결로 보내지 않습니다.
         앱이 사용하는 모델 서비스에는 평소와 같은 요청과 비용이 발생합니다.</p>
         <p>실행은 생성 후 30일간 조회합니다. 연결을 해제하면 새 기록이 중단됩니다.
@@ -88,6 +92,11 @@ from redrag.sdk.linked import LinkedProject
 
 project = LinkedProject("{project}")
 catalog = Catalog(source_documents)''')
+    listing = _snippet('''# 선택 사항 · 먼저 개발 환경에서 공유할 내용을 확인하세요.
+preview = project.preview_inventory(catalog, include_metadata=True,
+                                    conditions=test_settings, app=app_labels)
+# 확인이 끝나면 별도로 실행합니다.
+project.publish_inventory(preview)''')
     run = _snippet('''# 챗봇이 사용자를 인증한 뒤
 request = dict(
     case=test_name, account=test_account,
@@ -123,6 +132,11 @@ with project.trace(**request) as trace:
         <a href="{_root(project)}/setup.zip" download>연동 예시와 설치 파일 다시 받기</a>
         <p>아래 예시를 직접 쓸 때는 변수와 함수 이름을 실제 코드에 맞게 바꾸세요.</p>
         <h3>1. 검색 전 문서 원본</h3>{prepare}
+        <details><summary>문서 제목과 앱 정보도 자동으로 채우기</summary>
+        <p>기본 설정에서는 문서 ID·버전과 실제 준비 요청의 계정 별칭을 가져옵니다.
+        제목, 설명과 그룹을 가져오려면 문서에 title 또는 file_name, description, group을 넣으세요.
+        app_labels에는 공유할 name, description, framework만 넣어도 됩니다.
+        비밀이나 개인 정보가 없는지 개발 환경에서 먼저 확인하세요.</p>{listing}</details>
         <p>각 원본은 doc_id, version, text를 가진 사전 또는 LangChain Document입니다. 여러 조각은 chunk_id로 구분합니다.
         검색기가 같은 객체를 반환해야 합니다. 복사·요약한 문서나 텍스트 유사도만으로는 출처를 확인하지 않습니다.</p>
         <h3>2. 기존 인증·검색·모델 처리</h3>{run}
@@ -203,6 +217,23 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
     @router.get("/changes")
     def changes(project_id: str, user: str = Depends(require_user)):
         return {"stamp": guided.stamp(user, project_id)}
+
+    @router.get("/catalog")
+    @router.post("/catalog")
+    async def catalog(request: Request, project_id: str, user: str = Depends(require_user)):
+        base = _root(project_id)
+        try:
+            row = await run_in_threadpool(guided.catalog, user, project_id)
+            if request.method == "POST":
+                allowed = {name for name, *_ in inputs(row["display"])}
+                fields = await read_form(request, {"stamp"}, optional=allowed, limit=640_000)
+                await run_in_threadpool(guided.catalog, user, project_id, fields=fields)
+                return RedirectResponse(base, status_code=303)
+        except StoreError as error:
+            if error.code == "invalid_inventory":
+                return _page(user, project_id, "표시 정보 확인", catalog_page(base, row, error=True), status=400)
+            return _error(user, project_id, error)
+        return _page(user, project_id, "표시 정보 확인", catalog_page(base, row))
 
     settings = "/tests/{name}/{family}/{normal}/{other}"
 
@@ -318,7 +349,8 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
             content += f'<details class="panel"><summary>내 앱에 테스트를 더 연결하기</summary>{_instructions(project_id)}</details>'
         message = ("새 연결 요청을 기다리고 있습니다." if not data["active"] else
                    "앱의 새 기록이 도착하면 자동으로 갱신됩니다." if data["tests"] else "첫 준비 요청을 기다리고 있습니다.")
-        body = _steps(stage) + recent + _watch(base, stamp, message=message) + content + _privacy() + _devices(base, data)
+        body = (_steps(stage) + recent + _watch(base, stamp, message=message)
+                + inventory_summary(base, data) + content + _privacy() + _devices(base, data))
         return _page(user, project_id, row["display_name"], f'<div class="stack">{body}</div>')
 
     app.include_router(router)
