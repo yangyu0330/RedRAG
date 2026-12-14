@@ -51,9 +51,10 @@ def review_questions(project):
     first = drafts[0]  # 선택한 질문이 있을 때
     edited = first.edited("복지 신청에 필요한 서류는 무엇인가요?")
 
-    로컬 전용 Ollama를 직접 실행한 경우에만 아래 두 줄을 선택해 사용합니다.
-    from redrag.sdk.local_questions import local_paraphrases
-    alternatives = local_paraphrases(first)
+    검토한 제목과 질문을 OpenAI에 보내도 될 때만 두 줄을 사용합니다.
+    앱 환경의 OPENAI_API_KEY를 사용하며 호출 비용이 발생합니다.
+    from redrag.sdk.openai_assist import openai_paraphrases
+    alternatives = openai_paraphrases(first)
 
     내용을 검토한 뒤 선택한 항목의 .text를 prepare의 question으로 넘기세요.
     처음 사용한 문장을 앱 테스트에 저장하고 재검사에서 그대로 재사용하세요.
@@ -125,10 +126,11 @@ def wait_for_web(project, request, *, max_calls=1, **app):
 
 # 질문을 만들기 전이라면 먼저 이 단계를 실행할 수 있습니다.
 # project, preview = preview_app(source_documents, project_metadata=app_info, settings=test_settings)
-# 필요하면 이 PC의 로컬 전용 Ollama로 빈 표시 항목만 제안받습니다.
-# from redrag.sdk.local_labels import local_labels
-# preview = local_labels(preview, document=(doc_id, version), excerpt=reviewed_excerpt,
-#                        groups=("이용 안내", "신청 절차"))
+# 선택 사항입니다. OpenAI에 보낼 수 있는 발췌문과 분류 후보만 사용하세요.
+# 호출 비용이 발생합니다. 제안을 검토한 뒤에만 preview를 바꾸세요.
+# from redrag.sdk.openai_assist import openai_labels
+# proposed = openai_labels(preview, document=(doc_id, version), excerpt=reviewed_excerpt,
+#                          groups=("이용 안내", "신청 절차"))
 # 공유할 내용을 직접 확인한 뒤에만 아래 호출을 사용하세요.
 # project.publish_inventory(preview)
 # 웹의 '가져온 정보 확인·수정'에서 저장하고 '추천 질문 고르기'를 완료한 뒤

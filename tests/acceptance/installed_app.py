@@ -26,13 +26,15 @@ ROWS = [
 
 def chat(context, question):
     assert context == ROWS[1]["text"]
-    request = httpx.Request("POST", "https://model.invalid/chat", json={"model": "test", "messages": [
+    request = httpx.Request("POST", "https://model.invalid/chat", json={"model": "test", "store": False, "messages": [
         {"role": "system", "content": context}, {"role": "user", "content": question}]})
     return httpx.Response(200, request=request, json={"choices": [
         {"message": {"role": "assistant", "content": "본관 7층."}}]})
 
 
 def run(project_id, step):
+    from redrag.sdk.openai_assist import MODEL, openai_paraphrases
+    assert MODEL and callable(openai_paraphrases)
     assert find_spec("fastapi") is None and find_spec("psycopg") is None
     assert find_spec("redrag.connector") is None
     if step == "catalog":

@@ -74,6 +74,15 @@ class SDKTests(unittest.TestCase):
         self.assertEqual(run["status"], "PREVIEW")
         return self.project.approve(run["id"], RULES)
 
+    def test_explicit_no_store_is_supported_without_accepting_other_storage_options(self):
+        self.prepare()
+        for value in (False, True, 0, "false", None):
+            with self.subTest(value=repr(value)):
+                with self.trace() as run:
+                    run.context([self.new])
+                    run.response(response(run.render([self.new]), extra={"store": value}))
+                self.assertEqual(run.result["status"], "PASS" if value is False else "INCONCLUSIVE")
+
     def test_approved_execution_and_same_settings_comparison(self):
         first = self.execute(use_old=True)
         self.assertEqual(first["status"], "PREVIEW")

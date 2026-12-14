@@ -37,15 +37,15 @@ project, preview = preview_app(source_documents, project_metadata=app_info, sett
 
 파일이나 계정 목록을 자동으로 뒤지지 않는다. 같은 문서 버전의 조각들이 서로 다른 값을 가지면 원본에서 충돌을 정리한다. 앱에서 원본과 같은 순서로 목록을 유지한다. 표시용 값에는 개인 정보와 비밀, 사내 전용 이름이 포함될 수 있다. 공유하기 어려운 필드는 빈 문자열로 바꾼다.
 
-### 선택 사항 · 앱과 문서의 빈칸에 설명 제안받기
+### 선택 사항 · OpenAI API로 빈칸에 설명 제안받기
 
-로컬 전용 [Ollama 설정](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)과 설치된 모델을 먼저 확인한다. 이 기능은 기본적으로 꺼져 있다. 개발자가 고른 짧은 발췌문을 한 번에 하나씩 사용한다. 앱에서 고른 자료가 이 PC의 로컬 모델에 전달돼도 되는지 확인한다. 읽을 수 있는 표시 정보가 이미 있다면 이 단계는 생략한다.
+외부로 보내도 되는 짧은 발췌문만 선택한다. 앱을 실행하는 환경에 `OPENAI_API_KEY`를 설정한다. 키를 RedRAG 웹이나 연동 코드, 명령 인자에 넣지 않는다. 코드에서 이 함수를 직접 호출하면 비용이 발생할 수 있다. 기본 미리보기에는 키가 필요 없다.
 
 ```python
-from redrag.sdk.local_labels import local_labels
+from redrag.sdk.openai_assist import openai_labels
 
-app_draft = local_labels(preview, excerpt=reviewed_app_intro)
-proposed = local_labels(
+app_draft = openai_labels(preview, excerpt=reviewed_app_intro)
+proposed = openai_labels(
     app_draft,
     document=(doc_id, version),
     excerpt=reviewed_document_excerpt,
@@ -53,9 +53,15 @@ proposed = local_labels(
 )
 ```
 
-`reviewed_app_intro`에는 확인한 앱 소개 문장을, `reviewed_document_excerpt`에는 해당 문서의 발췌문을 넣는다. 발췌문의 길이는 최대 1,200자다. `document`를 생략하면 앱 이름과 설명을 제안한다. 문서는 ID와 버전을 지정해야 한다. 후보 그룹은 최대 12개이며 목록에 없는 그룹은 받지 않는다. 그룹을 지정하지 않으면 분류를 생략한다.
+`reviewed_app_intro`에는 검토한 앱 소개 문장, `reviewed_document_excerpt`에는 선택한 문서의 발췌문을 넣는다. 길이는 최대 1,200자다. 문서는 ID와 버전으로 지정한다. 목록에 있는 그룹만 쓰며 후보는 최대 12개다. 그룹을 생략하면 분류를 제안하지 않는다.
 
-이 호출은 개발자가 고른 발췌문과 요청할 필드 형식, 해당하는 경우 그룹 후보를 로컬 모델에 전달한다. SDK가 카탈로그에서 본문이나 신분을 읽어 추가하지 않는다. 모델은 기존 값이 비어 있는 항목만 제안한다. 결과는 새 사전으로 돌려주며 원래 미리보기와 사용 정책을 그대로 둔다. 제안에 빠진 사실이나 원문이 남아 있을 수 있으므로 내용을 확인한 뒤 채택할 때만 `preview = proposed`로 바꾼다. 모델이 없거나 오류가 발생하면 원래 미리보기에서 계속한다.
+각 호출에서 선택한 발췌문과 필요한 필드 형식, 분류 후보만 OpenAI에 보낸다. 문서 전체나 로그인 신분을 자동으로 보태지 않는다. 이미 값이 있는 항목은 그대로 유지한다. 요청할 빈칸이 없으면 모델을 호출하지 않는다. 결과는 새 사전이며 권한을 정하거나 사이트에 게시하지 않는다. 발췌문에서 그대로 가져온 문장이나 빠진 사실이 없는지 검토하고 채택할 때만 `preview = proposed`로 바꾼다.
+
+호출은 [GPT-5.4 mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini)의 고정 버전 `gpt-5.4-mini-2026-03-17`과 [구조화 응답](https://developers.openai.com/api/docs/guides/structured-outputs)을 사용한다. [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)에 `store=false`로 요청한다. 외부 전송과 제공자의 [데이터 처리 조건](https://developers.openai.com/api/docs/guides/your-data)을 사전에 확인한다. 모델 접근과 과금 조건은 OpenAI 프로젝트에 따라 달라진다. 키가 없거나 요청에 실패하면 자동 재시도나 다른 제공자로의 전환 없이 끝난다. 만들어 둔 기본 미리보기는 계속 사용할 수 있다.
+
+#### 기존 로컬 모델을 계속 쓰는 경우
+
+`redrag.sdk.local_labels`의 `local_labels`를 직접 호출하면 위와 같은 인자를 로컬 Ollama에 보낼 수 있다. [로컬 전용 설정](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)과 설치한 모델을 확인한다.
 
 2026-12-15에 Ollama 0.40.18과 Qwen3 8B로 합성 자료 두 건을 확인했다. 문서의 위치와 주제 분류를 제안하고 앱 소개도 만들었지만 문서의 운영 시간은 빠졌다. 기존 이름과 제목은 바뀌지 않았다. 문서 제안은 약 90초, 앱 소개는 약 26초가 걸렸다. 이 두 건으로 평균 속도나 요약 품질을 추정할 수는 없다.
 
@@ -97,6 +103,25 @@ if choices:
 
 앱에서 선택을 확인한 뒤 원하는 문장을 기존 테스트의 `question`으로 사용한다. 테스트가 다루는 자료와 기대하는 정상 답변을 함께 확인한다. 수정한 문장은 개발 환경에 보관하고 재검사 때 같은 문장을 사용한다. 문서와 표시 정보가 바뀌면 이전 선택은 비워진다. 웹 없이도 `redrag.sdk.questions.drafts(preview)`로 전송 전 미리보기에서 질문을 만들 수 있다.
 
+### 선택 사항 · OpenAI API로 표현 바꾸기
+
+`project.selected_questions()`로 가져온 질문에서 문서 제목과 내용을 확인한 뒤 외부로 보낼 한 문장만 고른다. 호출할 때마다 선택한 초안 한 개가 OpenAI에 전송된다. 사용 정책, 계정, 문서 본문이나 원래 설명은 자동으로 보내지 않는다.
+
+```python
+from redrag.sdk import LocalError
+from redrag.sdk.openai_assist import openai_paraphrases
+
+choices = project.selected_questions()
+if choices:
+    first = choices[0]
+    try:
+        options = (first, *openai_paraphrases(first))
+    except LocalError:
+        options = (first,)
+```
+
+`python examples/python/ordinary_questions.py`는 모델을 쓰지 않는다. 앱 환경에 키를 설정하고 `--openai`를 붙이면 합성 질문 한 개로 최대 한 번 유료 호출한다. 제안의 의미가 달라질 수 있으므로 검토한 문장만 앱에 적용한다. 재검사 때는 처음 채택한 문장을 그대로 사용한다.
+
 ### 선택 사항 · 로컬에서 표현 바꾸기
 
 기본 양식에는 AI나 API 키가 필요 없다. 개발자가 로컬 모델을 이미 쓰고 있다면 [Ollama의 로컬 전용 설정](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)을 확인하고 직접 실행한 뒤 다음 호출을 선택할 수 있다. 이 예시는 `OLLAMA_NO_CLOUD=1`로 시작한 서버와 설치된 `qwen3:8b`를 가정한다. [Ollama 라이선스](https://github.com/ollama/ollama/blob/main/LICENSE)와 사용하는 [모델의 라이선스](https://ollama.com/library/qwen3:8b)도 확인한다. SDK가 모델을 설치하거나 클라우드 사용을 설정하지 않는다.
@@ -106,6 +131,7 @@ from redrag.sdk import LocalError
 from redrag.sdk.local_questions import local_paraphrases
 
 if choices:
+    first = choices[0]
     try:
         options = (first, *local_paraphrases(first))
     except LocalError:

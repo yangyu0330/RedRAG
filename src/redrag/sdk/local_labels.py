@@ -22,6 +22,13 @@ def local_labels(preview, *, excerpt, document=None, groups=(), model="qwen3:8b"
     Pass a short, reviewed excerpt suitable for a local model. Never pass an
     entire source object. Use (doc_id, version) for a document, None for the app.
     """
+    def ask(instruction, text, schema):
+        return structured_reply(instruction, text, schema, model=model, port=port, temperature=0)
+
+    return _labels(preview, excerpt=excerpt, document=document, groups=groups, ask=ask)
+
+
+def _labels(preview, *, excerpt, document, groups, ask):
     result = validate_inventory(preview)
     options = _options(groups)
     if document is None:
@@ -56,7 +63,7 @@ def local_labels(preview, *, excerpt, document=None, groups=(), model="qwen3:8b"
         "group이 있으면 제시한 주제 중 하나를 선택합니다. 알 수 없는 값은 빈 문자열로 두세요. "
         "개인 정보, 계정, 접근 조건과 권한은 포함하지 마세요."
     )
-    reply = structured_reply(instruction, text, schema, model=model, port=port, temperature=0)
+    reply = ask(instruction, text, schema)
     if type(reply) is not dict or set(reply) != set(missing):
         raise LocalError("invalid_local_response")
     for key in missing:

@@ -65,10 +65,11 @@ def _receipt(response, key: bytes, pending: tuple, question: str) -> tuple[str, 
     body = _json(raw)
     if type(body) is not dict or not set(body) <= {
         "model", "messages", "stream", "temperature", "top_p", "max_tokens", "seed",
-        "max_completion_tokens", "frequency_penalty", "presence_penalty",
+        "max_completion_tokens", "frequency_penalty", "presence_penalty", "store",
     }:
         raise ValueError
-    if body.get("stream", False) is not False or type(body.get("model")) is not str or not body["model"]:
+    if (body.get("stream", False) is not False or body.get("store", False) is not False
+            or type(body.get("model")) is not str or not body["model"]):
         raise ValueError
     messages = body.pop("messages")
     if type(messages) is not list or len(messages) != 2 or messages[1] != {"role": "user", "content": question}:
