@@ -94,7 +94,8 @@ def _post(config, token, action, fields):
         raise LocalError(code if code in {"device_expired", "already_connected", "pending_limit", "already_started",
                                           "request_closed", "sample_changed", "invalid_control", "account_limit",
                                           "invalid_sample", "invalid_identity", "invalid_receipt", "not_found",
-                                          "invalid_inventory", "questions_changed"}
+                                          "invalid_inventory", "questions_changed", "ordinary_busy",
+                                          "ordinary_registration_changed", "invalid_ordinary_tests"}
                          else "connection_refused")
     return value
 
@@ -197,7 +198,16 @@ class LinkedProject:
         capture = Capture(self._device, case=case, account=account, authenticated_identity=authenticated_identity,
                           catalog=catalog, question=question, app_version=app_version, conditions=conditions,
                           read_state=read_state, expected_answer=expected_answer)
-        plan = self._request("begin", {"sample": capture.sample})
+        with self._record(capture) as trace:
+            yield trace
+
+    @contextmanager
+    def _record(self, capture, *, ticket=None):
+        case, account = capture.sample["case"], capture.sample["account"]
+        fields = {"sample": capture.sample}
+        if ticket is not None:
+            fields["ticket"] = ticket
+        plan = self._request("begin", fields)
         if plan.get("blocked"):
             raise LocalError("검사 조건이 달라졌습니다. 웹에서 변경 항목을 확인하세요.")
         try:

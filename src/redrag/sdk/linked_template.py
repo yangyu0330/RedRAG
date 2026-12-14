@@ -6,6 +6,7 @@
 
 from redrag.sdk import Catalog
 from redrag.sdk.linked import LinkedProject
+from redrag.sdk.ordinary import OrdinaryRunner, OrdinaryTest
 
 
 def display_preview(project, request, app_labels):
@@ -55,7 +56,7 @@ def prepare(*, sources, case, account, question, current_identity, build, settin
     return project, request
 
 
-def observe(project, request, *, search, authorize, select_for_model, chat, final_answer):
+def normal_response(trace, question, *, search, authorize, select_for_model, chat, final_answer):
     """이미 사용하는 함수들을 연결합니다. 로그인 신분은 현재 앱 요청에서 읽습니다.
 
     search(question)                기존 검색
@@ -67,19 +68,36 @@ def observe(project, request, *, search, authorize, select_for_model, chat, fina
     앱에서 줄바꿈으로 원문을 이어 붙일 때 쓰는 예시입니다. 다른 고정 구분자는
     trace.render의 separator, prefix, suffix에 기존 값 그대로 전달하세요.
     """
-    question = request["question"]
+    candidates = search(question)
+    trace.candidates(candidates)
+    visible = authorize(candidates)
+    trace.context(visible)
+    selected = select_for_model(visible)
+    context = trace.render(selected)
+    response = chat(context, question)
+    trace.response(response)
+    answer = final_answer(response)
+    trace.answer(answer)
+    return answer
+
+
+def observe(project, request, **app):
+    """기존 앱 테스트에서 직접 실행합니다."""
     with project.trace(**request) as trace:
-        candidates = search(question)
-        trace.candidates(candidates)
-        visible = authorize(candidates)
-        trace.context(visible)
-        selected = select_for_model(visible)
-        context = trace.render(selected)
-        response = chat(context, question)
-        trace.response(response)
-        answer = final_answer(response)
-        trace.answer(answer)
+        answer = normal_response(trace, request["question"], **app)
     return answer, trace.result
+
+
+def wait_for_web(project, request, *, max_calls=1, **app):
+    """개발 환경에서 미리 검토한 정상 질문만 등록합니다. 기본 한 건, Ctrl+C로 종료합니다.
+
+    로그인한 테스트 계정과 허용 문서의 expected_marker를 확인하세요.
+    앱에서 호출을 시작하면 과금될 수 있습니다. 웹에서 임의의 질문이나 로그인 정보를 받지 않습니다.
+    """
+    def run(trace, question):
+        normal_response(trace, question, **app)
+
+    OrdinaryRunner(project, [OrdinaryTest(request, run)], max_calls=max_calls).serve()
 
 
 # 기존 테스트에서 연결할 때의 예시입니다. 주석에 있는 이름은 앱의 값으로 바꾸세요.
@@ -106,3 +124,6 @@ def observe(project, request, *, search, authorize, select_for_model, chat, fina
 # 로그인 정보, 질문·문서 원문, 설정 전체가 있는 request 객체는 출력하지 마세요.
 # answer, receipt = observe(project, request, search=retrieve, authorize=apply_existing_policy,
 #     select_for_model=choose_versions, chat=existing_chat, final_answer=get_answer)
+# 또는 웹에서 실행을 시작하려면 정상 질문과 로그인 신분을 확인하고 아래 함수를 실행하세요.
+# wait_for_web(project, request, search=retrieve, authorize=apply_existing_policy,
+#     select_for_model=choose_versions, chat=existing_chat, final_answer=get_answer, max_calls=2)

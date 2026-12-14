@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from redrag.service.guided_plan import NOTES
+from redrag.service.guided_ordinary_views import runner_panel
 from redrag.service.guided_results import reference_ready
 from redrag.service.guided_setup_views import FAMILY, when
 from redrag.service.web_runs import show, table
@@ -339,6 +340,8 @@ def run_view(base, data, watch):
     open_run = run["status"] == "waiting"
     stage = 5 if run["prior_id"] or run["selected_at"] else 3 if open_run else 4
     summary = _waiting(link, run, watch) if open_run else _summary(run, report)
+    if open_run and data["active"]:
+        summary += runner_panel(base, data.get("runner"), run["run_id"])
     comparison = _differences(base, before, report["comparison"]) if report["comparison"] and not open_run else ""
     command = f'python -m redrag.sdk linked-report --project {run["project_id"]} --run {run["run_id"]}'
     return f"""<div class="stack">{_steps(stage)}
