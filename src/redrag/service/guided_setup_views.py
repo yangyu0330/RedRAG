@@ -55,7 +55,7 @@ def path_for(base, info):
     return f'{base}/tests/{info["test"]}/{info["family"]}/{accounts[0]}/{accounts[1] if len(accounts)>1 else "-"}'
 
 
-def _suggest(base, test):
+def recommendations(test):
     records = test["samples"]
     ready = [a for a, row in records.items() if prepared(row)]
     controls = [a for a in ready if records[a]["sample"]["control"]]
@@ -68,13 +68,23 @@ def _suggest(base, test):
             except StoreError as error:
                 reasons.add(error.code)
                 continue
-            draft = info["draft"]
-            label = "기준 다시 사용" if draft.get("approved") else "초안 이어서 작성" if draft else "기준 정하기"
-            participants = f'{show(first)} · {show(other)}' if family == "F1" else show(first)
-            choices.append((draft.get("revision", 0), family, f"""
-                <div class="linked-option"><div><strong>{FAMILY[family]}</strong>
-                <p>{participants} · 새 요청 {len(info["accounts"])}건</p></div>
-                <a class="button" href="{path_for(base, info)}">{label}<span class="linked-key">{family}</span></a></div>"""))
+            choices.append(info)
+    return ready, controls, choices, reasons
+
+
+def _suggest(base, test):
+    ready, controls, options, reasons = recommendations(test)
+    choices = []
+    for info in options:
+        family, first = info["family"], info["accounts"][0]
+        other = info["accounts"][-1]
+        draft = info["draft"]
+        label = "기준 다시 사용" if draft.get("approved") else "초안 이어서 작성" if draft else "기준 정하기"
+        participants = f'{show(first)} · {show(other)}' if family == "F1" else show(first)
+        choices.append((draft.get("revision", 0), family, f"""
+            <div class="linked-option"><div><strong>{FAMILY[family]}</strong>
+            <p>{participants} · 새 요청 {len(info["accounts"])}건</p></div>
+            <a class="button" href="{path_for(base, info)}">{label}<span class="linked-key">{family}</span></a></div>"""))
     help_text = []
     offered = {choice[1] for choice in choices}
     if ready and not controls:

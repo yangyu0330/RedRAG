@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from redrag.core.reporting import junit
 from redrag.sdk.questions import drafts
+from redrag.service.guided_coverage_views import coverage_panel
 from redrag.service.guided_inventory import inputs
 from redrag.service.guided_inventory_views import catalog_page, inventory_summary
 from redrag.service.guided_ordinary_views import runner_panel
@@ -50,6 +51,8 @@ def _privacy():
         단계별 사용 근거와 정상 답변 확인 결과를 보냅니다. 별칭과 식별자에는 개인 정보나 비밀을 넣지 마세요.</p>
         <p>선택한 앱·모델·검색기 정보, 문서 제목·설명·그룹은 공유 전에 확인하세요.
         표시 정보는 마지막 갱신 후 30일간 보관합니다.</p>
+        <p>선택한 앱 기능 정보와 기존 F3~F6 보고서의 집계·출처 지문은 30일간 보관합니다.
+        웹 실행을 위해 등록한 테스트 정보는 마지막 연결 후 하루가 지나면 정리합니다.</p>
         <p>질문·답변·문서 원문, 앱 로그인 정보, 모델 주소와 소스 코드는 이 연결로 보내지 않습니다.
         앱이 사용하는 모델 서비스에는 평소와 같은 요청과 비용이 발생합니다.</p>
         <p>실행은 생성 후 30일간 조회합니다. 연결을 해제하면 새 기록이 중단됩니다.
@@ -384,7 +387,7 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
         message = ("새 연결 요청을 기다리고 있습니다." if not data["active"] else
                    "앱의 새 기록이 도착하면 자동으로 갱신됩니다." if data["tests"] else "첫 준비 요청을 기다리고 있습니다.")
         runner = runner_panel(base, data["runner"]) if data["active"] else ""
-        body = (_steps(stage) + recent + _watch(base, stamp, message=message) + runner
+        body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, stamp, message=message) + runner
                 + inventory_summary(base, data) + content + _privacy() + _devices(base, data))
         return _page(user, project_id, row["display_name"], f'<div class="stack">{body}</div>')
 

@@ -46,7 +46,31 @@ def main(argv=None):
     linked.add_argument("--run", required=True)
     linked.add_argument("--format", choices=("json", "junit"), default="json")
     linked.add_argument("--require-comparison", action="store_true")
+    prior = subs.add_parser("linked-history", help="Preview an existing report summary. No app requests are run.")
+    prior.add_argument("--project", required=True)
+    prior.add_argument("--source-project", required=True)
+    prior.add_argument("--source-target", required=True)
+    prior.add_argument("--file", required=True)
+    prior.add_argument("--publish", action="store_true", help="Send the reviewed counts to the linked site")
     args = cli.parse_args(argv)
+    if args.command == "linked-history":
+        try:
+            from redrag.sdk.coverage import MAX_REPORT_BYTES
+            from redrag.sdk.linked import LinkedProject
+            project = LinkedProject(args.project)
+            with open(args.file, "rb") as stream:
+                data = stream.read(MAX_REPORT_BYTES + 1)
+            preview = project.preview_prior(data, source_project=args.source_project, source_target=args.source_target)
+            if args.publish:
+                print(json.dumps(project.publish_prior(preview)))
+            else:
+                print(json.dumps(preview, indent=2))
+            return 0
+        except (ValueError, OSError, ImportError, KeyError, TypeError) as exc:
+            message = {"prior_report_conflict": "같은 기록의 다른 요약이 이미 있습니다.",
+                       "prior_report_limit": "이 기기의 과거 요약 보관 한도에 도달했습니다."}
+            print(message.get(str(exc), "연결 설정, 이전 보고서 형식과 출처를 확인하세요."), file=sys.stderr)
+            return 2
     if args.command == "linked-report":
         try:
             from redrag.core.reporting import comparison_exit, junit, validate_report

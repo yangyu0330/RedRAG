@@ -21,6 +21,18 @@ def display_preview(project, request, app_labels):
                                      conditions=request["conditions"], app=app_labels)
 
 
+def show_features(project, request, *, document_input=None, citations=None, cache=None, permission_updates=None):
+    """선택 사항입니다. 앱이 실제 제공하는 기능을 True, False, 모름은 None으로 등록합니다.
+
+    버전이나 자료가 바뀌면 다시 확인하세요. 이 설정은 검사를 실행하거나 정책을 바꾸지 않습니다.
+    이전 F3~F6 보고서는 python -m redrag.sdk linked-history --help를 참고하세요.
+    원본은 개발 환경에서만 확인하고, 필요한 경우 --publish로 확인한 요약을 보냅니다.
+    """
+    return project.declare_features(request["catalog"], app_version=request["app_version"],
+                                    document_input=document_input, citations=citations, cache=cache,
+                                    permission_updates=permission_updates)
+
+
 def review_questions(project):
     """웹에서 문서별로 선택한 일반 질문을 개발 환경에서 검토합니다.
 
