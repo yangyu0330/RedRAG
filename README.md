@@ -16,6 +16,7 @@
 
 ## 먼저 읽기
 
+- [두 오픈소스 챗봇으로 보는 1분 시연](examples/campus_demo/README.md)에서 같은 질문에 서로 다른 연도의 문서가 쓰이는 과정을 비교한다. 로컬 검색과 OpenAI 답변을 구분해 표시한다.
 - [SDK 단일 연결 전환 계획](docs/implementation/SDK_ROADMAP.md)에서 새 연결 흐름과 단계별 검증 범위를 확인할 수 있다.
 - [에이전트 작업 지침](AGENTS.md): 매 작업 시작·재개 시 목표를 다시 읽는 절차와 유지할 구현 원칙
 - [1개월차 작업 지도](docs/implementation/MONTH_1.md): GitHub 작업 이슈, 선행 관계와 완료 근거
