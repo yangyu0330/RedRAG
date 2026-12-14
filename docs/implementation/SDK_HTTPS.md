@@ -32,6 +32,39 @@ preview = project.preview_inventory(
 
 계정마다 독립적인 CSV를 가져오거나 그룹을 골라 빈 항목만 채운다. CSV는 해당 계정의 기존 선택을 대체하고 비어 있거나 빠진 행은 미확정으로 남긴다. 저장한 초안이 없으면 같은 기기와 자료의 최근 30일간 완료된 검사 최대 30건에서 해당 계정과 로그인 신분의 권한표가 일치할 때만 다시 제안한다. 구판 선택과 최종 확정은 개발자가 한다. 앱의 현재 판단이나 관측 기록으로 권한을 결정하지 않는다.
 
+## 일반 질문 자동 생성
+
+**가져온 정보 확인·수정**에서 표시 정보를 저장하고 **추천 질문 고르기**를 연다. 제목이 없으면 문서 ID를 쓴다. 설명에서 신청·위치·운영 시간 같은 주제만 골라 정해진 양식에 적용한다. 설명 원문을 질문에 붙이지 않는다. 문서 버전별로 세 가지를 제안한다. **버전마다 첫 질문 선택**으로 최대 12개를 한꺼번에 고를 수 있다. 선택을 저장할 때는 양식 식별자만 기록한다. 앱 실행이나 모델 호출을 예약하지 않는다.
+
+```python
+choices = project.selected_questions()
+if choices:
+    first = choices[0]
+    # first.doc_id, first.version, first.text를 로컬에서 검토한다.
+    revised = first.edited("복지 신청에 필요한 서류는 무엇인가요?")
+```
+
+앱에서 선택을 확인한 뒤 원하는 문장을 기존 테스트의 `question`으로 사용한다. 테스트가 다루는 자료와 기대하는 정상 답변을 함께 확인한다. 수정한 문장은 개발 환경에 보관하고 재검사 때 같은 문장을 사용한다. 문서와 표시 정보가 바뀌면 이전 선택은 비워진다. 웹 없이도 `redrag.sdk.questions.drafts(preview)`로 전송 전 미리보기에서 질문을 만들 수 있다.
+
+### 선택 사항 · 로컬에서 표현 바꾸기
+
+기본 양식에는 AI나 API 키가 필요 없다. 개발자가 로컬 모델을 이미 쓰고 있다면 [Ollama의 로컬 전용 설정](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)을 확인하고 직접 실행한 뒤 다음 호출을 선택할 수 있다. 이 예시는 `OLLAMA_NO_CLOUD=1`로 시작한 서버와 설치된 `qwen3:8b`를 가정한다. [Ollama 라이선스](https://github.com/ollama/ollama/blob/main/LICENSE)와 사용하는 [모델의 라이선스](https://ollama.com/library/qwen3:8b)도 확인한다. SDK가 모델을 설치하거나 클라우드 사용을 설정하지 않는다.
+
+```python
+from redrag.sdk import LocalError
+from redrag.sdk.local_questions import local_paraphrases
+
+if choices:
+    try:
+        options = (first, *local_paraphrases(first))
+    except LocalError:
+        options = (first,)
+```
+
+지정한 초안의 문장 한 개와 바꿔 쓰기 지시만 이 PC의 [Ollama 채팅 API](https://docs.ollama.com/api/chat)에 보낸다. 주소는 `127.0.0.1`이고 기본 포트는 11434다. 개발자가 실행한 서버와 모델이 실제로 로컬 전용인지 먼저 확인한다. [구조화 응답](https://docs.ollama.com/capabilities/structured-outputs)에서 중복·제목 누락·형식 오류를 걸러도 뜻이 달라질 수 있다. 실행 전에 사람이 검토한다. 모델 응답이 권한이나 정답을 결정하지 않는다.
+
+2026-12-15에 [합성 예시](../../examples/python/ordinary_questions.py)의 ‘복지 규정’ 한 건으로 Ollama 0.40.18과 Qwen3 8B의 응답을 확인했다. CPU 4개를 할당한 개발 환경에서 초기 설정은 두 번 시간 초과됐다. 추론 스레드를 4개로 제한하고 응답 길이를 조정한 설정에서 약 60초 만에 두 문장을 받았다. 일반적인 품질이나 처리 속도를 평가한 실험은 아니다. `python examples/python/ordinary_questions.py`로 기본 질문을 확인하고, 로컬 전용 서버가 준비되면 `--local`을 붙여 확인한다.
+
 ## 요청에서 결과까지
 
 - 지원하는 첫 경로는 Python 3.12, HTTPX 0.28.1의 비스트리밍 대화 요청 한 건이다. 등록한 원본 객체에서 문맥을 조립하고 전송한 system 문맥, user 질문, 읽은 응답을 연결한다. 검색 콜백만으로는 이 조건을 채울 수 없다.

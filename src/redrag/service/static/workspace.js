@@ -96,7 +96,35 @@ function bindSDKPolicy(form) {
   });
 }
 
+function bindQuestionForm(form) {
+  const actions = form.querySelector("[data-question-actions]");
+  const maximum = Number(form.dataset.questionForm);
+  const inputs = Array.from(form.querySelectorAll('input[type="checkbox"]'));
+  const counter = form.querySelector("[data-question-count]");
+  const update = () => {
+    const n = inputs.filter(item => item.checked).length;
+    counter.textContent = n + "개 선택 · 최대 " + maximum + "개" +
+      (n >= maximum ? " · 다른 질문을 고르려면 먼저 선택을 해제하세요." : "");
+    inputs.forEach(item => { item.disabled = !item.checked && n >= maximum; });
+  };
+  actions.hidden = false;
+  form.addEventListener("change", update);
+  actions.querySelector("[data-question-first]").addEventListener("click", () => {
+    inputs.forEach(item => { item.checked = false; });
+    Array.from(form.querySelectorAll("fieldset")).slice(0, maximum).forEach(block => {
+      block.querySelector("input").checked = true;
+    });
+    update();
+  });
+  actions.querySelector("[data-question-clear]").addEventListener("click", () => {
+    inputs.forEach(item => { item.checked = false; });
+    update();
+  });
+  update();
+}
+
 function initWorkspace() {
+  document.querySelectorAll("[data-question-form]").forEach(bindQuestionForm);
   document.querySelectorAll("[data-link-watch]").forEach(node => {
     let edited = false;
     const label = node.querySelector('[role="status"]');

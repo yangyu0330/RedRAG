@@ -14,6 +14,7 @@ from psycopg.types.json import Jsonb
 from redrag.core.source_answer import load_answer_public_key
 from redrag.sdk.ledger import identifier
 from redrag.service import guided_inventory as inventory
+from redrag.service import guided_questions as questions
 from redrag.service.admission import require_admission
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
 from redrag.service.guided_plan import NOTES, decisions, freeze, recheck, selection
@@ -247,6 +248,19 @@ class GuidedStore:
             if not row:
                 raise StoreError("test_changed")
             return row
+
+    def select_questions(self, user, project, fields):
+        with self._project(project, user=user) as db:
+            active = _active(db, project)
+            if not active:
+                raise StoreError("device_expired")
+            device = active["device_id"]
+            row = inventory.get_inventory(db, project, device)
+            questions.choose(db, project, device, row, fields)
+
+    def selected_questions(self, project, token):
+        with self._device(project, token) as (db, device):
+            return questions.export(inventory.get_inventory(db, project, device["device_id"]))
 
     def begin(self, project, token, sample):
         checked_sample(project, sample)
