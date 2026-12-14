@@ -347,6 +347,8 @@ def run_view(base, data, watch):
     return f"""<div class="stack">{_steps(stage)}
         <div class="action-group"><a href="{base}">← 프로젝트로</a>
         <span class="muted">{FAMILY[run["frozen"]["family"]]} · 실행 {run["run_id"][:8]} · {when(run["created_at"])} (한국)</span></div>
+        <p class="muted">이 실행은 {run["frozen"]["family"]}에서 확정한 범위만 다룹니다.
+        다른 검사와 과거 요약은 이 판정에 포함되지 않습니다.</p>
         {summary}{comparison}{_progress(run)}{_findings(run)}{_next_step(link, data)}{_evidence(run)}{_frozen(run)}
         <details class="panel"><summary>보고서 저장과 CI 연결</summary>
         <p>현재 시점의 기록입니다. 원문은 없지만 문서·계정 별칭과 지문이 포함됩니다.</p>

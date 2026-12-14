@@ -148,6 +148,53 @@ class GuidedWebTests(GuidedWebCase):
         self.assertEqual(response.status_code, 303, response.text[:250])
         return response.headers["location"]
 
+    def test_scope_readiness_and_prior_reports_never_change_a_current_gate(self):
+        from redrag.sdk.coverage import KINDS, preview
+        from redrag.sdk.inventory import preview_inventory
+        from test_sdk_coverage import ORIGIN as SOURCE, prior
+
+        self.register()
+        self.assertIn("새 검사 준비 0종", self.web.get(self.base).text)
+        self.pair()
+        path = self.preview("F2")
+        self.assertIn("새 검사 준비 1종", self.web.get(self.base).text)
+        self.preview("F1")
+        self.assertIn("새 검사 준비 2종", self.web.get(self.base).text)
+        link = self.approve(path)
+        current = self.web.get(link + "/report.json").json()
+        self.assertEqual(current["gate"]["exit_code"], 2)
+        flags = dict(app="v1", profile=preview_inventory(self.host.device, self.host.catalog)["profile"],
+                     features={"F3": None, "F4": True, "F5": False, "F6": None})
+        self.assertEqual(self.send("features", declaration=flags).status_code, 200)
+        self.assertEqual(self.send("features", declaration=dict(flags, unknown="ignored")).status_code, 409)
+        previous = self.web.get(self.base + "/changes").json()
+        for family in KINDS:
+            counts = preview(self.host.device, prior(family, success=family == "F4"), **SOURCE)
+            self.assertEqual(self.send("prior", summary=counts).json(), {"added": True})
+            self.assertEqual(self.send("prior", summary=counts).json(), {"added": False})
+        self.assertNotEqual(previous, self.web.get(self.base + "/changes").json())
+        self.assertEqual(self.send("prior", summary=dict(counts, violations=0)).status_code, 409)
+        self.assertEqual(self.send("prior", summary=dict(counts, raw="not-for-upload")).status_code, 409)
+        home = self.web.get(self.base).text
+        for text in ["캐시 사용 · 앱 기능 없음", "인용·원문 제공 · 앱 기능 있음", "문서 입력 · 여부 미확인",
+                     "과거 요약 4건", "기존 위반", "미실행 1", "미도달 표시 1", "복구 미확인"]:
+            self.assertIn(text, home)
+        self.assertEqual(home.count("새 실행 미지원"), 4)
+        self.assertNotIn("previous-project", home)
+        self.assertNotIn("not-for-upload", home)
+        self.assertEqual(self.web.get(link + "/report.json").json(), current)
+        self.submit("F2", fixed=True)
+        completed = self.report(link, 0)
+        self.assertTrue(all(item["family"] == "F2" for item in completed["cases"]))
+        self.assertIn("다른 검사와 과거 요약", self.web.get(link).text)
+        self.assertEqual(self.send("features", declaration=dict(flags, app="v0")).status_code, 200)
+        self.assertIn("이전 기능 설정을 적용하지 않았습니다", self.web.get(self.base).text)
+        with self.store._connect() as db:
+            db.execute("""UPDATE redrag.guided_prior_reports SET imported_at=clock_timestamp()-interval '31 days'
+                          WHERE project_id=%s""", (self.project,))
+        self.assertIn("과거 요약 0건", self.web.get(self.base).text)
+        self.assertEqual(self.web.get(link + "/report.json").json(), completed)
+
     def test_catalog_refresh_and_confirmed_permissions(self):
         from redrag.sdk.inventory import preview_inventory
         self.register()

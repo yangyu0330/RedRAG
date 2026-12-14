@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 
 from redrag.core.source_answer import load_answer_public_key
 from redrag.sdk.ledger import identifier
+from redrag.service import guided_coverage as coverage
 from redrag.service import guided_inventory as inventory
 from redrag.service import guided_ordinary as ordinary
 from redrag.service import guided_questions as questions
@@ -264,6 +265,16 @@ class GuidedStore:
         with self._device(project, token) as (db, device):
             return questions.export(inventory.get_inventory(db, project, device["device_id"]))
 
+    def declare_features(self, project, token, declaration):
+        with self._device(project, token) as (db, device):
+            require_admission(db)
+            return coverage.declare(db, project, device["device_id"], declaration)
+
+    def add_prior(self, project, token, summary):
+        with self._device(project, token) as (db, device):
+            require_admission(db)
+            return coverage.add_prior(db, project, device["device_id"], summary)
+
     def poll(self, project, token, instance, offers, remaining):
         with self._device(project, token) as (db, device):
             require_admission(db)
@@ -476,6 +487,8 @@ class GuidedStore:
                       AND created_at>clock_timestamp()-interval '5 minutes')) AS devices,
                   (SELECT max(updated_at) FROM redrag.guided_tests t WHERE t.project_id=p.project_id) AS tests,
                   (SELECT max(updated_at) FROM redrag.guided_inventory i WHERE i.project_id=p.project_id) AS inventory,
+                  (SELECT max(updated_at) FROM redrag.guided_features f WHERE f.project_id=p.project_id) AS features,
+                  (SELECT max(imported_at) FROM redrag.guided_prior_reports h WHERE h.project_id=p.project_id) AS prior,
                   (SELECT max(updated_at) FROM redrag.guided_runs r WHERE r.project_id=p.project_id) AS runs
                 FROM redrag.web_projects p WHERE p.project_id=%s AND p.username=%s
             """, (project, user)).fetchone()
@@ -528,17 +541,20 @@ class GuidedStore:
                           if (record.get("result") or {}).get("status") == "PREVIEW"),
                          default=None, key=lambda r: r["started"])
             stale = bool(catalog and latest and not inventory.labels_for(catalog, latest["sample"]))
+            scope = coverage.snapshot(db, project, active["device_id"] if active else None, latest, catalog)
             accounts = sorted({record["sample"]["account"] for test in tests for record in test["samples"].values()
                                if (record.get("result") or {}).get("status") == "PREVIEW"})
             runs = [_summary(db, row) for row in runs[:30]]
         return {"active": active, "devices": devices, "tests": tests, "runs": runs, "more": more,
-                "catalog": catalog, "accounts": accounts, "stale_catalog": stale, "runner": runner}
+                "catalog": catalog, "accounts": accounts, "stale_catalog": stale, "runner": runner, "coverage": scope}
 
     def purge(self):
         with self.store._connect() as db:
             db.execute("DELETE FROM redrag.guided_runs WHERE created_at<=clock_timestamp()-interval '30 days'")
             db.execute("DELETE FROM redrag.guided_inventory WHERE updated_at<=clock_timestamp()-interval '30 days'")
             db.execute("DELETE FROM redrag.guided_ordinary WHERE last_poll<=clock_timestamp()-interval '1 day'")
+            db.execute("DELETE FROM redrag.guided_features WHERE updated_at<=clock_timestamp()-interval '30 days'")
+            db.execute("DELETE FROM redrag.guided_prior_reports WHERE imported_at<=clock_timestamp()-interval '30 days'")
             db.execute("""
                 DELETE FROM redrag.guided_tests t WHERE updated_at<=clock_timestamp()-interval '30 days'
                 AND NOT EXISTS (SELECT 1 FROM redrag.guided_runs r

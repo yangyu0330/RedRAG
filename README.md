@@ -4,7 +4,7 @@
 >
 > **RedRAG** checks which documents a RAG application actually passes to its model. Developers pair the Python SDK over HTTPS and confirm an independent policy in the web workspace. Login, retrieval and inference stay in the developer's application.
 >
-> The SDK workflow covers account access (F1) and version restrictions (F2), including evidence, JSON/JUnit reports and same-condition comparisons. The six-family release target and previous connector experiments are tracked separately. The previous trial site is offline.
+> The SDK runs account access (F1) and version restriction (F2) checks with evidence, JSON/JUnit reports and same-condition comparisons. The workspace also displays historical F3–F6 summaries separately from current results. The previous trial site is offline.
 
 ---
 
@@ -39,6 +39,8 @@
 6. 앱 변경 후 같은 기준으로 새 요청을 실행해 정상 동작과 이전 결과를 비교한다.
 
 ## 첫 공개의 검사군
+
+현재 SDK에서 새로 검사할 수 있는 범위는 F1과 버전 기준의 F2다. [검사 범위 화면과 이전 보고서 가져오기](docs/implementation/SDK_HTTPS.md#검사-범위와-이전-보고서)에서 F3~F6의 앱 기능과 과거 요약도 확인할 수 있다. 아래 표는 첫 공개 목표다.
 
 | ID | 검사할 정책·경로 |
 |---|---|

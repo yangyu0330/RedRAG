@@ -16,7 +16,7 @@ import httpx
 
 from redrag.service.ingress import WebIngress
 from redrag.core.source_comparison import missing_state
-from redrag.sdk import inventory
+from redrag.sdk import coverage, inventory
 from redrag.sdk.ledger import LocalError, _home
 from redrag.sdk.linked_capture import Capture, Device
 from redrag.sdk.questions import selected
@@ -95,7 +95,9 @@ def _post(config, token, action, fields):
                                           "request_closed", "sample_changed", "invalid_control", "account_limit",
                                           "invalid_sample", "invalid_identity", "invalid_receipt", "not_found",
                                           "invalid_inventory", "questions_changed", "ordinary_busy",
-                                          "ordinary_registration_changed", "invalid_ordinary_tests"}
+                                          "ordinary_registration_changed", "invalid_ordinary_tests",
+                                          "invalid_app_features", "invalid_prior_summary",
+                                          "prior_report_conflict", "prior_report_limit"}
                          else "connection_refused")
     return value
 
@@ -167,6 +169,23 @@ class LinkedProject:
         if type(payload) is not dict or set(payload) != {"inventory", "selected"}:
             raise LocalError("questions_changed")
         return selected(payload["inventory"], payload["selected"])
+
+    def declare_features(self, catalog, *, app_version, document_input=None, citations=None,
+                         cache=None, permission_updates=None):
+        """Declare what the app has. These flags never change a policy or run a test."""
+        data = coverage.features(dict(
+            app=app_version, profile=self.preview_inventory(catalog)["profile"],
+            features=dict(F3=document_input, F4=citations, F5=cache, F6=permission_updates),
+        ))
+        return self._request("features", {"declaration": data})
+
+    def preview_prior(self, report, *, source_project, source_target):
+        """Read a historical RedRAG report offline. Check its old project and app identifiers."""
+        return coverage.preview(self._device, report, source_project=source_project, source_target=source_target)
+
+    def publish_prior(self, preview):
+        """Share the reviewed counts only. No prior case becomes a new SDK result."""
+        return self._request("prior", {"summary": coverage.summary(preview)})
 
     def preview(self, **request):
         """Inspect aliases/settings locally. No HTTP, model call or approval is made."""
