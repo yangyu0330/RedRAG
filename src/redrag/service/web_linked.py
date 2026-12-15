@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import sha256
 from html import escape
 from io import BytesIO
 from importlib.resources import files
@@ -53,11 +54,21 @@ class SetupBundle:
                 raise StoreError("invalid_configuration")
             config = dict(version="redrag-loopback-1", project=project, origin=origin, ca=self.certificate)
         with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
-            archive.writestr("redrag-project.json", json.dumps(config))
-            archive.write(self.wheel, self.wheel.name)
+            settings = json.dumps(config).encode()
+            wheel = self.wheel.read_bytes()
+            launcher = files("redrag.service").joinpath("setup_zip.py").read_text("utf8")
+            launcher = (launcher.replace("REDRAG_WHEEL_FILENAME", self.wheel.name)
+                        .replace("REDRAG_WHEEL_CHECKSUM", sha256(wheel).hexdigest())
+                        .replace("REDRAG_CONFIG_CHECKSUM", sha256(settings).hexdigest()))
+            archive.writestr("__main__.py", launcher)
+            archive.writestr("redrag-project.json", settings)
+            archive.writestr(self.wheel.name, wheel)
             template = files("redrag.sdk").joinpath("linked_template.py").read_text("utf8")
             archive.writestr("redrag_integration.py", template.replace("PROJECT_ID_PLACEHOLDER", project))
-            archive.writestr("README.txt", "앱의 Python 3.12 환경에서 이 폴더를 열고 순서대로 실행합니다.\n"
+            archive.writestr("README.txt", "신뢰하는 프로젝트에서 받은 ZIP만 사용하세요.\n"
+                             + f"앱 폴더에서 Python 3.12 가상환경으로 python redrag-{project[:8]}-setup.zip myapp:bot을 실행하세요.\n"
+                             + "가상환경에 SDK와 의존성을 설치하고 기기를 연결한 뒤 개발자가 지정한 앱을 실행합니다.\n"
+                             + "수동으로 설치할 때는 압축을 푼 폴더에서 순서대로 실행합니다.\n"
                              + self.command + "\npython -m redrag.sdk connect --no-browser\n"
                              + "사이트에서 연결 번호를 확인한 뒤 승인하세요.\n"
                              + "지원하는 동기 앱은 앱 폴더에서 python -m redrag.sdk watch myapp:bot을 실행하세요.\n"

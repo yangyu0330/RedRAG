@@ -13,6 +13,7 @@ import tempfile
 
 from deploy import loopback, release
 from tests.acceptance.sdk_https_flow import run
+from tests.acceptance.project_zip import verify_quickstart
 
 
 def wheel_in_image(stack, home):
@@ -43,6 +44,7 @@ def deployment(home):
             with stack.client() as site:
                 site.headers["Origin"] = stack.origin
                 yield site, wheel
+                verify_quickstart(site, home)
                 stack.stop(revision)
                 stack.up(revision)
                 assert site.get("/").status_code == 200

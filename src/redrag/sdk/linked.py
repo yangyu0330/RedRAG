@@ -103,11 +103,26 @@ def _post(config, token, action, fields):
     return value
 
 
-def connect(path, *, browser=True):
+def connect(path, *, browser=True, reuse=False):
     """Create private material locally. The downloaded settings carry no credential."""
     config = _read(Path(path))
     _validate(config)
     project = config["project"]
+    if reuse and _path(project).exists():
+        prior = LinkedProject(project)
+        if prior.config != config:
+            raise LocalError("connection_changed")
+        try:
+            state = prior._request("status", {}).get("state")
+        except LocalError as exc:
+            if str(exc) != "device_expired":
+                raise
+            state = "expired"
+        if state == "active":
+            print(f"RedRAG  {config['origin']}   기존 기기 승인을 확인했습니다.", flush=True)
+            return
+        if state not in ("expired", "revoked"):
+            raise LocalError("connection_refused")
     signer = ec.generate_private_key(ec.SECP256R1())
     token = secrets.token_hex(32)
     device = Device(project, bytes.fromhex(token), signer)

@@ -82,12 +82,16 @@ class GuidedWebTests(GuidedWebCase):
         self.assertIn("연결 파일 받기", self.web.get(self.base).text)
         download = self.web.get(self.base + "/setup.zip")
         filename = f"redrag-{self.project[:8]}-setup.zip"
-        self.assertIn(filename, self.web.get(self.base).text)
+        instructions = self.web.get(self.base).text
+        self.assertIn(filename, instructions)
+        self.assertIn("myapp:bot", instructions)
+        self.assertIn("한 번에 연결하기", instructions)
         self.assertEqual(download.headers["content-disposition"], f'attachment; filename="{filename}"')
         with ZipFile(BytesIO(download.content)) as data:
             setup = json.loads(data.read("redrag-project.json"))
             self.assertEqual(set(setup), {"version","project","origin","ca"})
             self.assertEqual(setup["project"], self.project)
+            self.assertIn(b"--require-virtualenv", data.read("__main__.py"))
             self.assertIn(b"connect", data.read("README.txt"))
             self.assertIn(b"preview_app", data.read("README.txt"))
             template = data.read("redrag_integration.py")

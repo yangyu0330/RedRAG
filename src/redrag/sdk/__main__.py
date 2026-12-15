@@ -35,6 +35,7 @@ def main(argv=None):
     subs = cli.add_subparsers(dest="command", required=True)
     link = subs.add_parser("connect", help="Pair this app with its RedRAG HTTPS project")
     link.add_argument("settings", nargs="?", default="redrag-project.json")
+    link.add_argument("--reuse", action="store_true", help="Verify and reuse approval for this exact project and origin")
     link.add_argument("--no-browser", action="store_true", help="Use the current project tab to approve")
     watch = subs.add_parser("watch", help="Observe a trusted local Python app after reviewing its inventory")
     watch.add_argument("application", help="Local module:object whose existing ask method handles the request")
@@ -100,11 +101,12 @@ def main(argv=None):
     if args.command == "connect":
         try:
             from redrag.sdk.linked import connect
-            connect(args.settings, browser=not args.no_browser)
+            connect(args.settings, browser=not args.no_browser, reuse=args.reuse)
         except ImportError:
             cli.error("Install the linked SDK package shown on your project page.")
         except (LocalError, OSError) as exc:
-            reasons = {"connection_file_unavailable": "다운로드한 설정 파일이 있는 폴더에서 실행하세요.",
+            reasons = {"connection_changed": "기존 승인과 사이트 정보가 다릅니다. 프로젝트의 연결 파일을 확인하세요.",
+                       "connection_file_unavailable": "다운로드한 설정 파일이 있는 폴더에서 실행하세요.",
                        "already_connected": "이미 연결된 프로젝트입니다. 교체하려면 먼저 기존 연결을 해제하세요.",
                        "workspace_unavailable": "웹 실행 상태와 설정 파일을 확인하세요.",
                        "device_expired": "승인 대기 시간이 끝났습니다. 연결을 다시 시작하세요."}

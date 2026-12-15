@@ -79,19 +79,32 @@ def _install(project_id, bundle, pending):
             <button class="button-primary">이 기기 연결 승인</button></form>
           <p>직접 시작한 요청만 승인하세요. 승인한 기기는 이 프로젝트에 기록을 보내고 결과를 읽을 수 있습니다.</p>
           </section>"""
+    filename = _filename(project_id)
+    windows = _snippet(rf'.\.venv\Scripts\python.exe "$HOME\Downloads\{filename}" myapp:bot')
+    unix = _snippet(f'.venv/bin/python "$HOME/Downloads/{filename}" myapp:bot')
     return approval + f"""<section class="panel">
         <p class="sdk-overline">개발 환경 · Python 3.12</p>
         <h2>내 챗봇에 연결 도구 설치하기</h2>
-        <p>테스트 앱의 Python 환경을 열고 아래 파일을 내려받아 압축을 푸세요.
-        프로젝트 설정과 설치 패키지, 이 프로젝트의 연동 예시가 들어 있습니다.</p>
+        <p>이 프로젝트의 파일을 받아 앱 폴더에서 실행하세요. 기본 설정은 준비와 검사를 합해 최대 두 번입니다.
+        모델 호출은 사용자가 질문을 확인하고 웹에서 실행할 때 시작됩니다.</p>
         <a class="button button-primary" href="{base}/setup.zip" download>연결 파일 받기</a>
         <p class="muted">이 프로젝트의 파일 이름은 <code>{show(_filename(project_id))}</code>입니다.
         다른 챗봇에는 해당 프로젝트에서 받은 파일을 사용하세요.</p>
+        <h3>앱 폴더에서 한 번에 연결하기</h3>
+        <p>신뢰하는 프로젝트의 ZIP만 사용하세요. 아래 명령은 현재 앱의 가상환경에 SDK와 의존성을 설치하고
+        지정한 모듈을 실행합니다. <code>myapp:bot</code>을 실제 모듈명과 챗봇 객체명으로 바꾸세요.
+        예를 들어 <code>myapp.py</code>에 <code>bot</code>이 있는 경우 그대로 사용합니다.</p>
+        <p>Windows · PowerShell</p>{windows}
+        <details><summary>macOS · Linux</summary>{unix}</details>
+        <p>가상환경 이름이나 다운로드 경로가 다르면 바꿔 주세요. 터미널에서 사이트 주소와 연결 번호를
+        확인하고 이 화면에서 승인하세요. 다시 실행할 때는 같은 파일로 기존 승인을 확인합니다.</p>
+        <details><summary>직접 설치하거나 앱 함수에 연결하기</summary>
         <h3>압축을 푼 폴더에서 실행하세요</h3>
         <p>챗봇의 가상환경을 사용하세요. HTTPX 0.28.1과 cryptography 50.0.2를 포함한 의존성을 설치합니다.</p>
         {_snippet(bundle.command)}
         {_snippet("python -m redrag.sdk connect --no-browser")}
         <p>터미널의 사이트 주소와 이 화면의 연결 번호를 확인하세요. 한 번 승인하면 같은 앱 환경에서 다시 연결할 필요가 없습니다.</p>
+        </details>
         <details><summary>설치나 연결이 되지 않나요?</summary>
         <p>터미널에서 python --version으로 3.12인지 확인하세요. 의존성이 없으면 pip가 패키지 저장소를 사용합니다.
         redrag-project.json과 .whl 파일이 있는 폴더에서 앱의 가상환경을 활성화하세요.
