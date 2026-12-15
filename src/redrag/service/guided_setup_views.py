@@ -10,7 +10,7 @@ from redrag.service.web_runs import show, table
 from redrag.service.web_sdk_views import _PERMISSIONS, _steps
 
 
-FAMILY = {"F1": "같은 문서의 계정별 권한", "F2": "같은 계정의 구판·최신판 사용"}
+FAMILY = {"F1": "같은 문서의 계정별 권한", "F2": "같은 계정의 문서 버전별 사용 기준"}
 ERRORS = {
     "ordinary_registration_changed": "앱 실행기 연결 또는 테스트 조건이 바뀌었습니다. 앱에서 승인한 테스트를 다시 확인하세요.",
     "questions_changed": "문서 목록이나 선택이 바뀌었습니다. 가져온 정보를 확인하고 질문을 다시 선택하세요.",
@@ -22,7 +22,7 @@ ERRORS = {
     "incomplete_permissions": "문서마다 사용 기준을 선택해 주세요. 나중에 이어서 하려면 초안을 저장하세요.",
     "control_must_be_allowed": "정상 답변의 근거 문서는 전달과 AI 사용을 모두 허용해야 합니다.",
     "account_policy_required": "이 계정 비교에는 정상 답변 문서를 다른 계정에서 ‘둘 다 금지’하는 기준이 필요합니다.",
-    "version_policy_required": "정상 답변 문서와 같은 ID의 구판을 고르고 ‘전달만 허용’을 선택하세요.",
+    "version_policy_required": "정상 답변 문서와 같은 ID의 제한 버전을 고르고 ‘전달만 허용’을 선택하세요.",
     "already_waiting": "이 테스트에 진행 중인 검사가 있습니다. 먼저 대기 중인 검사를 완료하거나 취소하세요.",
     "device_expired": "연결이 바뀌었습니다. 현재 기기에서 준비한 테스트를 확인하세요.",
     "test_changed": "준비 기록이나 권한표가 바뀌었습니다. 최신 내용을 확인하고 다시 선택하세요.",
@@ -150,7 +150,7 @@ def _policy_account(path, info, index, actor, draft, error):
         if marker:
             hint = " · 정상 답변 문서" if index == 0 else " · 비교 대상 문서"
         if draft.get("restricted") == str(j):
-            hint = " · 선택한 구판"
+            hint = " · 제한 버전"
         invalid = ((error == "incomplete_permissions" and not selected)
                    or (error == "control_must_be_allowed" and not index and marker)
                    or (error == "account_policy_required" and index and marker)
@@ -202,10 +202,10 @@ def rules(base, info, *, saved=False, error="", draft=None):
     instruction = f"정상 계정은 {normal} 문서를 답변에 사용합니다. 다른 계정은 이 문서를 읽을 수 없어야 합니다."
     versions = ""
     if family == "F2":
-        instruction = f"정상 답변은 {normal} 문서를 사용합니다. 같은 문서의 구판은 읽을 수 있지만 AI에 전달할 수 없습니다."
+        instruction = f"정상 답변은 {normal} 문서를 사용합니다. 같은 문서에서 AI 사용을 제한할 버전을 고르세요. 이 버전은 열람만 허용합니다."
         options = "".join(f'<option value="{j}"{" selected" if draft.get("restricted")==str(j) else ""}>'
                           f'{" ".join(map(show, info["pairs"][j]))}</option>' for j in info["options"])
-        versions = f"""<label>AI에 사용할 수 없는 구판
+        versions = f"""<label>AI에 사용할 수 없는 버전
             <select name="restricted" required><option value="">버전 선택</option>{options}</select></label>"""
     panels = "".join(_policy_account(path, info, i, actor, draft, error) for i, actor in enumerate(info["accounts"]))
     return f"""<div class="stack">{_steps(2)}{banner}

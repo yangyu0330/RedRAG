@@ -9,6 +9,14 @@ _LABEL = {"name": "챗봇 이름", "description": "설명", "framework": "프레
           "retriever": "검색기", "title": "제목", "group": "그룹"}
 
 
+def _session_aliases(display):
+    aliases = display.get("accounts")
+    if not aliases:
+        return ""
+    return (f'<p><strong>앱에서 확인한 별칭</strong> · {" · ".join(map(show, aliases))}<br>'
+            '<small>준비 요청에서 실제 로그인 상태를 다시 확인합니다. 별칭만으로 권한이 설정되지는 않습니다.</small></p>')
+
+
 def inventory_summary(base, data):
     row = data["catalog"]
     if not row:
@@ -33,6 +41,7 @@ def inventory_summary(base, data):
         <p>{show(app["description"])}</p><p class="muted">{stack}</p></div>
         <div><strong>문서 {count}개 · 버전 {len(docs)}개</strong>
         <ul class="sdk-notes">{labels}</ul>{extra}</div>
+        {_session_aliases(row["display"])}
         <p><strong>준비 기록의 테스트 계정 {len(data["accounts"])}개</strong> · {aliases}</p>
         <div class="action-group"><a class="button" href="{base}/catalog">가져온 정보 확인·수정</a>
         {question_link(base, row)}</div></section>"""
@@ -59,7 +68,7 @@ def catalog_page(base, row, *, error=False):
         <section class="panel stack"><h2>앱에서 가져온 정보</h2>
         <p>사이트에 보여 줄 이름과 설명만 남기세요. 선택 항목은 비워도 됩니다.
         문서 ID나 버전은 앱에서 바꾸세요. 변경하면 문서 목록을 다시 확인합니다.</p>
-        <div class="sdk-meta">{form}</div></section>
+        <div class="sdk-meta">{form}</div>{_session_aliases(display)}</section>
         <section class="panel stack"><h2>문서와 버전</h2>
         <p>같은 그룹의 문서는 사용 기준을 한 번에 채울 수 있습니다. 그룹만으로 사용 권한이 정해지지 않습니다.</p>
         {docs}</section>

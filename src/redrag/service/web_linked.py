@@ -60,7 +60,10 @@ class SetupBundle:
             archive.writestr("README.txt", "앱의 Python 3.12 환경에서 이 폴더를 열고 순서대로 실행합니다.\n"
                              + self.command + "\npython -m redrag.sdk connect --no-browser\n"
                              + "사이트에서 연결 번호를 확인한 뒤 승인하세요.\n"
-                             + "redrag_integration.py를 열고 기존 테스트 함수와 연결하세요.\n"
+                             + "지원하는 동기 앱은 앱 폴더에서 python -m redrag.sdk watch myapp:bot을 실행하세요.\n"
+                             + "myapp:bot을 직접 관리하는 모듈과 앱 객체로 바꾸세요. 모듈 코드를 실행합니다.\n"
+                             + "설정 파일이 다른 폴더에 있으면 --settings 뒤에 redrag-project.json 경로를 지정하세요.\n"
+                             + "세부 연결은 redrag_integration.py를 열고 기존 테스트 함수와 연결하세요.\n"
                              + "project.preview(**request)로 보내기 전에 별칭과 누락 항목을 확인할 수 있습니다.\n"
                              + "질문이 없다면 preview_app으로 앱과 문서 정보를 검토합니다.\n"
                              + "공유할 값만 남겨 publish_inventory로 보낸 뒤 웹에서 정보를 확인하고 추천 질문을 선택합니다.\n"
@@ -78,7 +81,7 @@ def linked_guide():
         <ul class="sdk-notes"><li>본인이 관리하는 테스트 앱에서 로그인한 사용자를 확인할 수 있어야 합니다.</li>
         <li>문서 ID와 버전이 있는 원본 목록을 준비하세요. 제목과 설명으로 정상 질문을 추천받을 수 있습니다.
         정상 답변의 표식은 질문에 없고 허용 문서 한 버전에만 있어야 합니다.</li>
-        <li>계정 비교에는 권한이 다른 두 계정, 버전 비교에는 같은 문서의 구판과 최신판이 필요합니다.</li>
+        <li>계정 비교에는 권한이 다른 두 계정, 버전 비교에는 같은 문서의 서로 다른 두 버전이 필요합니다.</li>
         <li>모델 요청은 system 문맥과 user 질문 한 쌍입니다. 콜백만 있는 앱과 스트리밍 응답은 지원 범위 밖입니다.</li></ul>
         <details><summary>가입 전 확인할 전송 범위</summary>
         <p>사이트에는 테스트와 로그인 신분·조직의 별칭, 문서 ID·버전·조각 ID, 질문과 설정·초기 상태의 지문,

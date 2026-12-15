@@ -36,6 +36,10 @@ def main(argv=None):
     link = subs.add_parser("connect", help="Pair this app with its RedRAG HTTPS project")
     link.add_argument("settings", nargs="?", default="redrag-project.json")
     link.add_argument("--no-browser", action="store_true", help="Use the current project tab to approve")
+    watch = subs.add_parser("watch", help="Observe a trusted local Python app after reviewing its inventory")
+    watch.add_argument("application", help="Local module:object whose existing ask method handles the request")
+    watch.add_argument("--settings", default="redrag-project.json")
+    watch.add_argument("--max-calls", type=int, choices=range(1, 13), default=2)
     report = subs.add_parser("report", help="Export a specific test result for CI")
     report.add_argument("--run", required=True, help="trace.result['id'] from this test")
     report.add_argument("--project", help="Local workspace project ID, omit for Project()")
@@ -53,6 +57,12 @@ def main(argv=None):
     prior.add_argument("--file", required=True)
     prior.add_argument("--publish", action="store_true", help="Send the reviewed counts to the linked site")
     args = cli.parse_args(argv)
+    if args.command == "watch":
+        try:
+            from redrag.sdk.auto_cli import watch as start
+        except ImportError:
+            cli.error("Install the linked SDK package shown on your project page.")
+        return start(args)
     if args.command == "linked-history":
         try:
             from redrag.sdk.coverage import MAX_REPORT_BYTES

@@ -33,7 +33,7 @@ def _labels(data, fields):
 
 
 def validate_inventory(data):
-    if (type(data) is not dict or set(data) != {"profile", "app", "documents"}
+    if (type(data) is not dict or set(data) - {"accounts"} != {"profile", "app", "documents"}
             or type(data["profile"]) is not str or not re.fullmatch("[0-9a-f]{64}", data["profile"])
             or type(data["documents"]) is not list or not 1 <= len(data["documents"]) <= 128):
         raise LocalError("invalid_inventory")
@@ -49,6 +49,17 @@ def validate_inventory(data):
         docs.append(dict(doc_id=key[0], version=key[1], **_labels({k: item[k] for k in DOC_FIELDS}, DOC_FIELDS)))
     docs.sort(key=lambda item: (item["doc_id"], item["version"]))
     result = dict(profile=data["profile"], app=_labels(data["app"], APP_FIELDS), documents=docs)
+    # Display only, never a login assertion or an access decision.
+    if "accounts" in data:
+        aliases = data["accounts"]
+        if type(aliases) is not list or not 1 <= len(aliases) <= 12:
+            raise LocalError("invalid_account_aliases")
+        checked = [identifier(alias) for alias in aliases]
+        for alias in checked:
+            label(alias, 64)
+        if len(set(checked)) != len(checked):
+            raise LocalError("invalid_account_aliases")
+        result["accounts"] = sorted(checked)
     if len(canonical(result)) > 210_000:
         raise LocalError("inventory_too_large")
     return result

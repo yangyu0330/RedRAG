@@ -98,6 +98,8 @@ class GuidedWebTests(GuidedWebCase):
         self.assertNotEqual(self.web.get(self.base + "/changes").json(), stamp)
         page = self.web.get(self.base).text
         self.assertIn("LinkedProject", page)
+        self.assertIn("python -m redrag.sdk watch myapp:bot", page)
+        self.assertLess(page.index("init(bot).serve()"), page.index("preview_app(source_documents)"))
         self.assertLess(page.index("preview_app(source_documents)"), page.index("question=question"))
         self.assertIn("질문이나 테스트 계정 없이", page)
         self.assertLess(page.index("preview_app(source_documents)"), page.index("실행기 연결 전"))

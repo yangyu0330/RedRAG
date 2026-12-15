@@ -23,7 +23,7 @@ def can_queue(data, run_id=None):
 def runner_panel(base, data, run_id=None):
     if not data:
         return """<details class="panel"><summary>웹에서 정상 질문 실행하기 · 실행기 연결 전</summary>
-            <p>앱에 로그인한 상태에서 내려받은 연동 예시의 OrdinaryRunner에 정상 테스트를 등록하세요.
+            <p>앱에서 watch를 실행하고 선택한 질문과 정상 답변을 확인하세요. 직접 연동할 때는 OrdinaryRunner를 사용하세요.
             실행기가 대기 중일 때 이곳에 실행 버튼이 나타납니다. 앱에서 직접 실행해도 됩니다.</p></details>"""
     actions = ""
     busy = data["phase"] in BUSY

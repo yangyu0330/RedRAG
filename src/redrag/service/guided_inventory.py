@@ -41,6 +41,7 @@ def _merge_edits(previous, source):
         raise StoreError("invalid_inventory")
     return validate_inventory(dict(
         profile=source["profile"], app=_merge(source["app"], prior["app"], edited["app"], APP_FIELDS),
+        **({"accounts": source["accounts"]} if "accounts" in source else {}),
         documents=[_merge(incoming, old, new, DOC_FIELDS)
                    for incoming, old, new in zip(source["documents"], prior["documents"], edited["documents"])],
     ))
