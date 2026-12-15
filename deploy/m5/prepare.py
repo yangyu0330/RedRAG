@@ -6,6 +6,7 @@ with the same paths inside their containers.
 """
 
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -106,7 +107,14 @@ def prepare(directory,origin,*,name='redrag-m5',db_port=55451,tls_port=443,image
         for service in ('web','ci','worker','proxy'):
             services[service]['network_mode']='service:db'
         caddy['depends_on']={'db':{'condition':'service_healthy'}}
-    write('compose.json',json.dumps({'name':name,'services':services,'volumes':{'database':{}}},indent=2),0o400,0)
+    compose={'name':name,'services':services,'volumes':{'database':{}}}
+    if local:
+        # One network namespace uses one address. Avoid allocating another /16
+        # from Docker Desktop's small default pool. Compose refuses overlapping subnets.
+        a,b=sha256(name.encode("ascii")).digest()[:2]
+        subnet=f"10.245.{a}.{b & 248}/29"
+        compose["networks"]={"default":{"ipam":{"config":[{"subnet":subnet}]}}}
+    write('compose.json',json.dumps(compose,indent=2),0o400,0)
     write('Caddyfile',caddy_config(parsed.hostname,tls_port),0o444,0)
     write('bootstrap.Caddyfile','{\n admin off\n auto_https off\n log {\n  output discard\n }\n}\n:80 {\n handle /.well-known/acme-challenge/* {\n  root * /acme\n  file_server\n }\n handle {\n  respond 404\n }\n}\n',0o444,0)
     deployment={'format':'redrag-single-host-1','origin':origin,'name':name,'db_port':db_port,'tls_port':tls_port,'pins':PINS}

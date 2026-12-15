@@ -91,7 +91,7 @@ def install(folder, bundle, wheel, project):
 
 @contextmanager
 def process(python, folder, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("REDRAG_", "PYTHON"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("REDRAG_", "PYTHON", "OPENAI_"))}
     env.update(REDRAG_SDK_HOME=str(folder / "sdk-home"))
     with subprocess.Popen([str(python), "-I", "-X", "utf8", *args], cwd=folder, env=env,
                           stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as child:
@@ -126,18 +126,24 @@ def finished(child):
     return output
 
 
-def run(capture=lambda _name, _html: None):
-    if not __debug__:
-        raise RuntimeError("Run acceptance checks with assertions enabled.")
+@contextmanager
+def temporary_service(home):
     store = Store(os.environ["REDRAG_TEST_DATABASE_URL"])
     store.migrate()
+    wheel = build(home / "release", offline=True)
+    with serve(store, home, wheel) as site:
+        yield site, wheel
+
+
+def run(capture=lambda _name, _html: None, *, service=temporary_service):
+    if not __debug__:
+        raise RuntimeError("Run acceptance checks with assertions enabled.")
     with TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         folder = home / "app"
         folder.mkdir()
-        wheel = build(home / "release", offline=True)
-        print(wheel.name, flush=True)
-        with serve(store, home, wheel) as site:
+        with service(home) as (site, wheel):
+            print(wheel.name, flush=True)
             def get(path):
                 response = site.get(path)
                 assert response.status_code == 200, response.status_code

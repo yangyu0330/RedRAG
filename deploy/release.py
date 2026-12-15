@@ -101,8 +101,10 @@ class Release:
               '{{index .Config.Labels "org.opencontainers.image.revision"}}'
         rows = command("docker", "inspect", "--type", "container", "--format", fmt,
                        *names).decode().splitlines()
+        ports = command("docker", "port", name + "-db").decode().splitlines()
         return (len(rows) == len(names) and all(line.split()[:2] == ["true", name] for line in rows)
-                and all(row.split()[2:] == [revision] for row in rows[:len(SERVICES)]))
+                and all(row.split()[2:] == [revision] for row in rows[:len(SERVICES)])
+                and ports == [f"8443/tcp -> 127.0.0.1:{self.port}"])
 
     def healthy(self):
         try:
