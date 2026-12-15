@@ -20,7 +20,8 @@ PINS={
 }
 
 
-def prepare(directory,origin,*,name='redrag-m5',db_port=55451,tls_port=443,image='redrag-m5-app:local',bind_directory=None):
+def prepare(directory,origin,*,name='redrag-m5',db_port=55451,tls_port=443,image='redrag-m5-app:local',
+            bind_directory=None,loopback_port=None):
     root=Path(directory).resolve()
     parsed=urlsplit(origin)
     if (parsed.scheme!='https' or parsed.netloc!=parsed.hostname or parsed.path or parsed.query or parsed.fragment
@@ -28,6 +29,10 @@ def prepare(directory,origin,*,name='redrag-m5',db_port=55451,tls_port=443,image
             or not re.fullmatch(r'redrag-m5(?:-[a-z0-9-]+)?',name)
             or type(db_port) is not int or not 1024<=db_port<=65535
             or tls_port not in (443,8443)):raise ValueError('Invalid deployment configuration')
+    local=loopback_port is not None
+    if local and (type(loopback_port) is not int or not 1024<=loopback_port<=65535
+                  or origin!='https://127.0.0.1' or tls_port!=8443 or bind_directory is not None):
+        raise ValueError('Invalid loopback configuration')
     root.mkdir(mode=0o750,parents=True,exist_ok=False)
     def folder(path,mode=0o750):
         value=root/path;value.mkdir(mode=mode);return value
@@ -55,6 +60,12 @@ def prepare(directory,origin,*,name='redrag-m5',db_port=55451,tls_port=443,image
     write('runtime/database-url',f'postgresql://redrag:{password}@127.0.0.1:{db_port}/redrag')
     config={'format':'redrag-deployment-1','public_origin':origin,'web_port':18001,'ci_port':18002,
         'database_url_file':'database-url','vault_keys':{'m5-1':'vault-1.key'},'current_key':'m5-1'}
+    if local:
+        from deploy.loopback import certificates
+        ca,_,_,_=certificates(root/'certificates',caddy=True)
+        write('runtime/workspace-ca.pem',ca.read_text('ascii'),0o444,0)
+        del config['public_origin']
+        config.update(format='redrag-loopback-proxy-1',loopback_port=loopback_port)
     write('runtime/runtime.json',json.dumps(config,indent=2))
     write('initdb/10-redrag.sql',f"CREATE ROLE redrag LOGIN PASSWORD '{password}';\nCREATE DATABASE redrag OWNER redrag;\n\\connect redrag\nGRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO redrag;\n",0o444,0)
     def common(image,memory):
@@ -85,10 +96,23 @@ def prepare(directory,origin,*,name='redrag-m5',db_port=55451,tls_port=443,image
         environment={'PUBLIC_HOST':parsed.hostname,'TLS_PORT':str(tls_port)},
         volumes=[str(root/'Caddyfile')+':/etc/caddy/Caddyfile:ro',str(root/'certificates')+':/certificates:ro',str(root/'acme')+':/acme:ro'])
     services['proxy']=caddy
+    if local:
+        # A private network namespace replaces Linux host networking on Desktop.
+        # Only Caddy's HTTPS listener is published. PostgreSQL, web and CI still
+        # use the production loopback addresses. Never mount the daemon socket.
+        del services['ops']
+        del db['network_mode']
+        db['ports']=[f'127.0.0.1:{loopback_port}:{tls_port}']
+        for service in ('web','ci','worker','proxy'):
+            services[service]['network_mode']='service:db'
+        caddy['depends_on']={'db':{'condition':'service_healthy'}}
     write('compose.json',json.dumps({'name':name,'services':services,'volumes':{'database':{}}},indent=2),0o400,0)
     write('Caddyfile',caddy_config(parsed.hostname,tls_port),0o444,0)
     write('bootstrap.Caddyfile','{\n admin off\n auto_https off\n log {\n  output discard\n }\n}\n:80 {\n handle /.well-known/acme-challenge/* {\n  root * /acme\n  file_server\n }\n handle {\n  respond 404\n }\n}\n',0o444,0)
-    write('deployment.json',json.dumps({'format':'redrag-single-host-1','origin':origin,'name':name,'db_port':db_port,'tls_port':tls_port,'pins':PINS},indent=2),0o400,0)
+    deployment={'format':'redrag-single-host-1','origin':origin,'name':name,'db_port':db_port,'tls_port':tls_port,'pins':PINS}
+    if local:
+        deployment.update(format='redrag-local-release-1',origin=f'{origin}:{loopback_port}')
+    write('deployment.json',json.dumps(deployment,indent=2),0o400,0)
     if bind_directory is not None:
         # A local Docker Desktop rehearsal stores files in a named Linux volume;
         # its daemon-visible mountpoint differs from this generator's /lab path.

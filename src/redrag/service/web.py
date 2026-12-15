@@ -60,12 +60,13 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     if type(port) is not int or not 1024 <= port <= 65535:
         raise ValueError("Invalid local web port")
     host = f"127.0.0.1:{port}"
-    from redrag.service.ingress import LoopbackTLS, WebIngress
+    from redrag.service.ingress import LoopbackProxy, LoopbackTLS, WebIngress
     linked = linked_bundle is not None
-    if (ingress is not None and type(ingress) not in (WebIngress, LoopbackTLS)
+    if (ingress is not None and type(ingress) not in (WebIngress, LoopbackTLS, LoopbackProxy)
+            or type(ingress) is LoopbackProxy and not linked
             or type(ingress) is LoopbackTLS and (not linked or ingress.port != port)
             or linked and (ingress is None or any(x is not None for x in (public_connections, identity, state_worker))
-                           or (linked_bundle.certificate is not None) != (type(ingress) is LoopbackTLS))):
+                           or (linked_bundle.certificate is not None) != (type(ingress) in (LoopbackTLS, LoopbackProxy)))):
         raise ValueError("Invalid web ingress")
     origin = f"http://{host}" if ingress is None else ingress.origin
     cookie_name = _COOKIE if ingress is None else "__Host-redrag_session"

@@ -56,9 +56,10 @@ def _private(path, value):
         stream.write(value)
 
 
-def certificates(home):
+def certificates(home, *, caddy=False):
     """Issue a leaf only for 127.0.0.1. The issuing key is never persisted."""
-    ca, cert, private = [home / name for name in ("workspace-ca.pem", "loopback.pem", "loopback.key")]
+    pair = ("fullchain.pem", "privkey.pem") if caddy else ("loopback.pem", "loopback.key")
+    ca, cert, private = [home / name for name in ("workspace-ca.pem", *pair)]
     now = datetime.now(timezone.utc)
     if not any(p.exists() for p in (ca, cert, private)):
         issuer = ec.generate_private_key(ec.SECP256R1())
@@ -117,13 +118,18 @@ def build(home):
         raise SetupError("앱 연결 패키지를 만들지 못했습니다.") from None
 
 
-def _local_docker():
+def require_local_engine():
     if os.getenv("DOCKER_HOST"):
         raise SetupError("DOCKER_HOST가 지정되지 않은 로컬 Docker Desktop 환경에서 실행하세요.")
     endpoint = _command("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
     if not endpoint.startswith(("npipe://", "unix://")):
         raise SetupError("로컬 Docker 소켓이 필요합니다.")
-    _command("docker", "info", "--format", "{{.OSType}}")
+    if _command("docker", "info", "--format", "{{.OSType}}") != "linux":
+        raise SetupError("로컬 Linux 컨테이너 엔진을 확인하세요.")
+
+
+def _local_docker():
+    require_local_engine()
     if not _command("docker", "image", "inspect", "--format", "{{.Id}}", IMAGE, check=False):
         raise SetupError("로컬에 postgres:17-alpine 이미지가 필요합니다. 먼저 docker pull postgres:17-alpine을 실행하세요.")
 
