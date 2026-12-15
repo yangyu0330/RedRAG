@@ -16,8 +16,7 @@
 
 ## 먼저 읽기
 
-- [처음 가입하고 두 RAG 앱을 SDK로 연결하기](examples/sdk_rehearsal/README.md)에서 두 프로젝트에 같은 문서 사용 기준을 적용하고 실제 AI 입력과 F2 판정을 사이트에서 확인한다. 연습과 발표를 별도 환경에서 진행할 수 있다.
-- [두 오픈소스 챗봇으로 보는 1분 시연](examples/campus_demo/README.md)에서 같은 질문에 서로 다른 연도의 문서가 쓰이는 과정을 비교한다. 로컬 검색과 OpenAI 답변을 구분해 표시한다.
+- [배포 이미지를 내 PC에서 실행하기](docs/implementation/RELEASE_LOCAL.md)에서 실제 웹서비스와 SDK 패키지를 함께 시작한다. 새 계정으로 가입하고 자신의 앱을 연결한다.
 - [SDK 단일 연결 전환 계획](docs/implementation/SDK_ROADMAP.md)에서 새 연결 흐름과 단계별 검증 범위를 확인할 수 있다.
 - [에이전트 작업 지침](AGENTS.md): 매 작업 시작·재개 시 목표를 다시 읽는 절차와 유지할 구현 원칙
 - [1개월차 작업 지도](docs/implementation/MONTH_1.md): GitHub 작업 이슈, 선행 관계와 완료 근거

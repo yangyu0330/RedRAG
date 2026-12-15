@@ -7,6 +7,39 @@ from urllib.parse import urlsplit
 from redrag.service.settings import DeploymentSettings
 
 
+def _from_proxy(request, host, peer):
+    return bool(
+        request.client is not None
+        and request.client.host == peer
+        and request.headers.getlist("host") == [host]
+        and request.headers.getlist("x-forwarded-proto") == ["https"]
+        and not request.headers.getlist("forwarded")
+        and not request.headers.getlist("x-forwarded-host")
+    )
+
+
+@dataclass(frozen=True)
+class LoopbackProxy:
+    """Caddy and the release services share one network namespace on a single PC.
+
+    The ingress port belongs to the browser and SDK. Caddy replaces the upstream
+    Host with the address alone, as it does for the public deployment.
+    """
+
+    port: int
+
+    def __post_init__(self):
+        if type(self.port) is not int or not 1024 <= self.port <= 65535:
+            raise ValueError("Invalid HTTPS listener")
+
+    @property
+    def origin(self):
+        return f"https://127.0.0.1:{self.port}"
+
+    def accepts(self, request):
+        return _from_proxy(request, "127.0.0.1", "127.0.0.1")
+
+
 @dataclass(frozen=True)
 class LoopbackTLS:
     """A dedicated, directly terminated HTTPS listener for an isolated local workspace."""
@@ -51,11 +84,4 @@ class WebIngress:
         return urlsplit(self.origin).hostname.lower()
 
     def accepts(self, request) -> bool:
-        return bool(
-            request.client is not None
-            and request.client.host == self.proxy_peer
-            and request.headers.getlist("host") == [self.host]
-            and request.headers.getlist("x-forwarded-proto") == ["https"]
-            and not request.headers.getlist("forwarded")
-            and not request.headers.getlist("x-forwarded-host")
-        )
+        return _from_proxy(request, self.host, self.proxy_peer)

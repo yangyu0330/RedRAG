@@ -12,7 +12,7 @@ import warnings
 from psycopg.conninfo import conninfo_to_dict
 import uvicorn
 
-from redrag.service.ingress import WebIngress
+from redrag.service.ingress import LoopbackProxy, WebIngress
 from redrag.service.public_connections import PublicConnections
 from redrag.service.public_worker import PublicDispatcher
 from redrag.service.secrets import SecretVault
@@ -24,13 +24,27 @@ from redrag.service.web_store import WebStore
 class Runtime:
     store: Store
     vault: SecretVault
-    ingress: WebIngress | None
+    ingress: WebIngress | LoopbackProxy | None
     web_port: int
     ci_port: int
     drain_file: Path
     quarantine_file: Path
+    loopback_ca: str | None = None
 
     def closed(self):return self.drain_file.exists() or self.quarantine_file.exists()
+
+
+def _loopback_ca(raw):
+    from cryptography import x509
+    from cryptography.hazmat.primitives.serialization import Encoding
+    try:
+        cert = x509.load_pem_x509_certificate(raw)
+        if cert.public_bytes(Encoding.PEM) != raw or not cert.extensions.get_extension_for_class(
+                x509.BasicConstraints).value.ca:
+            raise ValueError
+        return raw.decode("ascii")
+    except (ValueError, x509.ExtensionNotFound):
+        raise StoreError('invalid_configuration') from None
 
 
 def load_runtime(path):
@@ -40,9 +54,11 @@ def load_runtime(path):
     config=json.loads(raw)
     if type(config) is not dict:raise StoreError('invalid_configuration')
     local=config.get('format')=='redrag-local-deployment-1'
+    proxy=config.get('format')=='redrag-loopback-proxy-1'
     required={'format','web_port','ci_port','database_url_file','vault_keys','current_key'}
-    if not local:required.add('public_origin')
-    if set(config)!=required or config['format'] not in {'redrag-deployment-1','redrag-local-deployment-1'}:
+    if proxy:required.add('loopback_port')
+    elif not local:required.add('public_origin')
+    if set(config)!=required or not (local or proxy or config['format']=='redrag-deployment-1'):
         raise StoreError('invalid_configuration')
     for name in ('web_port','ci_port'):
         if type(config[name]) is not int or not 1024<=config[name]<=65535:raise StoreError('invalid_configuration')
@@ -61,8 +77,13 @@ def load_runtime(path):
     if type(config['vault_keys']) is not dict:raise StoreError('invalid_configuration')
     keys={revision:local_file(filename,32) for revision,filename in config['vault_keys'].items()}
     vault=SecretVault(store,keys,current_revision=config['current_key'])
-    ingress=None if local else WebIngress(config['public_origin'])
-    return Runtime(store,vault,ingress,config['web_port'],config['ci_port'],path.parent/'draining',path.parent/'restore-quarantine')
+    ca=None
+    if proxy:
+        ingress=LoopbackProxy(config['loopback_port'])
+        ca=_loopback_ca(local_file('workspace-ca.pem',16384))
+    else:
+        ingress=None if local else WebIngress(config['public_origin'])
+    return Runtime(store,vault,ingress,config['web_port'],config['ci_port'],path.parent/'draining',path.parent/'restore-quarantine',ca)
 
 
 def web_application(runtime, connections, wheel=None):
@@ -78,8 +99,9 @@ def web_application(runtime, connections, wheel=None):
         if len(candidates) != 1:
             raise StoreError("sdk_wheel_required")
         wheel = candidates[0]
+    ca = runtime.loopback_ca if type(runtime.ingress) is LoopbackProxy else None
     return create_web(runtime.store, port=runtime.web_port, ingress=runtime.ingress,
-                      linked_bundle=SetupBundle(wheel), draining=runtime.closed)
+                      linked_bundle=SetupBundle(wheel, ca), draining=runtime.closed)
 
 
 def main():
