@@ -16,7 +16,13 @@ from redrag.sdk.policy import approve, assess, compare, recheck
 from redrag.sdk.readiness import comparison_state, preflight, readiness
 
 
-__all__ = ["Catalog", "LocalError", "Project", "preflight"]
+__all__ = ["Catalog", "LocalError", "Project", "preflight", "init"]
+
+
+def init(app, *, config="redrag-project.json", **options):
+    """Initialize one existing synchronous Python test app, without starting any requests."""
+    from redrag.sdk.automatic import init as initialize
+    return initialize(app, config=config, **options)
 
 
 class Project:

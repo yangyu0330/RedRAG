@@ -93,9 +93,12 @@ if choices:
         <div class="action-group"><button type="submit" class="button-primary">선택 저장</button>
         <a href="{base}/catalog">제목과 설명 수정</a></div></section></form>
         <section class="panel stack"><h2>내 앱에서 확인하고 사용하기</h2>
+        <p><code>watch</code>를 실행한 터미널로 돌아가 Enter를 누르세요. 선택한 버전에만 있는 정상 답변 확인값을
+        입력하고 호출 한도를 승인하세요. 프로젝트에서 준비 질문을 실행한 뒤 정책을 직접 확정합니다.</p>
+        <details><summary>기존 테스트에 직접 연결하기</summary>
         <p>연결한 Python 환경에서 목록을 불러오세요. 문서 ID·버전이 같은지 확인하고 질문과 정상 답변을 검토하세요.
         앱에서 수정한 문장은 웹에 저장되지 않습니다. 재검사에는 처음 사용한 문장을 그대로 사용하세요.</p>
-        {snippet}<details><summary>OpenAI API로 질문 표현 바꾸기</summary>
+        {snippet}</details><details><summary>OpenAI API로 질문 표현 바꾸기</summary>
         <p>앱에서 <code>openai_paraphrases</code>를 직접 실행하면 제목이 포함된 질문 한 개를 OpenAI에 보냅니다.
         비용이 발생합니다. 외부로 보내도 되는 질문만 선택하세요. 키는 앱 환경에만 설정합니다.</p>
         <p>내려받은 연동 예시의 <code>review_questions</code>를 참고하세요.

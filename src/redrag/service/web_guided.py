@@ -101,6 +101,7 @@ def _install(project_id, bundle, pending):
 
 
 def _instructions(project):
+    automatic = _snippet('python -m redrag.sdk watch myapp:bot')
     discover = _snippet('''from redrag_integration import preview_app
 
 project, preview = preview_app(source_documents)
@@ -146,6 +147,18 @@ with project.trace(**request) as trace:
     trace.answer(answer)''')
     return f"""<section class="panel">
         <p class="sdk-overline">기기 연결 완료 · 연동 방법</p>
+        <h2>기존 앱에서 문서와 계정 가져오기</h2>
+        <p>앱 폴더에서 <code>myapp:bot</code>을 본인이 관리하는 Python 모듈과 챗봇 객체로 바꿔 실행하세요.
+        이 명령은 지정한 모듈을 직접 실행합니다.</p>{automatic}
+        <p>터미널에서 공유할 내용을 확인한 뒤 이 화면에서 문서와 추천 질문을 저장하세요.
+        터미널에서 정상 답변의 확인값과 실행 한도를 확인하면 이곳에서 준비 질문을 실행할 수 있습니다.</p>
+        <details><summary>자동으로 연결되는 조건과 추가 설정</summary>
+        <p>동기 ask, 로그인 확인, 공개 또는 권한 확인 후 검색, 원본 객체를 사용하는 문서 결합,
+        HTTPX 비스트리밍 모델 요청 한 건을 지원합니다. 문서 ID와 버전, 앱 설정이 필요합니다.
+        설정 파일 위치가 다르면 명령 끝에 <code>--settings 경로/redrag-project.json</code>을 붙이세요.</p>
+        <p>테스트 환경에서 <code>from redrag.sdk import init</code> 후 <code>init(bot).serve()</code>로
+        시작할 수도 있습니다. 계정별 권한과 문서 사용 기준은 웹에서 별도로 확정합니다.</p></details>
+        <details><summary>앱 구조가 다르거나 문서 정보만 먼저 가져오려면</summary>
         <h2>문서 정보로 질문을 먼저 받아 보세요</h2>
         <p>내려받은 <code>redrag_integration.py</code>를 앱에서 불러오고
         <code>source_documents</code>를 검색 전 원본 목록으로 바꾸세요.
@@ -154,6 +167,7 @@ with project.trace(**request) as trace:
         <p>제목과 설명 등 공유할 정보만 남긴 뒤 목록을 보내세요.
         이 화면에서 <strong>가져온 정보 확인·수정</strong>을 저장하면 추천 질문을 고를 수 있습니다.
         앱에서 <code>project.selected_questions()</code>로 불러와 문서와 정상 답변을 확인하세요.</p>
+        </details>
         <a href="{_root(project)}/setup.zip" download>연동 예시와 설치 파일 다시 받기</a>
         <details><summary>기존 질문이나 선택한 질문을 앱 테스트에 연결하기</summary>
         <p>앱에서 로그인한 후 평소 질문을 실행하면 이 화면이 자동으로 바뀝니다.
