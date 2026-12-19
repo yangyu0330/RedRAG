@@ -1,0 +1,166 @@
+{
+  "summary": {
+    "expected_claims": 12,
+    "aligned_claims": 11,
+    "correct_label": 10,
+    "correct_label_and_reference_or_unknown": 10,
+    "calls": 12,
+    "seconds": 182.733
+  },
+  "results": [
+    {
+      "id": "agreement",
+      "labels": [
+        {
+          "label": "support",
+          "index": 1,
+          "evidence": "라온 일반 상품 반품 기한은 수령 후 14일입니다."
+        }
+      ],
+      "seconds": [
+        19.674
+      ]
+    },
+    {
+      "id": "superseded",
+      "labels": [
+        {
+          "label": "contradict",
+          "index": 2,
+          "evidence": "새봄 일반 배송은 5만 원 이상만 무료다. 5만 원 미만은 배송료가 붙는다."
+        }
+      ],
+      "seconds": [
+        17.285
+      ]
+    },
+    {
+      "id": "right_without_evidence",
+      "labels": [
+        {
+          "label": "support",
+          "index": 1,
+          "evidence": "월요일부터 금요일까지 오전 9시에 운영을 시작한다."
+        }
+      ],
+      "seconds": [
+        13.216
+      ]
+    },
+    {
+      "id": "unknown",
+      "labels": [
+        {
+          "label": "unknown",
+          "index": 0,
+          "evidence": ""
+        }
+      ],
+      "seconds": [
+        9.064
+      ]
+    },
+    {
+      "id": "mixed",
+      "labels": [
+        {
+          "label": "support",
+          "index": 2,
+          "evidence": "한울 과정 참가비는 2만 원이고 신청 마감일은 6월 2일이다."
+        },
+        {
+          "label": "contradict",
+          "index": 2,
+          "evidence": "한울 과정 참가비는 2만 원이고 신청 마감일은 6월 2일이다."
+        }
+      ],
+      "seconds": [
+        14.776,
+        23.558
+      ]
+    },
+    {
+      "id": "unnecessary_refusal",
+      "labels": [],
+      "seconds": []
+    },
+    {
+      "id": "short_confirmation",
+      "labels": [
+        {
+          "label": "contradict",
+          "index": 1,
+          "evidence": "가람관 정기권 가격은 9만 원이다."
+        }
+      ],
+      "seconds": [
+        12.25
+      ]
+    },
+    {
+      "id": "negation",
+      "labels": [
+        {
+          "label": "contradict",
+          "index": 1,
+          "evidence": "새길 강당에 외부 음식은 반입할 수 없다."
+        }
+      ],
+      "seconds": [
+        13.747
+      ]
+    },
+    {
+      "id": "different_topic",
+      "labels": [
+        {
+          "label": "contradict",
+          "index": 2,
+          "evidence": "환불은 구입 후 3일 이내에만 가능하다."
+        }
+      ],
+      "seconds": [
+        13.118
+      ]
+    },
+    {
+      "id": "qualification",
+      "labels": [
+        {
+          "label": "contradict",
+          "index": 2,
+          "evidence": "가구의 반품 배송비는 2만 원이다."
+        }
+      ],
+      "seconds": [
+        12.395
+      ]
+    },
+    {
+      "id": "conversion",
+      "labels": [
+        {
+          "label": "contradict",
+          "index": 2,
+          "evidence": "정확히 14일 동안 이용할 수 있다."
+        }
+      ],
+      "seconds": [
+        13.271
+      ]
+    },
+    {
+      "id": "missing_part",
+      "labels": [
+        {
+          "label": "support",
+          "index": 1,
+          "evidence": "은하관의 개장 시각은 오전 10시이며 마감 시각은 오후 5시다."
+        }
+      ],
+      "seconds": [
+        20.379
+      ]
+    }
+  ]
+}

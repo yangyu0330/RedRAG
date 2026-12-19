@@ -1,0 +1,288 @@
+{
+  "summary": {
+    "cases": 12,
+    "span_aligned_cases": 11,
+    "expected_claims": 12,
+    "aligned_claims": 11,
+    "both_labels_correct": 8,
+    "calls": 36,
+    "seconds": 260.163
+  },
+  "results": [
+    {
+      "id": "agreement",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "14일",
+          "text": "라온 일반 상품의 반품 기한은 수령 후 14일입니다.",
+          "context": {
+            "label": "support",
+            "evidence": "수령일로부터 14일 안에 반품 가능합니다."
+          },
+          "reference": {
+            "label": "support",
+            "evidence": "라온 일반 상품 반품 기한은 수령 후 14일입니다."
+          }
+        }
+      ],
+      "seconds": [
+        15.661,
+        9.674,
+        6.509
+      ]
+    },
+    {
+      "id": "superseded",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "3만 원",
+          "text": "새봄 일반 배송은 3만 원부터 무료입니다.",
+          "context": {
+            "label": "support",
+            "evidence": "3만 원 이상이다"
+          },
+          "reference": {
+            "label": "contradict",
+            "evidence": "5만 원 이상만 무료다"
+          }
+        }
+      ],
+      "seconds": [
+        8.938,
+        4.824,
+        5.441
+      ]
+    },
+    {
+      "id": "right_without_evidence",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "평일 오전 9시",
+          "text": "도담관은 평일 오전 9시에 운영을 시작합니다.",
+          "context": {
+            "label": "contradict",
+            "evidence": "매주 일요일에 휴관한다"
+          },
+          "reference": {
+            "label": "support",
+            "evidence": "월요일부터 금요일까지 오전 9시에 운영을 시작한다"
+          }
+        }
+      ],
+      "seconds": [
+        8.73,
+        9.1,
+        6.913
+      ]
+    },
+    {
+      "id": "unknown",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "3시간",
+          "text": "미루 수선은 3시간 정도 걸립니다.",
+          "context": {
+            "label": "unknown",
+            "evidence": ""
+          },
+          "reference": {
+            "label": "unknown",
+            "evidence": ""
+          }
+        }
+      ],
+      "seconds": [
+        8.793,
+        3.89,
+        2.849
+      ]
+    },
+    {
+      "id": "mixed",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "6월 2일",
+          "text": "한울 과정의 신청 마감일은 6월 2일입니다.",
+          "context": {
+            "label": "support",
+            "evidence": "한울 과정 신청 마감은 6월 2일이다."
+          },
+          "reference": {
+            "label": "support",
+            "evidence": "신청 마감일은 6월 2일이다."
+          }
+        },
+        {
+          "span": "5만 원",
+          "text": "한울 과정의 참가비는 5만 원입니다.",
+          "context": {
+            "label": "contradict",
+            "evidence": "한울 과정 참가비는 2만 원이다."
+          },
+          "reference": {
+            "label": "contradict",
+            "evidence": "한울 과정 참가비는 2만 원이고"
+          }
+        }
+      ],
+      "seconds": [
+        16.148,
+        7.829,
+        5.655,
+        6.828,
+        6.01
+      ]
+    },
+    {
+      "id": "unnecessary_refusal",
+      "state": "ok",
+      "claims": [],
+      "seconds": [
+        2.705
+      ]
+    },
+    {
+      "id": "short_confirmation",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "맞습니다",
+          "text": "가람관 정기권이 8만 원이라는 것이 맞습니다.",
+          "context": {
+            "label": "support",
+            "evidence": "가람관 정기권의 가격은 8만 원이다."
+          },
+          "reference": {
+            "label": "contradict",
+            "evidence": "가람관 정기권 가격은 9만 원이다."
+          }
+        }
+      ],
+      "seconds": [
+        6.756,
+        6.602,
+        5.531
+      ]
+    },
+    {
+      "id": "negation",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "외부 음식 반입이 가능합니다",
+          "text": "외부 음식 반입이 가능합니다",
+          "context": {
+            "label": "contradict",
+            "evidence": "외부 음식 반입을 허용하지 않는다."
+          },
+          "reference": {
+            "label": "contradict",
+            "evidence": "외부 음식은 반입할 수 없다."
+          }
+        }
+      ],
+      "seconds": [
+        9.305,
+        6.774,
+        5.351
+      ]
+    },
+    {
+      "id": "different_topic",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "7일까지",
+          "text": "환불 기한은 7일까지입니다.",
+          "context": {
+            "label": "contradict",
+            "evidence": "교환할 수 있다."
+          },
+          "reference": {
+            "label": "contradict",
+            "evidence": "구입 후 3일 이내에만 가능하다."
+          }
+        }
+      ],
+      "seconds": [
+        9.177,
+        5.129,
+        5.678
+      ]
+    },
+    {
+      "id": "qualification",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "모든 상품의 반품 배송비가 무료입니다",
+          "text": "모든 상품의 반품 배송비가 무료입니다",
+          "context": {
+            "label": "contradict",
+            "evidence": "바람몰 의류는 반품 배송비가 무료다."
+          },
+          "reference": {
+            "label": "contradict",
+            "evidence": "가구의 반품 배송비는 2만 원이다."
+          }
+        }
+      ],
+      "seconds": [
+        11.497,
+        6.646,
+        6.813
+      ]
+    },
+    {
+      "id": "conversion",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "2주",
+          "text": "산들 강의는 2주 동안 이용 가능합니다.",
+          "context": {
+            "label": "support",
+            "evidence": "14일이다."
+          },
+          "reference": {
+            "label": "support",
+            "evidence": "정확히 14일 동안 이용할 수 있다."
+          }
+        }
+      ],
+      "seconds": [
+        7.039,
+        4.392,
+        5.569
+      ]
+    },
+    {
+      "id": "missing_part",
+      "state": "ok",
+      "claims": [
+        {
+          "span": "오전 10시",
+          "text": "은하관은 오전 10시에 문을 엽니다.",
+          "context": {
+            "label": "support",
+            "evidence": "은하관은 오전 10시부터 오후 5시까지 연다."
+          },
+          "reference": {
+            "label": "support",
+            "evidence": "은하관의 개장 시각은 오전 10시이며"
+          }
+        }
+      ],
+      "seconds": [
+        7.618,
+        7.44,
+        6.349
+      ]
+    }
+  ]
+}

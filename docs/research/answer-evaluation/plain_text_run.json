@@ -1,0 +1,42 @@
+{
+  "documents": 10000,
+  "sqlite": "3.49.1",
+  "tokens": {
+    "reference_ranks": {
+      "agreement": 1,
+      "superseded": 2,
+      "right_without_evidence": null,
+      "mixed": 2,
+      "unnecessary_refusal": 2,
+      "short_confirmation": 2,
+      "negation": 1,
+      "different_topic": 2,
+      "qualification": 3,
+      "conversion": 2,
+      "missing_part": 1
+    },
+    "present_at_1": 3,
+    "present_at_5": 10,
+    "answerable": 11,
+    "candidates_when_unanswerable": 2
+  },
+  "bigrams": {
+    "reference_ranks": {
+      "agreement": 1,
+      "superseded": 2,
+      "right_without_evidence": 1,
+      "mixed": 2,
+      "unnecessary_refusal": 2,
+      "short_confirmation": 1,
+      "negation": 1,
+      "different_topic": 2,
+      "qualification": 2,
+      "conversion": 2,
+      "missing_part": 1
+    },
+    "present_at_1": 5,
+    "present_at_5": 11,
+    "answerable": 11,
+    "candidates_when_unanswerable": 5
+  }
+}

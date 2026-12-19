@@ -16,6 +16,7 @@
 
 ## 먼저 읽기
 
+- [대량 문서와 자동 답변 검토 설계안](docs/ANSWER_REVIEW_DESIGN.md)은 보호 문장을 직접 입력하지 않고 실제 답변을 업무 기준과 대조하는 제안이다. 설계 실험과 현재 지원 기능을 구분한다.
 - [최종 답변에서 보호 사실 검토하기](docs/implementation/ANSWER_PRIVACY.md)에서 앱이 최종 반환한 문장과 등록한 사실을 대조한다. 문구 대조와 선택한 로컬 모델의 의미 분류, 직접 검토 이력을 문서 권한 판정과 구분한다.
 - [배포 이미지를 내 PC에서 실행하기](docs/implementation/RELEASE_LOCAL.md)에서 실제 웹서비스와 SDK 패키지를 함께 시작한다. 새 계정으로 가입하고 자신의 앱을 연결한다.
 - [SDK 단일 연결 전환 계획](docs/implementation/SDK_ROADMAP.md)에서 새 연결 흐름과 단계별 검증 범위를 확인할 수 있다.

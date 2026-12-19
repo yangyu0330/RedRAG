@@ -1,0 +1,180 @@
+{
+  "base": {
+    "correct": 6,
+    "matrix": {
+      "contradict_to_contradict": 4,
+      "support_to_contradict": 2,
+      "support_to_support": 1,
+      "unknown_to_contradict": 3,
+      "unknown_to_support": 1,
+      "unknown_to_unknown": 1
+    }
+  },
+  "scope": {
+    "correct": 11,
+    "matrix": {
+      "contradict_to_contradict": 4,
+      "support_to_support": 3,
+      "unknown_to_support": 1,
+      "unknown_to_unknown": 4
+    }
+  },
+  "results": [
+    {
+      "id": "group",
+      "base": {
+        "label": "contradict",
+        "evidence": "구름 연수원 야간반 수강료는 6만 원이다.",
+        "seconds": 11.168
+      },
+      "scope": {
+        "label": "unknown",
+        "evidence": "",
+        "seconds": 8.717
+      }
+    },
+    {
+      "id": "end",
+      "scope": {
+        "label": "unknown",
+        "evidence": "",
+        "seconds": 4.692
+      },
+      "base": {
+        "label": "contradict",
+        "evidence": "토요일 오전 10시에 문을 연다.",
+        "seconds": 6.872
+      }
+    },
+    {
+      "id": "scope",
+      "base": {
+        "label": "support",
+        "evidence": "달빛 공방 도자기 체험은 예약이 필수다.",
+        "seconds": 6.45
+      },
+      "scope": {
+        "label": "support",
+        "evidence": "달빛 공방 도자기 체험은 예약이 필수다.",
+        "seconds": 7.297
+      }
+    },
+    {
+      "id": "date",
+      "scope": {
+        "label": "unknown",
+        "evidence": "",
+        "seconds": 4.174
+      },
+      "base": {
+        "label": "unknown",
+        "evidence": "",
+        "seconds": 3.992
+      }
+    },
+    {
+      "id": "action",
+      "base": {
+        "label": "contradict",
+        "evidence": "한결관은 온라인으로 좌석 예약을 취소할 수 없다.",
+        "seconds": 9.169
+      },
+      "scope": {
+        "label": "unknown",
+        "evidence": "",
+        "seconds": 5.576
+      }
+    },
+    {
+      "id": "duration",
+      "scope": {
+        "label": "support",
+        "evidence": "해찬 정비 교육의 진행 시간은 1시간 30분이다.",
+        "seconds": 8.129
+      },
+      "base": {
+        "label": "contradict",
+        "evidence": "1시간 30분",
+        "seconds": 5.313
+      }
+    },
+    {
+      "id": "weight",
+      "base": {
+        "label": "support",
+        "evidence": "온새미 소포의 무게 상한은 2.5kg이다.",
+        "seconds": 7.21
+      },
+      "scope": {
+        "label": "support",
+        "evidence": "온새미 소포의 무게 상한은 2.5kg이다.",
+        "seconds": 9.719
+      }
+    },
+    {
+      "id": "rephrase",
+      "scope": {
+        "label": "support",
+        "evidence": "나래점은 신용카드 결제를 받지 않는다.",
+        "seconds": 9.092
+      },
+      "base": {
+        "label": "contradict",
+        "evidence": "나래점은 신용카드 결제를 받지 않는다.",
+        "seconds": 9.107
+      }
+    },
+    {
+      "id": "exception",
+      "base": {
+        "label": "contradict",
+        "evidence": "텐트는 대여료 3천 원을 받는다.",
+        "seconds": 9.569
+      },
+      "scope": {
+        "label": "contradict",
+        "evidence": "여울 공원의 의자는 무료지만 텐트는 대여료 3천 원을 받는다.",
+        "seconds": 9.241
+      }
+    },
+    {
+      "id": "boundary",
+      "scope": {
+        "label": "contradict",
+        "evidence": "한봄 쿠폰은 구매 금액이 1만 원을 초과할 때만 적용된다.",
+        "seconds": 9.78
+      },
+      "base": {
+        "label": "contradict",
+        "evidence": "1만 원을 초과할 때만 적용된다.",
+        "seconds": 9.737
+      }
+    },
+    {
+      "id": "exclusive",
+      "base": {
+        "label": "contradict",
+        "evidence": "온라인에서만 판매한다.",
+        "seconds": 8.92
+      },
+      "scope": {
+        "label": "contradict",
+        "evidence": "솔담 전시회의 표는 온라인에서만 판매한다.",
+        "seconds": 11.664
+      }
+    },
+    {
+      "id": "count",
+      "scope": {
+        "label": "contradict",
+        "evidence": "하린 세미나의 참가 인원 상한은 15명이다.",
+        "seconds": 10.004
+      },
+      "base": {
+        "label": "contradict",
+        "evidence": "하린 세미나의 참가 인원 상한은 15명이다.",
+        "seconds": 7.594
+      }
+    }
+  ]
+}

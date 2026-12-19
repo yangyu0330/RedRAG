@@ -1,0 +1,85 @@
+{
+  "sqlite": "3.49.1",
+  "documents": 10000,
+  "chunks": 60000,
+  "build_seconds": 0.745,
+  "with_answer": {
+    "counts": {
+      "code": {
+        "found": 100
+      },
+      "title": {
+        "found": 100
+      },
+      "old_value": {
+        "missed": 100
+      },
+      "short": {
+        "missed": 100
+      },
+      "synonym": {
+        "missed": 100
+      },
+      "ambiguous": {
+        "returned": 100
+      },
+      "no_key": {
+        "withheld": 100
+      }
+    },
+    "p95_ms": 0.4012
+  },
+  "question": {
+    "counts": {
+      "code": {
+        "found": 100
+      },
+      "title": {
+        "found": 100
+      },
+      "old_value": {
+        "found": 100
+      },
+      "short": {
+        "missed": 100
+      },
+      "synonym": {
+        "missed": 100
+      },
+      "ambiguous": {
+        "returned": 100
+      },
+      "no_key": {
+        "withheld": 100
+      }
+    },
+    "p95_ms": 0.3362
+  },
+  "metadata": {
+    "counts": {
+      "code": {
+        "found": 100
+      },
+      "title": {
+        "found": 100
+      },
+      "old_value": {
+        "found": 100
+      },
+      "short": {
+        "found": 100
+      },
+      "synonym": {
+        "found": 100
+      },
+      "ambiguous": {
+        "withheld": 100
+      },
+      "no_key": {
+        "withheld": 100
+      }
+    },
+    "p95_ms": 0.0136
+  },
+  "updated_products_verified": 100
+}
