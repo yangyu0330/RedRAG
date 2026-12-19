@@ -20,6 +20,7 @@ from redrag.service import guided_questions as questions
 from redrag.service.admission import require_admission
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
 from redrag.service.guided_plan import NOTES, decisions, freeze, recheck, selection
+from redrag.core.answer_privacy import review_counts, valid_history
 from redrag.service.guided_results import guided_report, reference_ready
 from redrag.service.store import StoreError, _id, _new_id, _token_hash
 
@@ -125,6 +126,7 @@ def _summary(db, run):
                                   "created_at", "updated_at")},
             "family": run["frozen"]["family"], "app": run["frozen"]["app"], "selected": bool(run["selected_at"]),
             "exit": report["gate"]["exit_code"],
+            "privacy": review_counts(report),
             "normal_failed": any(c["normal_required"] and not c["normal_function"] and c["observations"].get("expected_source_complete")
                                  and c["observations"].get("answer_proof_verified") for c in report["cases"]),
             "comparison": (report["comparison"] or {}).get("state", "not_requested")}
@@ -395,6 +397,26 @@ class GuidedStore:
                 frozen = freeze(project, test["device_id"], test["version"], family, info["samples"],
                                 draft["permissions"], info["pairs"][int(idx)] if idx else None)
                 return _insert_run(db, test, frozen)
+
+    def review_answer(self, user, project, run_id, fields):
+        with self._project(project, user=user) as db:
+            run = _get_run(db, project, run_id)
+            attempt = run["attempts"].get(fields["account"])
+            if (run["status"] != "completed" or not attempt
+                    or fields["request"] != attempt["request"]["scope"]["request_id"]
+                    or (attempt.get("result") or {}).get("execution") != "completed"):
+                raise StoreError("run_changed")
+            history = attempt.get("privacy_history", [])
+            rows = attempt["result"].get("privacy", [])
+            if fields["revision"] != str(len(history)):
+                raise StoreError("review_changed")
+            if fields["fact"] not in {str(n + 1) for n in range(len(rows))}:
+                raise StoreError("invalid_review")
+            event = dict(fact=int(fields["fact"]), decision=fields["decision"], at=int(time.time()))
+            if not valid_history([*history, event], rows):
+                raise StoreError("invalid_review")
+            attempt["privacy_history"] = [*history, event]
+            _record_run(db, run, changes=run["changes"])
 
     def select_reference(self, user, project, run_id):
         with self._project(project, user=user) as db:

@@ -4,6 +4,8 @@ M4 [#97](https://github.com/yangyu0330/RedRAG/issues/97) · [#98](https://github
 
 ## 공통 사실과 종료 코드
 
+연결 SDK에서 [답변 검토](ANSWER_PRIVACY.md)를 설정한 실행은 `frozen.answer_privacy`에 계정별 대조 기준을, `cases[].observations.answer_privacy`에 기기 관측을, `privacy_history`에 소유자 검토 이력을 둔다. JUnit의 `answer_privacy_*` 속성은 등록 수·후보·분석 보류·직접 검토·최신 보호 내용 포함 건수다. 후보와 분석 보류는 중복될 수 있다. 이 정보는 기존 CI 종료 코드를 바꾸지 않는다. 종료 코드 0만으로 답변 공개가 허용된다고 판단하지 않는다. 엄격한 구버전 리더는 새 선택 필드를 거부할 수 있어 웹과 SDK를 함께 갱신한다.
+
 웹의 사례·보고서, 소유자 JSON/JUnit 다운로드, 제한된 CI API는 `Reports.get()`의 같은 저장 결과 투영을 사용한다. `redrag-report-1`의 필수 사례는 실행 전 계획에서 가져온다. 미실행·오류·취소·보관 만료·미지원·관측 누락은 성공 사례만 남겨 분모에서 제외하지 않는다. 계정/문서/버전별 독립 기대 정책, 원래 판정, 경계별 coverage, 정상 기능, 복구, 증거 참조와 최초/후속 시도를 보존한다. 원문·답변·질문·표식·credential·임의 예외/추가 필드는 보고서에 복사하지 않는다.
 
 | 코드 | 의미 |

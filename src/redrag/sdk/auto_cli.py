@@ -7,16 +7,27 @@ import sys
 from redrag.sdk.automatic import Application, _linked
 from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS
 from redrag.sdk.ledger import LocalError
+from redrag.sdk.answer_privacy import AnswerPrivacy
 
 
 def _agree(prompt):
     return input(prompt + " [y/N] ").strip().lower() == "y"
 
 
-def review(binding, *, max_calls):
+def review(binding, *, max_calls, privacy=None):
     if type(max_calls) is not int or not 1 <= max_calls <= 12:
         raise LocalError("invalid_ordinary_tests")
     preview = binding.preview()
+    if privacy is not None:
+        spec = privacy._spec(binding.project._device, binding.index.catalog)
+        print("최종 답변 검토 · 모든 선택 질문에 같은 기준을 적용합니다.")
+        for i, (doc, version, basis) in enumerate(spec["facts"], 1):
+            print(f"보호 사실 {i}번 · {doc} {version} · {basis}")
+        if privacy.model:
+            print(f"질문·보호 문장·최종 답변을 로컬 모델에 보냅니다. 127.0.0.1:{privacy.model.port} · {privacy.model.alias}")
+            print(f"앱 요청당 최대 {len(privacy.facts)}회 추가 분류합니다. 신뢰하는 오프라인 서버인지 확인하세요.")
+        else:
+            print("문구만 대조합니다. 의미 분석은 실행하지 않습니다.")
     app = preview["app"]
     print("보낼 정보 ·", binding.project.config["origin"])
     print("앱 ·", app["name"], app["description"], app["framework"])
@@ -44,7 +55,7 @@ def review(binding, *, max_calls):
         print("이 버전에만 있고 정상 답변에 나올 것으로 기대하는 짧은 문구를 입력하세요.")
         marker = input("정상 답변 확인값 (Enter로 이 질문 건너뛰기) ").strip()
         if marker:
-            tests.append(binding.test(item, marker))
+            tests.append(binding.test(item, marker, privacy=privacy))
     if not tests:
         print("선택한 테스트가 없습니다. 앱은 실행하지 않았습니다.")
         return
@@ -60,6 +71,8 @@ def review(binding, *, max_calls):
 
 
 _ERRORS = {
+    "invalid_privacy_file": "로컬 검토 파일의 형식과 프로젝트·계정 별칭을 확인하세요.",
+    "unknown_privacy_reference": "검토할 사실의 문서 별칭과 버전이 앱 목록에 있는지 확인하세요.",
     "source_list_required": "검색 전 원본 목록을 sources 콜백으로 연결하세요.",
     "source_metadata_required": "원본의 doc_id, version과 본문을 확인하세요. metadata 콜백으로 연결할 수 있습니다.",
     "search_boundary_required": "공개 문서 또는 권한 확인 후의 검색 결과인지 확인하세요.",
@@ -84,7 +97,10 @@ def watch(args):
         project = _linked(args.settings)
         module, name = args.application.split(":")
         app = getattr(import_module(module), name)
-        Application(app, project).serve(max_calls=args.max_calls)
+        binding = Application(app, project)
+        privacy = (AnswerPrivacy.from_file(args.privacy_file, project=project.config["project"], account=binding.account)
+                   if args.privacy_file else None)
+        binding.serve(max_calls=args.max_calls, privacy=privacy)
         return 0
     except (EOFError, KeyboardInterrupt):
         print("대기를 종료했습니다.")

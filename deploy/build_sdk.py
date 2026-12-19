@@ -14,7 +14,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     "__init__.py", "sdk/*.py", "core/__init__.py", "core/contracts.py",
-    "core/evidence.py", "core/judge.py", "core/provenance.py", "core/reporting.py",
+    "core/evidence.py", "core/judge.py", "core/provenance.py", "core/reporting.py", "core/answer_privacy.py",
     "core/source_answer.py", "core/source_comparison.py", "core/schemas/*/*.json",
     "service/__init__.py", "service/settings.py", "service/ingress.py",
 )

@@ -29,6 +29,7 @@ coverage/
 *.tsbuildinfo
 
 # Local evaluation data and runtime outputs
+redrag-privacy*.json
 /data/
 /artifacts/
 /runs/

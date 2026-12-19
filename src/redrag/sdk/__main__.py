@@ -40,6 +40,7 @@ def main(argv=None):
     watch = subs.add_parser("watch", help="Observe a trusted local Python app after reviewing its inventory")
     watch.add_argument("application", help="Local module:object whose existing ask method handles the request")
     watch.add_argument("--settings", default="redrag-project.json")
+    watch.add_argument("--privacy-file", help="Local answer privacy JSON for this project and account")
     watch.add_argument("--max-calls", type=int, choices=range(1, 13), default=2)
     report = subs.add_parser("report", help="Export a specific test result for CI")
     report.add_argument("--run", required=True, help="trace.result['id'] from this test")

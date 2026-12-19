@@ -44,6 +44,8 @@ class HostedSDK(unittest.TestCase):
         self.assertRegex(version, r"\+sdk\.[0-9a-f]{16}$")
         package = self.home / "src/redrag"
         self.assertTrue((package / "sdk/linked.py").exists())
+        self.assertTrue((package / "sdk/answer_privacy.py").is_file())
+        self.assertTrue((package / "core/answer_privacy.py").is_file())
         self.assertTrue((package / "core/schemas/v2/policy.schema.json").is_file())
         self.assertEqual({path.name for path in (package / "service").iterdir()},
                          {"__init__.py", "settings.py", "ingress.py"})

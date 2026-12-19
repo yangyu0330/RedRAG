@@ -182,7 +182,7 @@ class Application:
     def _observe(self, trace, question):
         return RequestObserver(self, trace).run(question)
 
-    def test(self, draft, expected_answer, *, case=None):
+    def test(self, draft, expected_answer, *, case=None, privacy=None):
         """Use a human-reviewed selection and a local reference answer. No policy is inferred."""
         self.verify()
         if type(draft) is not QuestionDraft or type(expected_answer) is not str or not expected_answer:
@@ -194,7 +194,7 @@ class Application:
         request = dict(case=identifier(case), account=self.account, question=draft.text,
                        authenticated_identity=self.current_identity, read_state=self.read_state,
                        app_version=self.version, conditions=self.conditions, catalog=self.index.catalog,
-                       expected_answer=expected_answer)
+                       expected_answer=expected_answer, privacy=privacy)
         check = self.project.preview(**request)
         if not check["ready"] or tuple(check["control"] or ()) != (draft.doc_id, draft.version):
             raise LocalError("normal_answer_required")
@@ -203,9 +203,9 @@ class Application:
     def runner(self, tests, *, max_calls=1):
         return OrdinaryRunner(self.project, tests, max_calls=max_calls)
 
-    def serve(self, *, max_calls=2):
+    def serve(self, *, max_calls=2, privacy=None):
         from redrag.sdk.auto_cli import review
-        return review(self, max_calls=max_calls)
+        return review(self, max_calls=max_calls, privacy=privacy)
 
 
 def init(app, *, config="redrag-project.json", **options):

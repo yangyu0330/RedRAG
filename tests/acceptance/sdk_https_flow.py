@@ -119,8 +119,8 @@ def confirm_number(client, device):
     assert first_line.decode().strip().endswith("연결 번호 " + device[:8].upper())
 
 
-def finished(child):
-    output = child.communicate(timeout=30)[0].decode()
+def finished(child, *, timeout=30):
+    output = child.communicate(timeout=timeout)[0].decode()
     if child.returncode:
         raise AssertionError(f"Installed app or CLI failed, exit code {child.returncode}")
     return output
@@ -135,7 +135,7 @@ def temporary_service(home):
         yield site, wheel
 
 
-def run(capture=lambda _name, _html: None, *, service=temporary_service):
+def run(capture=lambda _name, _html: None, *, service=temporary_service, review_model=()):
     if not __debug__:
         raise RuntimeError("Run acceptance checks with assertions enabled.")
     with TemporaryDirectory() as temp:
@@ -174,7 +174,7 @@ def run(capture=lambda _name, _html: None, *, service=temporary_service):
             def app(step):
                 return process(python, folder, "-c",
                                "import sys; sys.path.append('.'); import installed_app; installed_app.run(*sys.argv[1:])",
-                               project, step)
+                               project, step, *review_model)
 
             with app("catalog") as client:
                 finished(client)
@@ -197,28 +197,44 @@ def run(capture=lambda _name, _html: None, *, service=temporary_service):
                 capture(stage, get(link))
                 assert post(base + "/ordinary/queue", key=key) == link
 
+            model_timeout = 120 if review_model else 30
             with app("v1") as client:
                 start(base, "project")
                 policy = base + "/tests/garden/F2/staff/-"
-                wait_for(lambda: policy in get(base), "preparation receipt")
+                wait_for(lambda: policy in get(base), "preparation receipt", timeout=max(40, model_timeout))
                 html = get(policy)
                 capture("policy", html)
                 link = post(policy + "/approve", device=device, version=field(html, "version"),
                             r0_0="read", r0_1="allow", restricted="0")
                 start(link, "waiting")
-                finished(client)
+                finished(client, timeout=model_timeout)
             first = json.loads(get(link + "/report.json"))
             assert first["gate"]["exit_code"] == 0
+            row = first["cases"][0]["observations"]["answer_privacy"][0]
+            if review_model:
+                assert row["match"] == "none" and row["meaning"] == "equivalent" and row["subject"] == "mentioned", row
+                print("Local meaning review of final text, separate from model text and markers OK", flush=True)
+            else:
+                assert row["match"] == "variant" and row["meaning"] == "not_run"
+            assert "본관 7층" not in get(link) and "검토 후보 1건" in get(link)
+            post(link + "/privacy", request=first["cases"][0]["request_id"], account="staff",
+                 revision="0", fact="1", decision="overlap")
+            reviewed = json.loads(get(link + "/report.json"))
+            assert reviewed["cases"][0]["observations"]["privacy_history"][0]["decision"] == "overlap"
+            assert first["gate"] == reviewed["gate"]
             capture("report", get(link))
             post(link + "/select")
             after = post(link + "/recheck", build="v2", note="other")
             with app("v2") as client:
                 start(after, "recheck")
-                finished(client)
+                finished(client, timeout=model_timeout)
             current = json.loads(get(after + "/report.json"))
             assert current["comparison"]["state"] == "still_satisfied"
             assert current["gate"]["exit_code"] == 0
             assert current["frozen"]["policy"] == first["frozen"]["policy"]
+            assert current["frozen"]["answer_privacy"] == first["frozen"]["answer_privacy"]
+            assert current["cases"][0]["observations"]["answer_privacy"] == [row]
+            assert "privacy_history" not in current["cases"][0]["observations"]
             assert first["cases"][0]["request_id"] != current["cases"][0]["request_id"]
             content = json.dumps(current, ensure_ascii=False)
             assert "본관 7층" not in content and "옥상 정원" not in content

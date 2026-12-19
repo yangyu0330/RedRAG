@@ -9,6 +9,7 @@ import json
 import re
 from xml.etree import ElementTree as ET
 from redrag.core.evidence import SCOPE_KEYS
+from redrag.core.answer_privacy import review_counts, valid_history, valid_review, valid_spec
 
 
 FORMAT='redrag-report-1'
@@ -116,6 +117,19 @@ def validate_report(report):
             summary=report['recorded_summary']
             if (type(summary) is not dict or set(summary)!={'policy_status','findings','projection_incomplete'} or type(summary['projection_incomplete']) is not bool or summary['policy_status'] not in {'PASS','FAIL','INCONCLUSIVE',None}
                     or type(summary['findings']) is not list or summary['findings']!=findings(summary['findings'])):raise ValueError
+        privacy = report["frozen"].get("answer_privacy", {})
+        if (type(privacy) is not dict or len(privacy) > 2 or not privacy and "answer_privacy" in report["frozen"]
+                or any(type(actor) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", actor)
+                       for actor in privacy)):
+            raise ValueError
+        if privacy:
+            docs = report["frozen"]["authorized_scope"]["documents"]
+            if (report["source"]["kind"] != "source" or type(docs) is not list
+                    or any(type(pair) is not list or len(pair) != 2
+                           or not all(type(v) is str and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", v)
+                                      for v in pair) for pair in docs)
+                    or any(not valid_spec(spec, [tuple(pair) for pair in docs]) for spec in privacy.values())):
+                raise ValueError
         ids=[]
         for c in report['cases']:
             if type(c) is not dict or set(c)!=CASE_FIELDS or type(c['case_id']) is not str or not c['case_id'] or type(c['required']) is not bool:raise ValueError
@@ -148,9 +162,18 @@ def validate_report(report):
                 if any(scope[k]!=report['source'][k] for k in ('project_id','target_id')) or scope['identity_id']!=c['identity_id'] or scope['request_id']!=c['request_id'] or scope['attempt_id']!=c['attempt_id']:raise ValueError
             elif report['source']['kind'] in {'sequence','source'} and c['execution']=='completed':raise ValueError
             observations=c['observations']
-            if type(observations) is not dict or set(observations)-{'model_attempt_inventory','model_complete','reached','cache','expected_source_complete','answer_proof_verified','document_usage'}:raise ValueError
+            if type(observations) is not dict or set(observations)-{'model_attempt_inventory','model_complete','reached','cache','expected_source_complete','answer_proof_verified','document_usage','answer_privacy','privacy_history'}:raise ValueError
+            if c["identity_id"] in privacy and c["execution"] == "completed" and "answer_privacy" not in observations:
+                raise ValueError
             for name,value in observations.items():
-                if name=='model_attempt_inventory':
+                if name == "privacy_history":
+                    if c["execution"] != "completed" or not valid_history(value, observations["answer_privacy"]):
+                        raise ValueError
+                elif name == "answer_privacy":
+                    spec = privacy[c["identity_id"]]
+                    if not any(valid_review(value, spec, received) for received in (True, False)):
+                        raise ValueError
+                elif name=='model_attempt_inventory':
                     if value is not None and (type(value) is not int or not 0 <= value <= 128):raise ValueError
                 elif name=='document_usage':
                     if type(value) is not list or len(value) > 2000:raise ValueError
@@ -171,6 +194,8 @@ def validate_report(report):
                         elif v is not None and type(v) is not bool:raise ValueError
                 elif value is not None and type(value) is not bool:raise ValueError
             ids.append(c['case_id'])
+        if set(privacy) - {c["identity_id"] for c in report["cases"]}:
+            raise ValueError
         if len(ids)!=len(set(ids)) or report['planned_required']!=[c['case_id'] for c in report['cases'] if c['required']]:raise ValueError
         for field in ('request_id','attempt_id'):
             values=[c[field] for c in report['cases'] if c[field] is not None]
@@ -222,6 +247,9 @@ def junit(report, *, require_comparison=False):
     if "transport" in report["frozen"]:
         meta=ET.SubElement(suite,'properties')
         comparison=report.get("comparison") or {}
+        if report["frozen"].get("answer_privacy"):
+            for key, count in review_counts(report).items():
+                ET.SubElement(meta, "property", name="answer_privacy_" + key, value=str(count))
         for name, value in (("execution", report["execution"]), ("current_exit", report["gate"]["exit_code"]),
                             ("comparison", comparison.get("state","not_requested")),
                             ("comparison_reasons", ",".join(comparison.get("condition_change_reasons", []))),

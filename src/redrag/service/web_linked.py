@@ -80,6 +80,8 @@ class SetupBundle:
                              + "공유할 값만 남겨 publish_inventory로 보낸 뒤 웹에서 정보를 확인하고 추천 질문을 선택합니다.\n"
                              + "review_questions로 선택 목록을 불러와 문서 버전과 정상 답변을 확인합니다.\n"
                              + "정상 질문을 웹에서 실행하려면 로그인과 예상 답변을 확인한 뒤 wait_for_web을 사용하세요.\n"
+                             + "최종 답변 검토는 선택 사항입니다. 웹의 계정별 기준에서 설정 양식을 확인하고 앱에만 저장하세요.\n"
+                             + "ZIP 또는 watch 명령에 --privacy-file과 파일 경로를 추가합니다. 개인 파일을 공유하지 마세요.\n"
                              + f"{origin}/projects/{project}/start\n")
         return data.getvalue()
 

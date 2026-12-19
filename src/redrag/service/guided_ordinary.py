@@ -122,10 +122,11 @@ def _expected(frozen):
     account = frozen["accounts"][0]
     actor = next(a for a in frozen["policy"]["identities"] if a["identity_id"] == account)
     plan = frozen["plans"][account]
+    privacy = frozen.get("privacy", {}).get(account)
     return dict(case=frozen["case"], account=account, app=frozen["app"], profile=frozen["profile"],
                 identity={k: actor[k] for k in ("subject_id", "tenant_id")}, control=frozen["controls"][account],
                 question=plan["question_fingerprint"], conditions=plan["conditions_fingerprint"],
-                settings=frozen["settings"])
+                settings=frozen["settings"], **({"privacy": privacy} if privacy else {}))
 
 
 def _target(item, test, run):

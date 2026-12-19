@@ -49,14 +49,17 @@ def _start(folder, args):
     if linked.returncode:
         return linked.returncode
     # Only this step runs developer code in the app's working directory and environment.
+    policy = getattr(args, "privacy_file", None)
+    options = ["--privacy-file", policy] if policy else []
     return subprocess.run([sys.executable, "-X", "utf8", "-m", "redrag.sdk", "watch", args.app,
-                           "--settings", config, "--max-calls", str(args.max_calls)]).returncode
+                           "--settings", config, "--max-calls", str(args.max_calls), *options]).returncode
 
 
 def main():
     parser = argparse.ArgumentParser(description="Install the SDK in this venv, pair and review a local app.")
     parser.add_argument("app", help="Trusted local Python module:object")
     parser.add_argument("--max-calls", type=int, choices=range(1, 13), default=2)
+    parser.add_argument("--privacy-file", help="Local answer privacy JSON for this project and account")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)*:[a-zA-Z]\w*", args.app):
         parser.error("Provide the local Python module and app object, e.g. myapp:bot")

@@ -17,7 +17,7 @@ def resources(sample):
 
 
 NOTES = {"document-selection": "문서 선택", "context": "권한 확인 후 전달", "model-input": "모델 입력 조립",
-         "other": "기타 앱 코드", "repeat": "같은 빌드 반복"}
+         "final-answer": "최종 답변 가공", "other": "기타 앱 코드", "repeat": "같은 빌드 반복"}
 
 
 def prepared(record):
@@ -47,11 +47,13 @@ def selection(test, family, first, other):
     if family == "F2" and not options:
         raise StoreError("version_policy_required")
     binding = digest([family, sample["profile"], sample["question"],
-                      [[s["account"], s["identity"], s["control"]] for s in samples]])
+                      [[s["account"], s["identity"], s["control"]] +
+                       ([s["privacy"]] if "privacy" in s else []) for s in samples]])
     draft = (test["draft"] or {}).get(binding, {})
     return dict(test=test["test_name"], family=family, device=test["device_id"], version=str(test["version"]),
                 accounts=accounts, samples=samples, pairs=pairs, binding=binding, draft=draft,
-                control=approved, options=options)
+                control=approved, options=options,
+                privacy_gaps={a: records[a]["result"].get("privacy_gaps", []) for a in accounts})
 
 
 def decisions(info, values):
@@ -138,7 +140,9 @@ def freeze(project, target, revision, family, samples, permissions, restricted=N
             normal_plan, case_id="access-deny", identity_id=accounts[1], utility_marker_id=None,
             utility_source=None, control_mode="account_access", control_case_id=normal_plan.case_id,
         ))
+    privacy = {s["account"]: s["privacy"] for s in samples if "privacy" in s}
     return dict(policy=policy, plans=plans, accounts=accounts, permissions=permissions, family=family,
+                **({"privacy": privacy} if privacy else {}),
                 profile=sample["profile"], case=sample["case"], app=sample["app"], settings=sample["settings"],
                 controls={s["account"]: s["control"] for s in samples})
 

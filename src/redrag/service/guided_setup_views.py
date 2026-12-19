@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from redrag.service.answer_privacy_views import privacy_setup, privacy_warning
 from redrag.service.guided_plan import prepared, selection
 from redrag.service.store import StoreError
 from redrag.service.web_runs import show, table
@@ -12,6 +13,8 @@ from redrag.service.web_sdk_views import _PERMISSIONS, _steps
 
 FAMILY = {"F1": "같은 문서의 계정별 권한", "F2": "같은 계정의 문서 버전별 사용 기준"}
 ERRORS = {
+    "review_changed": "다른 검토가 먼저 저장됐습니다. 최신 이력을 확인한 뒤 다시 선택하세요.",
+    "invalid_review": "검토할 사실과 선택 항목을 확인하세요. 계정별로 최대 16회 기록할 수 있습니다.",
     "ordinary_registration_changed": "앱 실행기 연결 또는 테스트 조건이 바뀌었습니다. 앱에서 승인한 테스트를 다시 확인하세요.",
     "questions_changed": "문서 목록이나 선택이 바뀌었습니다. 가져온 정보를 확인하고 질문을 다시 선택하세요.",
     "accounts_required": "같은 질문을 실행한 두 계정을 확인하세요.",
@@ -110,6 +113,8 @@ def preparation(base, test, waiting):
             status = "준비됨"
         else:
             status = "다시 확인 · " + " / ".join(GAPS.get(g, "관측 연결") for g in result["gaps"])
+        if result and result.get("privacy_gaps"):
+            status += privacy_warning(result["privacy_gaps"])
         control = sample["control"]
         marker = " ".join(map(show, control["resource"])) if control else "없음"
         rows.append([show(actor), _who(sample), show(sample["app"]), marker, status, when(row["started"])])
@@ -168,6 +173,8 @@ def _policy_account(path, info, index, actor, draft, error):
     return f"""<section class="panel stack" data-sdk-policy>
         <div><p class="sdk-overline">{kind}</p><h2>{show(actor)}</h2>
         <p>앱이 확인한 로그인 신분과 조직 · {_who(sample)}</p></div>
+        {privacy_warning(info.get("privacy_gaps", {}).get(actor))}
+        {privacy_setup(sample)}
         <details><summary>독립 권한표 가져오기 · CSV</summary>
         <p>이 계정의 권한표를 선택하세요. 첫 줄은 doc_id,version,permission입니다.
         allow는 모두 허용, read는 전달만 허용, deny는 둘 다 금지입니다. 가져오면 이 계정의 이전 선택을 대체합니다.</p>

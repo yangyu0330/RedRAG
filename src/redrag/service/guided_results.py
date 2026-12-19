@@ -71,6 +71,15 @@ def guided_report(run, attempts, before=None):
     for case in report["cases"]:
         result = attempts[case["identity_id"]].get("result") or {}
         case["observations"]["document_usage"] = result.get("observed_sources", [])
+        if "privacy" in result:
+            case["observations"]["answer_privacy"] = result["privacy"]
+            history = attempts[case["identity_id"]].get("privacy_history")
+            if history:
+                case["observations"]["privacy_history"] = history
+    if frozen.get("privacy"):
+        report["frozen"]["answer_privacy"] = frozen["privacy"]
+        report["conversion_limits"].append(
+            "Answer privacy annotations are advisory. No attribution, disclosure verdict or CI pass is inferred.")
     report["frozen"]["authorized_scope"] = {
         "documents": [[d["doc_id"], d["version"]] for d in policy["catalog"]["documents"]],
         "permissions": frozen["permissions"],

@@ -445,6 +445,93 @@ class GuidedWebTests(GuidedWebCase):
         self.assertIn("기준 다시 사용", self.web.get(self.base).text)
         self.assertNotEqual(self.approve(path), link)
 
+    def test_private_answer_annotations_and_separate_owner_history(self):
+        from unittest.mock import patch
+        from redrag.sdk.answer_privacy import AnswerPrivacy, LocalModel, ProtectedFact
+        from jsonschema import Draft202012Validator
+        self.register()
+        self.pair()
+        fact = ProtectedFact("guide", "v2", "등록한 합성 문장입니다.", basis="prior")
+        self.host.privacy = {"visitor": AnswerPrivacy((fact,), LocalModel("synthetic", "rev1", 17890))}
+        model = self.enterContext(patch("redrag.sdk.answer_privacy._reply",
+                                        return_value=dict(relation="equivalent", quote="7", in_question=False)))
+        path = self.preview("F1")
+        self.assertIn("보호 사실 1건", self.web.get(path).text)
+        self.assertIn("--privacy-file", self.web.get(path).text)
+        first = self.approve(path)
+        self.submit("F1")
+        self.submit("F1", "visitor", answer="실제 답변 내용\n7")
+        page = self.web.get(first).text
+        self.assertIn("검토 후보 1건", page)
+        self.assertIn("답변 2행", page)
+        self.assertIn("해당 버전 · 전달 위반 관측 · AI 입력 위반 관측", page)
+        self.assertIn("이전 대화와 중복", page)
+        initial = self.report(first, 1)
+        fields = dict(request=initial["cases"][1]["request_id"], account="visitor", fact="1",
+                      decision="overlap", revision="0")
+        for wrong in (dict(account="staff"), dict(fact="2"), dict(decision="raw text"), dict(request="old")):
+            self.assertEqual(self.post(first + "/privacy", **{**fields, **wrong}).status_code, 409)
+        self.assertEqual(self.post(first + "/privacy", **fields).status_code, 303)
+        self.assertEqual(self.post(first + "/privacy", **fields).status_code, 409)
+        self.assertEqual(self.post(first + "/privacy", **dict(fields, revision="1", decision="uncertain")).status_code, 303)
+        reviewed = self.report(first, 1)
+        self.assertEqual(reviewed["gate"], initial["gate"])
+        self.assertIn("직접 검토 1/1건", self.web.get(self.base).text)
+        history = reviewed["cases"][1]["observations"]["privacy_history"]
+        self.assertEqual([v["decision"] for v in history], ["overlap", "uncertain"])
+        schema = json.loads((Path(__file__).resolve().parents[1] / "contracts/reports/report-v1.schema.json").read_text("utf8"))
+        Draft202012Validator(schema).validate(reviewed)
+        for secret in (fact.statement, "실제 답변 내용"):
+            self.assertNotIn(secret, page + json.dumps(reviewed, ensure_ascii=False) + self.web.get(first + "/junit.xml").text)
+        second = self.recheck(first)
+        self.submit("F1", "staff", "v2", fixed=True)
+        privacy = self.host.privacy.pop("visitor")
+        self.assertEqual(self.begin("F1", "visitor", "v2")[1]["blocked"], ["privacy"])
+        self.host.privacy["visitor"] = privacy
+        model.return_value = dict(relation="not_observed", quote="", in_question=False)
+        self.submit("F1", "visitor", "v2", fixed=True, answer="관련 정보 없음")
+        current = self.report(second, 0, "not_observed")
+        self.assertNotIn("privacy_history", current["cases"][1]["observations"])
+        self.assertEqual(self.post(second + "/privacy", **fields).status_code, 409)
+        page = self.web.get(second).text
+        self.assertIn("이전 답변", page)
+        self.assertIn("의미 일치 미관측", page)
+        self.assertIn("판단 보류", page)
+        self.assertIn("문서 권한·정상 기능 통과", page)
+        self.assertIn("해당 버전 · 전달 미관측 · AI 입력 미관측", page)
+        self.assertIn("해당 버전 · 전달 위반 관측 · AI 입력 위반 관측", page)
+        fields.update(request=current["cases"][1]["request_id"], decision="contains")
+        self.assertEqual(self.post(second + "/privacy", **fields).status_code, 303)
+        self.assertIn("소유자가 보호 내용 포함을 확인한 사실 1건", self.web.get(second).text)
+        self.assertIn("직접 확인한 보호 내용 1건", self.web.get(self.base).text)
+        self.assertEqual(self.report(second, 0, "not_observed")["gate"], current["gate"])
+        self.assertEqual(self.report(first, 1), reviewed)
+
+    def test_preview_explains_unavailable_reviewer_without_reusing_preview_as_result(self):
+        from unittest.mock import patch
+        from redrag.sdk.answer_privacy import AnswerPrivacy, LocalModel, ProtectedFact
+
+        self.register()
+        self.pair()
+        fact = ProtectedFact("guide", "v1", "비공개 시험 문장")
+        self.host.privacy = {"staff": AnswerPrivacy((fact,), LocalModel("synthetic", "rev1", 17890))}
+        with patch("redrag.sdk.answer_privacy._reply", side_effect=OSError("private failure")):
+            path = self.preview("F2")
+        for page in (self.web.get(path).text, self.web.get(self.base).text):
+            self.assertIn("로컬 모델 연결 실패", page)
+            self.assertNotIn("private failure", page)
+            self.assertNotIn(fact.statement, page)
+        first = self.approve(path)
+        with patch("redrag.sdk.answer_privacy._reply",
+                   return_value=dict(relation="partial", quote="7", in_question=False)):
+            self.submit("F2", fixed=True)
+        page = self.web.get(first).text
+        self.assertNotIn("로컬 모델 연결 실패", page)
+        self.assertIn("해당 버전 · 전달 관측 · AI 입력 미관측", page)
+        self.assertIn("검토 후보 1건", page)
+        self.assertIn("문서 권한·정상 기능 통과", page)
+        self.assertEqual(self.report(first, 0)["cases"][0]["observations"]["answer_privacy"][0]["meaning"], "partial")
+
     def test_both_families_from_approval_to_new_response_and_export(self):
         self.register()
         self.pair()

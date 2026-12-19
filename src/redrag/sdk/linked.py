@@ -226,22 +226,24 @@ class LinkedProject:
             sample = Capture(self._device, **request).sample
         except LocalError as exc:
             known = ("authenticated_identity_required", "invalid_alias", "control_marker_invalid",
-                     "control_marker_not_unique", "invalid_test", "trusted_hooks_required")
+                     "control_marker_not_unique", "invalid_test", "trusted_hooks_required",
+                     "unknown_privacy_reference", "invalid_answer_privacy")
             return dict(ready=False, missing=[str(exc) if str(exc) in known else "test_settings"])
         except Exception:
             return dict(ready=False, missing=["request_or_login"])
         sources = sample["profile"]["sources"]
         return dict(ready=True, missing=[], test=sample["case"], app_version=sample["app"],
+                    **({"privacy": sample["privacy"]} if "privacy" in sample else {}),
                     account=sample["account"], identity=sample["identity"],
                     sources=[row[1:] for row in sources],
                     control=(sample["control"] or {}).get("resource"))
 
     @contextmanager
     def trace(self, *, case, account, authenticated_identity, catalog, question, app_version,
-              conditions, read_state, expected_answer=None):
+              conditions, read_state, expected_answer=None, privacy=None):
         capture = Capture(self._device, case=case, account=account, authenticated_identity=authenticated_identity,
                           catalog=catalog, question=question, app_version=app_version, conditions=conditions,
-                          read_state=read_state, expected_answer=expected_answer)
+                          read_state=read_state, expected_answer=expected_answer, privacy=privacy)
         with self._record(capture) as trace:
             yield trace
 

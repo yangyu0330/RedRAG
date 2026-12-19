@@ -97,7 +97,7 @@ def _receipt(response, key: bytes, pending: tuple, question: str) -> tuple[str, 
 
 
 class Observation:
-    def __init__(self, ledger, sample, question, catalog, revision, *, answer_check=None):
+    def __init__(self, ledger, sample, question, catalog, revision, *, answer_check=None, privacy=None):
         self._lock = RLock()
         self._key = ledger.key("observation")
         self._question = question
@@ -114,6 +114,10 @@ class Observation:
             self._signals.add("catalog_changed")
         self._provider = []
         self._answer_check = answer_check
+        self._privacy = privacy
+        self._answer_seen = False
+        self._answer_received = False
+        self._annotations = privacy.review(question, None) if privacy else None
         self._matched = None
         self._llm_started = self._llm_ended = 0
         self._lc = None
@@ -260,13 +264,18 @@ class Observation:
                          complete=pending[3])
 
     def answer(self, text: str):
-        """Check the actual final answer against the app's expected marker without retaining the text."""
+        """Observe one final text, independently of the normal-answer marker."""
         with self._lock:
             self._check()
-            if type(text) is not str or self._matched is not None:
+            if type(text) is not str or self._answer_seen:
                 raise LocalError("invalid_answer")
+            self._answer_seen = True
+            self._answer_received = bool(text.strip())
             if self._answer_check is not None:
                 self._matched = self._answer_check(text)
+            if self._privacy:
+                self._annotations = self._privacy.review(self._question, text)
+                return [dict(row) for row in self._annotations]
 
     def langchain(self):
         """A per-request BaseCallbackHandler. Pass via config={'callbacks': [handler]}."""
@@ -294,6 +303,7 @@ class Observation:
             self._closed = True
             self._question = self._catalog = None
             self._answer_check = None
+            self._privacy = None
             sample = self._sample
             sample.update(candidates=sorted(self._candidates), signals=sorted(self._signals),
                           llm_calls=self._llm_started, calls=len(self._calls), provider=self._provider)

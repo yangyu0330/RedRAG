@@ -17,6 +17,7 @@ from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS, fingerprint_c
 from redrag.core.provenance import canonical, digest
 from redrag.core.source_answer import FORMAT, SIGNATURE_DOMAIN
 from redrag.core.source_comparison import capture_start
+from redrag.sdk.answer_privacy import AnswerPrivacy
 from redrag.sdk.catalog import Catalog
 from redrag.sdk.ledger import LocalError, fingerprint, identifier
 from redrag.sdk.observation import ADAPTER, Observation
@@ -57,7 +58,7 @@ def _contains(text, marker):
 
 class Capture:
     def __init__(self, device, *, account, case, authenticated_identity, question, catalog: Catalog,
-                 app_version, conditions, read_state, expected_answer: str | None = None):
+                 app_version, conditions, read_state, expected_answer: str | None = None, privacy=None):
         if type(question) is not str or not 1 <= len(question) <= 8000 or type(catalog) is not Catalog:
             raise LocalError("invalid_test")
         self.device = device
@@ -91,6 +92,11 @@ class Capture:
                       for k in (*CONDITION_IDS, *CONDITION_PARAMETERS)},
             profile=profile.to_dict(), question=fingerprint_question(question, device.key("question")), control=control,
         )
+        self._privacy = privacy
+        if privacy is not None:
+            if type(privacy) is not AnswerPrivacy:
+                raise LocalError("invalid_answer_privacy")
+            self.sample["privacy"] = privacy._spec(device, catalog)
 
     def open(self, scope, revision):
         sample = self.sample
@@ -102,6 +108,7 @@ class Capture:
                          conditions=sample["conditions"], profile=digest(sample["profile"]),
                          dataset=sample["profile"]["snapshot_digest"], app=sample["app"])
         self.trace = Observation(self.device, self.item, self._question, self.catalog, revision,
+                                 privacy=self._privacy,
                                  answer_check=(lambda text: _contains(text, self._marker)) if self._marker else None)
         return self.trace
 
@@ -121,9 +128,14 @@ class Capture:
         transport = self.item["provider"]
         # The paired signing key attests the principal from the real request hook.
         # The service independently binds it to the previously approved principal.
+        bindings = {}
+        extra = {}
+        if self._privacy is not None:
+            extra["privacy"] = self.trace._annotations
+            bindings["privacy"] = digest(extra["privacy"])
         assertion = self.device.sign(b"redrag-linked-request-1\0", {
             "scope": digest(scope), "sample": digest(self.sample), "observation": digest(evidence),
             "transport": digest(transport) if transport else None, "start": digest(start),
-            "answer": digest(answer), "answer_received": self.trace._matched is not None,
+            "answer": digest(answer), "answer_received": self.trace._answer_received, **bindings,
         })
-        return {"observation": evidence, "start_proof": start, "assertion": assertion, "answer_proof": answer}
+        return {"observation": evidence, "start_proof": start, "assertion": assertion, "answer_proof": answer, **extra}

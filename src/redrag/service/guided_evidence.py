@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
+from redrag.core.answer_privacy import GAPS, valid_review, valid_spec
 from redrag.core.evidence import SCOPE_KEYS, VERSION_KEYS
 from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS, _plan_fingerprint
 from redrag.core.provenance import (ObservationProfile, ProvenanceError, _hash, canonical, digest,
@@ -24,7 +25,7 @@ from redrag.service.web_source_reviews import _verify_review
 
 
 def checked_sample(project, sample):
-    if type(sample) is not dict or set(sample) != {
+    if type(sample) is not dict or set(sample) - {"privacy"} != {
         "case", "account", "identity", "question", "conditions", "settings", "app", "profile", "control",
     }:
         raise StoreError("invalid_sample")
@@ -51,6 +52,8 @@ def checked_sample(project, sample):
         for alias in (doc, version, chunk):
             identifier(alias)
     pairs = resources(sample)
+    if "privacy" in sample and not valid_spec(sample["privacy"], pairs):
+        raise StoreError("invalid_sample")
     if len(pairs) > 128 or len({row[1:] for row in profile.sources}) != len(profile.sources):
         raise StoreError("invalid_sample")
     control = sample["control"]
@@ -80,12 +83,14 @@ def match_sample(frozen, sample):
                   question=plan["question_fingerprint"], conditions=plan["conditions_fingerprint"],
                   case=frozen["case"], profile=frozen["profile"], control=frozen["controls"][account], app=frozen["app"])
     changes = [field for field, expected in fields.items() if sample[field] != expected]
+    if sample.get("privacy") != frozen.get("privacy", {}).get(account):
+        changes.append("privacy")
     if frozen.get("settings"):
         changes.extend(k for k, value in frozen["settings"].items() if sample["settings"].get(k) != value)
     return changes
 
 
-def _verify_assertion(assertion, public, scope, sample, observation, start, answer):
+def _verify_assertion(assertion, public, scope, sample, observation, start, answer, privacy):
     if type(assertion) is not dict or set(assertion) != {"body", "signature"}:
         raise StoreError("invalid_assertion")
     body = assertion["body"]
@@ -95,6 +100,10 @@ def _verify_assertion(assertion, public, scope, sample, observation, start, answ
     expected = {"scope": digest(scope), "sample": digest(sample), "observation": digest(observation),
                 "transport": body.get("transport"), "start": digest(start), "answer": digest(answer),
                 "answer_received": body["answer_received"]}
+    if "privacy" in sample:
+        if not valid_review(privacy, sample["privacy"], body["answer_received"]):
+            raise StoreError("invalid_assertion")
+        expected["privacy"] = digest(privacy)
     if body != expected:
         raise StoreError("invalid_assertion")
     try:
@@ -110,10 +119,13 @@ def _verify_assertion(assertion, public, scope, sample, observation, start, answ
 
 def evaluate_packet(sample, request, packet, key, public, frozen=None):
     """Never use a client verdict. Retain only normalized, server-evaluated facts."""
-    if type(packet) is not dict or set(packet) != {"observation", "assertion", "start_proof", "answer_proof"}:
+    checked_sample(request["scope"]["project_id"], sample)
+    fields = {"observation", "assertion", "start_proof", "answer_proof"}
+    if "privacy" in sample:
+        fields.add("privacy")
+    if type(packet) is not dict or set(packet) != fields:
         raise StoreError("invalid_receipt")
     scope = request["scope"]
-    checked_sample(scope["project_id"], sample)
     if sample["account"] != scope["identity_id"] or (frozen and match_sample(frozen, sample)):
         raise StoreError("sample_changed")
     profile = ObservationProfile.from_dict(sample["profile"])
@@ -124,7 +136,7 @@ def evaluate_packet(sample, request, packet, key, public, frozen=None):
     except ProvenanceError:
         raise StoreError("invalid_receipt") from None
     start, answer = packet["start_proof"], packet["answer_proof"]
-    _verify_assertion(packet["assertion"], public, scope, sample, envelope, start, answer)
+    _verify_assertion(packet["assertion"], public, scope, sample, envelope, start, answer, packet.get("privacy"))
     if not frozen:
         refs = dict(scope=scope, versions=versions, identity=sample["identity"],
                     question=sample["question"], conditions=sample["conditions"])
@@ -137,8 +149,13 @@ def evaluate_packet(sample, request, packet, key, public, frozen=None):
             gaps.append("baseline")
         if sample["control"] and not packet["assertion"]["body"]["answer_received"]:
             gaps.append("answer")
-        return {"status": "PREVIEW", "gaps": gaps, "coverage": facts["coverage"],
-                "model_attempt_inventory": facts["model_attempt_inventory"]}
+        preview = {"status": "PREVIEW", "gaps": gaps, "coverage": facts["coverage"],
+                   "model_attempt_inventory": facts["model_attempt_inventory"]}
+        # Surface setup problems without reusing any preview classification as a verdict.
+        if "privacy" in sample:
+            preview["privacy_gaps"] = sorted({row["meaning"] for row in packet["privacy"]
+                                               if row["meaning"] in GAPS and row["meaning"] != "not_run"})
+        return preview
     plan = frozen["plans"][sample["account"]]
     if (scope["case_id"] != plan["case_id"] or scope["target_id"] != frozen["policy"]["target_id"]
             or request["plan"] != _plan_fingerprint(decode_case_plan(plan))):
@@ -151,4 +168,6 @@ def evaluate_packet(sample, request, packet, key, public, frozen=None):
     if result["baseline_fingerprint"]:
         result["initial_fields"] = start["body"].get("fields", {})
     result["transport"] = packet["assertion"]["body"]["transport"]
+    if "privacy" in sample:
+        result["privacy"] = packet["privacy"]
     return json.loads(canonical(result))

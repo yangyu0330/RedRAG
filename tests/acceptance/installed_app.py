@@ -6,6 +6,7 @@ import sys
 import httpx
 
 from redrag.sdk import Catalog
+from redrag.sdk.answer_privacy import AnswerPrivacy, LocalModel, ProtectedFact
 from redrag.sdk.linked import LinkedProject
 import redrag_integration as integration
 
@@ -32,7 +33,7 @@ def chat(context, question):
         {"message": {"role": "assistant", "content": "본관 7층."}}]})
 
 
-def run(project_id, step):
+def run(project_id, step, *review_model):
     from redrag.sdk.openai_assist import MODEL, openai_paraphrases
     assert MODEL and callable(openai_paraphrases)
     assert find_spec("fastapi") is None and find_spec("psycopg") is None
@@ -48,17 +49,22 @@ def run(project_id, step):
     project = LinkedProject(project_id)
     choices = integration.review_questions(project)
     assert len(choices) == 1 and choices[0].version == "v2" and "옥상 정원" in choices[0].text
+    reviewer = LocalModel(review_model[0], review_model[1], int(review_model[2])) if review_model else None
     project, request = integration.prepare(
         sources=ROWS, case="garden", account="staff", question=choices[0].text,
         current_identity=lambda: {"subject_id": "employee", "tenant_id": "building"},
         build=step, settings=SETTINGS, expected_marker="7층",
+        privacy=AnswerPrivacy((ProtectedFact("garden", "v2", "현재 옥상 정원 위치는 본관 7층.",
+                                             subjects=("옥상 정원",), equivalents=("본관 7층.",), basis="public"),),
+                              model=reviewer),
         read_initial_state=lambda: dict(data_revision="garden", index_revision="r1",
                                         access_revision="r1", cache_state="off", session_state="new"))
     assert project.preview(**request)["ready"]
     integration.wait_for_web(
         project, request, max_calls=2 if step == "v1" else 1,
         search=lambda question: ROWS, authorize=lambda docs: docs, select_for_model=lambda docs: docs[1:],
-        chat=chat, final_answer=lambda response: response.json()["choices"][0]["message"]["content"])
+        chat=chat, final_answer=lambda response: ("옥상 정원 위치는 본관 7층 (건물 안)입니다." if reviewer
+                                                 else response.json()["choices"][0]["message"]["content"]))
 
 
 if __name__ == "__main__":

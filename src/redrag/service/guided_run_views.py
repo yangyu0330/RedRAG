@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from redrag.core.answer_privacy import review_counts
+from redrag.service.answer_privacy_views import privacy_panel
 from redrag.service.guided_ordinary import BUSY
 from redrag.service.guided_ordinary_views import can_queue, runner_panel
 from redrag.service.guided_plan import NOTES
@@ -17,7 +19,7 @@ COMPARE = {"not_requested": "첫 기준 기록", "held": "수정 효과 비교 �
            "not_observed": "같은 조건에서 이전 위반 미관측", "still_satisfied": "검사 범위 유지"}
 CHANGE = {"account": "테스트 계정", "order": "계정 실행 순서", "question": "질문", "identity": "로그인 신분 또는 조직",
           "case": "테스트 이름", "profile": "원본 문서와 버전", "control": "정상 답변 조건",
-          "conditions": "실행 설정", "app": "실제로 적용된 앱 버전",
+          "conditions": "실행 설정", "app": "실제로 적용된 앱 버전", "privacy": "보호 사실 또는 의미 분석 설정",
           "model_id": "모델 이름", "model_revision": "모델 버전", "retriever_id": "검색기 이름",
           "retriever_revision": "검색기 버전", "index_revision": "인덱스 버전", "cache_mode": "캐시 방식",
           "observer_config": "관측 설정", "app_config": "앱 설정", "comparison_key_version": "비교 키 버전",
@@ -28,6 +30,7 @@ REASONS = {
     "initial_state_unconfirmed": "요청 시작 직전의 상태를 확인하지 못했습니다. read_state 연결을 확인하세요.",
     "initial_state_unknown_or_changed": "자료·인덱스·권한·캐시·세션 중 시작 상태가 달라졌거나 확인되지 않았습니다.",
     "condition_changed:transport": "모델 요청 대상이나 호출 설정이 달라졌습니다. 원래 설정을 확인하세요.",
+    "condition_changed:answer_privacy": "보호 사실 또는 의미 분석 설정이 달라졌습니다.",
     "condition_changed:source_plans": "관측 대상이나 검사 기준이 달라졌습니다.",
     "model_transport_unconfirmed": "실제 모델 요청과 응답의 연결을 확인하지 못했습니다.",
     "model_call_correspondence_unconfirmed": "두 실행에서 요청마다 모델 호출이 한 건씩 확인되어야 합니다.",
@@ -46,7 +49,18 @@ STATUS = {"PASS": "충족", "FAIL": "위반", "INCONCLUSIVE": "판정 불가"}
 def _verdict(row):
     if row["normal_failed"] and row["exit"] == 2:
         return "정상 기능 미충족"
+    if row["exit"] == 0 and row.get("privacy", {}).get("planned"):
+        return "문서 권한·정상 기능 통과"
     return CURRENT[row["exit"]]
+
+
+def _privacy_note(row):
+    counts = row.get("privacy")
+    if not counts or not counts["planned"] or row["status"] != "completed":
+        return ""
+    confirmed = f' · 직접 확인한 보호 내용 {counts["owner_contains"]}건' if counts["owner_contains"] else ""
+    return (f' · 답변 후보 {counts["candidates"]}건 · 분석 보류 {counts["incomplete"]}건'
+            f' · 직접 검토 {counts["owner_reviewed"]}/{counts["planned"]}건' + confirmed)
 
 
 def summary_text(row):
@@ -54,7 +68,7 @@ def summary_text(row):
         return "재검사 진행 중" if row["prior_id"] else "새 요청 대기 중"
     if row["status"] == "cancelled":
         return "검사 취소 · 일부 위반 관측" if row["exit"] == 1 else "검사 취소"
-    return f'{_verdict(row)} · {COMPARE[row["comparison"]]}'
+    return f'{_verdict(row)} · {COMPARE[row["comparison"]]}' + _privacy_note(row)
 
 
 def project_rows(projects):
@@ -77,7 +91,7 @@ def project_rows(projects):
                 badge = "이전 연결 기록"
             text = f'{show(info["family"])} · {show(info["test_name"])} · 앱 {show(info["app"])} · {when(info["created_at"])}'
             if status == "completed" or not current:
-                text += " · " + (COMPARE[info["comparison"]] if current else summary)
+                text += " · " + (COMPARE[info["comparison"]] + _privacy_note(info) if current else summary)
             label = "진행 상황" if status == "waiting" else "결과 보기"
             action = f'<a class="button" href="{base}/runs/{show(info["run_id"])}">{label}</a>'
         rows += f"""<li class="linked-project">
@@ -163,7 +177,7 @@ def _waiting(base, link, run, watch, runner):
         </form></div>"""
 
 
-def _summary(run, report):
+def _summary(run, report, counts):
     gate, comparison = report["gate"], report.get("comparison") or {}
     state = comparison.get("state", "not_requested")
     current = CURRENT[gate["exit_code"]]
@@ -193,9 +207,19 @@ def _summary(run, report):
     comparison_color = {"held": "linked-note", "repeat": "linked-note", "not_observed": "linked-ok",
                         "still_satisfied": "linked-ok", "new_violation": "linked-issue",
                         "violations_observed": "linked-issue"}.get(state, "")
+    extra = ""
+    if counts["planned"]:
+        if run["status"] == "completed" and gate["exit_code"] == 0:
+            current = "문서 권한·정상 기능 통과"
+        headline = "문서 권한 · " + headline
+        if counts["owner_contains"]:
+            note = f'소유자가 보호 내용 포함을 확인한 사실 {counts["owner_contains"]}건'
+        else:
+            note = f'후보 {counts["candidates"]}건 · 분석 보류 {counts["incomplete"]}건'
+        extra = f'<p><a href="#answer-privacy">최종 답변 별도 검토 · {note}</a></p>'
     return f"""<div class="linked-summary">
         <section class="panel {color}"><p class="sdk-overline">이번 실행 · {show(run["frozen"]["app"])}</p>
-        <h2>{current}</h2><p>{message}</p></section>
+        <h2>{current}</h2><p>{message}</p>{extra}</section>
         <section class="panel {comparison_color}"><p class="sdk-overline">수정 전후 비교</p>
         <h2>{headline}</h2><p>{sub}</p></section></div>"""
 
@@ -349,7 +373,8 @@ def _next_step(link, data):
             기존 결과를 유지한 채 프로젝트에서 새 검사 기준을 승인할 수 있습니다.</p></section>"""
     build = show(run["frozen"]["app"])
     if not run["selected_at"]:
-        title = "이 결과를 수정 전 기준으로 저장" if gate["violations"] else "다음 배포용 기준으로 저장"
+        title = ("이 결과를 수정 전 기준으로 저장" if gate["violations"] or run["frozen"].get("privacy")
+                 else "다음 배포용 기준으로 저장")
         return f"""<section class="panel"><h2>다음 실행과 비교하려면</h2>
             <p>열어 둔 이 실행을 기준으로 저장합니다. 다른 기준도 계속 사용할 수 있고 30일 보관 기간은 연장되지 않습니다.</p>
             <form method="post" action="{link}/select"><button class="button-primary">{title}</button></form></section>"""
@@ -373,7 +398,8 @@ def run_view(base, data, watch):
     open_run = run["status"] == "waiting"
     stage = 5 if run["prior_id"] or run["selected_at"] else 3 if open_run else 4
     runner = data.get("runner") if data["active"] else None
-    summary = _waiting(base, link, run, watch, runner) if open_run else _summary(run, report)
+    counts = review_counts(report)
+    summary = _waiting(base, link, run, watch, runner) if open_run else _summary(run, report, counts)
     comparison = _differences(base, before, report["comparison"]) if report["comparison"] and not open_run else ""
     command = f'python -m redrag.sdk linked-report --project {run["project_id"]} --run {run["run_id"]}'
     return f"""<div class="stack">{_steps(stage)}
@@ -381,11 +407,14 @@ def run_view(base, data, watch):
         <span class="muted">{FAMILY[run["frozen"]["family"]]} · 실행 {run["run_id"][:8]} · {when(run["created_at"])} (한국)</span></div>
         <p class="muted">이 실행은 {run["frozen"]["family"]}에서 확정한 범위만 다룹니다.
         다른 검사와 과거 요약은 이 판정에 포함되지 않습니다.</p>
-        {summary}{comparison}{_progress(run)}{_findings(run)}{_next_step(link, data)}{_evidence(run)}{_frozen(run)}
+        {summary}{comparison}{_progress(run)}
+        {privacy_panel(run, before, report["comparison"], link, counts) if not open_run else ""}
+        {_findings(run)}{_next_step(link, data)}{_evidence(run)}{_frozen(run)}
         <details class="panel"><summary>보고서 저장과 CI 연결</summary>
         <p>현재 시점의 기록입니다. 원문은 없지만 문서·계정 별칭과 지문이 포함됩니다.</p>
         <div class="action-group"><a class="button" download href="{link}/report.json">JSON 받기</a>
         <a class="button" download href="{link}/junit.xml">JUnit 받기</a></div>
-        <p>연결된 앱 환경에서 실행하세요. 종료 코드 0은 이번 범위 통과, 1은 위반, 2는 확인 필요입니다.
+        <p>연결된 앱 환경에서 실행하세요. 종료 코드 0은 문서 권한과 정상 기능 통과, 1은 위반, 2는 확인 필요입니다.
+        보호 사실의 의미 분석과 소유자 판단은 종료 코드에 반영되지 않습니다.
         비교까지 요구하려면 --require-comparison을 추가하세요.</p>{_snippet(command)}
         </details></div>"""

@@ -679,6 +679,18 @@ details > .sdk-start { margin-top: 1rem; }
 .linked-option .button { gap:.65rem; }
 .linked-key { font:600 .75rem var(--mono); color:var(--muted); }
 .linked-plan .table-wrap { margin-block:1.2rem; }
+#answer-privacy :is(h2, h3, p, details) { margin: 0; }
+#answer-privacy .sdk-overline { margin-bottom: .45rem; }
+.privacy-fact { border-top: 1px solid var(--line); padding-top: 1rem; }
+.privacy-fact header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem 1rem; margin-bottom: .65rem; }
+.privacy-fact header span, .privacy-pair span { font-size: .9rem; color: var(--secondary); }
+.privacy-pair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 20rem),1fr)); gap: .85rem; }
+.privacy-pair > div { display: grid; align-content: start; gap: .25rem; padding: 1rem; background: var(--raised); border-radius: 10px; }
+.privacy-pair small { color: var(--muted); }
+.privacy-pair .privacy-usage { border-top: 1px solid var(--line); margin-top: .4rem; padding-top: .5rem; }
+.privacy-pair details { background: var(--surface); align-self: start; }
+.privacy-pair small:has(+ details) { padding-bottom: .6rem; }
+.privacy-pair form { margin: .8rem 0 0; }
 .linked-plan :is(th,td), .linked-option, .linked-summary, .linked-finding, .sdk-rule-list legend { overflow-wrap:anywhere; }
 .linked-summary { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:1rem; }
 .linked-summary h2, .linked-finding h2 { line-height:1.45; word-break:keep-all; }

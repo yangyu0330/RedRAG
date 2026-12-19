@@ -63,19 +63,24 @@ def review_questions(project):
 
 
 def prepare(*, sources, case, account, question, current_identity, build, settings,
-            read_initial_state, expected_marker=None):
+            read_initial_state, expected_marker=None, privacy=None):
     """앱에서 로그인한 직후 호출합니다. 미리보기는 모델이나 사이트를 호출하지 않습니다.
 
     sources는 검색기가 실제로 반환할 원본 객체 목록입니다.
     current_identity()는 현재 요청에서 subject_id, tenant_id를 읽습니다.
     expected_marker는 정상 답변에서 기대하는 고유한 문자열입니다.
     제한 계정에서는 None을 사용합니다. 같은 질문의 다른 계정은 case를 유지하세요.
+    privacy는 선택 사항입니다. 검토할 사실을 앱 안에서 직접 등록합니다.
+    from redrag.sdk.answer_privacy import AnswerPrivacy, ProtectedFact, LocalModel
+    privacy = AnswerPrivacy((ProtectedFact(doc_id, version, protected_statement),),
+                            model=LocalModel(local_alias, model_revision, local_port))
+    model을 생략하면 문구만 확인합니다. 모델은 신뢰하는 PC의 오프라인 llama-server만 사용하세요.
     """
     project = LinkedProject("PROJECT_ID_PLACEHOLDER")
     request = dict(
         case=case, account=account, authenticated_identity=current_identity,
         catalog=Catalog(sources), question=question, expected_answer=expected_marker,
-        app_version=build, conditions=settings, read_state=read_initial_state,
+        app_version=build, conditions=settings, read_state=read_initial_state, privacy=privacy,
     )
     return project, request
 

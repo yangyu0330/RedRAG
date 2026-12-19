@@ -243,3 +243,19 @@ class AutoTests(unittest.TestCase):
             self.binding.serve()
         self.project._request.assert_not_called()
         self.assertEqual(self.app.calls, 0)
+
+    def test_optional_review_uses_the_returned_text_without_an_extra_app_call(self):
+        from redrag.sdk.answer_privacy import AnswerPrivacy, ProtectedFact
+        privacy = AnswerPrivacy((ProtectedFact("notice", "b", "OFFICE"),))
+        preview = self.binding.preview()
+        draft = next(q for q in drafts(preview) if q.version == "b")
+        test = self.binding.test(draft, "OFFICE", privacy=privacy)
+        self.assertEqual(self.app.calls, 0)
+        cap = Capture(self.device, **test.request)
+        request = new_request("p1", "app", cap.sample)
+        trace = cap.open(request["scope"], request["revision"])
+        self.assertEqual(test.run(trace, draft.text), "OFFICE")
+        packet = cap.finish(True, None)
+        self.assertEqual(self.app.calls, 1)
+        self.assertEqual(packet["privacy"][0]["match"], "literal")
+        self.assertNotIn("OFFICE", json.dumps(packet))
