@@ -41,7 +41,8 @@
           "type": "array", "maxItems": 2, "uniqueItems": true,
           "items": {"enum": ["reference_owner", "reference_scope", "source_binding", "source_selection",
                              "source_version", "context_assembly", "retrieval_or_index", "input_disagreement",
-                             "cache", "generation", "postprocessing", "generation_or_postprocessing", "stage_record"]}
+                             "cache", "generation", "postprocessing", "generation_or_postprocessing", "stage_record",
+                             "model_output"]}
         }
       }
     }

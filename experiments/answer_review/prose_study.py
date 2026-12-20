@@ -52,6 +52,7 @@ def measure(item, turn, result, ids):
                              reference=ref.label, selected=[ids[e.ref] for e in ref.evidence]))
     needs = [dict(start=span.start, end=span.end, status=status) for span, status in result.needs]
     return dict(id=item["id"], kind=result.kind, state=result.state, calls=result.calls,
+                unresolved_needs=result.unresolved_needs, unresolved_claims=result.unresolved_claims,
                 uncovered=result.uncovered_markers, needs=needs, claims=findings)
 
 

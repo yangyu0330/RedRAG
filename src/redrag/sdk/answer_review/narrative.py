@@ -122,6 +122,8 @@ class NarrativeReport:
     calls: int
     more_candidates: bool | None
     reference_selection: str = "unavailable"
+    unresolved_needs: int = 0
+    unresolved_claims: int = 0
 
 
 def _anchor(text, piece):
@@ -157,21 +159,37 @@ class _Budget:
             return "unavailable", None
 
 
+def _anchored(text, pieces):
+    """Keep independent, unambiguous spans even when a neighbor is invalid."""
+    found = []
+    for i, fragment in enumerate(pieces):
+        try:
+            span = _anchor(text, fragment)
+        except ValueError:
+            continue
+        found.append((i, span))
+    # Overlap means the proposed decomposition itself needs review. Never
+    # pick one of two competing locations merely because it appeared first.
+    return [(i, span) for i, span in found if not any(
+        i != j and span.start < other.end and other.start < span.end for j, other in found)]
+
+
 def _extract(budget, answer):
     state, data = budget.ask(_EXTRACT, "extract", dict(question=answer.question, reply=answer.final), _PARTS)
     if state != "received":
         return state, None
-    try:
-        needs = tuple((_anchor(answer.question, n["quote"]), n["status"]) for n in data["needs"])
-        claims = tuple(_anchor(answer.final, piece) for piece in data["claims"])
-        if (len(set(s for s, _ in needs)) != len(needs) or len(set(claims)) != len(claims)
-                or any(a.start > b.start for a, b in zip(claims[:-1], claims[1:], strict=True))
-                or (claims and data["kind"] in ("refusal", "clarification"))
-                or (not claims and any(status == "answered" for _, status in needs))):
-            return "inconsistent_extraction", None
-        return "extracted", (data["kind"], needs, claims)
-    except ValueError:
-        return "unanchored_extraction", None
+    requested = _anchored(answer.question, [n["quote"] for n in data["needs"]])
+    needs = tuple((span, data["needs"][i]["status"]) for i, span in requested)
+    confirmed = _anchored(answer.final, data["claims"])
+    claims = tuple(sorted((s for _, s in confirmed), key=lambda s: s.start))
+    missing_needs = len(data["needs"]) - len(needs)
+    missing_claims = len(data["claims"]) - len(claims)
+    kind = data["kind"]
+    if claims and kind in ("refusal", "clarification"):
+        kind = "mixed"
+    if not claims and any(status == "answered" for _, status in needs):
+        needs = tuple((s, "unclear" if status == "answered" else status) for s, status in needs)
+    return "extracted", (kind, needs, claims, missing_needs, missing_claims)
 
 
 def _compare(budget, answer, span, sources):
@@ -246,7 +264,7 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
     state, extracted = _extract(budget, answer)
     if extracted is None:
         return NarrativeReport(state, "unknown", (), (), 0, budget.used, None)
-    kind, needs, claims = extracted
+    kind, needs, claims, missing_needs, missing_claims = extracted
     untouched = sum(not any(s.start <= m.start() and s.end >= m.end() for s in claims)
                     for m in _MARKS.finditer(answer.final))
     source = _actual(answer)
@@ -257,10 +275,14 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
         control = _compare(budget, answer, span, reference)
         items.append(Statement(span, actual, control))
     more = None if type(reference) is str else candidates.more
-    needs_review = (not needs or not items or untouched or more or kind != "answer"
+    needs_review = (not needs or not items or untouched or more or missing_needs or missing_claims
+                    or kind != "answer"
                     or any(n[1] != "answered" for n in needs)
                     or any(r.label not in ("support", "contradict") for item in items
                            for r in (item.actual_input, item.business_candidates)))
     selection = "unavailable" if type(reference) is str else candidates.selection
-    return NarrativeReport("partial" if needs_review else "candidates", kind, needs,
-                           tuple(items), untouched, budget.used, more, selection)
+    state = "partial" if needs_review else "candidates"
+    if missing_claims and not claims:
+        state = "unanchored_extraction"
+    return NarrativeReport(state, kind, needs, tuple(items), untouched, budget.used, more,
+                           selection, missing_needs, missing_claims)

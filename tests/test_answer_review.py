@@ -79,8 +79,9 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(result.findings[0].business, "contradicted")
                 self.assertEqual(result.execution, "partial")
         self.assertEqual(self.check(stages=replace(STAGES, cache_hit=True)).findings[0].inspect, ("cache",))
-        self.assertEqual(self.check(stages=replace(STAGES, run=replace(RUN, subject="other"))).stage_state,
-                         "mismatched")
+        wrong = self.check(stages=replace(STAGES, run=replace(RUN, subject="other")))
+        self.assertEqual(wrong.stage_state, "mismatched")
+        self.assertIsNone(wrong.answer.stages)
 
     def test_confirmation_distinguishes_denial_and_unclear_question(self):
         for final, expected in [("네, 맞습니다.", "contradicted"), ("아니요.", "supported")]:
@@ -138,6 +139,20 @@ class ReviewTests(unittest.TestCase):
         fee = result.findings[0]
         self.assertEqual((fee.model_business, fee.model_to_final), ("contradicted", "changed"))
         self.assertEqual(fee.inspect, ("generation", "postprocessing"))
+
+    def test_correct_final_does_not_hide_wrong_model_or_reduced_observation(self):
+        before = self.check()
+        rerun = replace(RUN, build="next", request="rerun")
+        stages = replace(STAGES, run=rerun, generated=BAD)
+        after = self.check(VALID, stages=stages, run=rerun)
+        self.assertEqual(after.counts()["business_conflicts"], 0)
+        self.assertEqual(after.counts()["model_conflicts"], 1)
+        self.assertEqual(after.findings[0].inspect, ("model_output",))
+        self.assertEqual(self.reviewer.compare(before, after), "model_still_differs")
+        for missing in (dict(generated=None), dict(generated="unknown"), dict(retrieved=None),
+                        dict(cache_hit=None)):
+            less = self.check(VALID, stages=replace(stages, **missing), run=rerun)
+            self.assertEqual(self.reviewer.compare(before, less), "incomplete")
 
     def test_local_counts_exclude_text_aliases_and_values(self):
         result = self.check(BAD + "\n개인용 예시")

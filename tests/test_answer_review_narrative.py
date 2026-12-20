@@ -54,11 +54,30 @@ class NarrativeTests(unittest.TestCase):
             report, _ = review([PARTS, YES, dict(label="support", evidence=[evidence])])
             self.assertEqual(report.claims[0].business_candidates.label, "unanchored_evidence")
             self.assertEqual(report.state, "partial")
-        for invalid in (dict(PARTS, claims=["작성되지 않은 문장"]), dict(PARTS, claims=["원", "원"]),
-                        dict(PARTS, needs=[dict(quote="다른 질문", status="answered")])):
+        for invalid in (dict(PARTS, claims=["작성되지 않은 문장"]), dict(PARTS, claims=["원", "원"])):
             self.assertEqual(review([invalid])[0].claims, ())
         other = replace(TURN, final=TURN.final + TURN.final)
         self.assertEqual(review([PARTS], other)[0].state, "unanchored_extraction")
+
+    def test_invalid_quote_cannot_erase_independent_anchored_discrepancy(self):
+        data = dict(PARTS, needs=[dict(quote="다른 질문", status="answered")],
+                    claims=["없는 문장", TURN.final])
+        result, calls = review([data, YES, NO])
+        self.assertEqual(result.state, "partial")
+        self.assertEqual((result.unresolved_needs, result.unresolved_claims), (1, 1))
+        self.assertEqual(result.claims[0].business_candidates.label, "contradict")
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("없는 문장", calls[1].args[1])
+
+    def test_overlapping_quotes_are_withheld_and_partial_refusal_preserved(self):
+        result, _ = review([dict(PARTS, claims=[TURN.final, "3만 원"])])
+        self.assertEqual(result.state, "unanchored_extraction")
+        self.assertEqual(result.unresolved_claims, 2)
+        self.assertEqual(result.needs[0][1], "unclear")
+        result, _ = review([dict(PARTS, kind="refusal"), YES, NO])
+        self.assertEqual(result.kind, "mixed")
+        self.assertEqual(result.state, "partial")
+        self.assertEqual(result.claims[0].business_candidates.label, "contradict")
 
     def test_scope_guard_keeps_generalization_for_review(self):
         answer = replace(TURN, question="모든 상품의 무료 기준은?", final="모든 상품은 3만 원 이상 무료입니다.")

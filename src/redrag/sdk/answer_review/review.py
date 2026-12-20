@@ -4,7 +4,7 @@ No application calls. Caller-supplied trace boundaries are observations, not
 independently attested provenance, an access decision, or proof of root cause.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from redrag.sdk.ledger import LocalError, identifier
@@ -131,6 +131,7 @@ class Report:
                     gaps=self.gaps, refusals=self.refusals, clarifications=self.clarifications,
                     claims=len(self.findings),
                     business_conflicts=sum(x.business == "contradicted" for x in self.findings),
+                    model_conflicts=sum(x.model_business == "contradicted" for x in self.findings),
                     input_conflicts=sum(x.actual_input == "contradicted" for x in self.findings))
 
 
@@ -183,9 +184,8 @@ def _where(business, actual, source, refs, stage, model_business, transition, in
     if inconsistent:
         return ("source_binding",)
     if business == "supported":
-        if actual == "contradicted":
-            return ("input_disagreement",)
-        return ()
+        hints = ("input_disagreement",) if actual == "contradicted" else ()
+        return hints + (("model_output",) if model_business == "contradicted" else ())
     if stage is None:
         return ("stage_record",)
     if stage.cache_hit:
@@ -232,6 +232,8 @@ class Reviewer:
         if stage is not None:
             if stage.run != run:
                 state, stage = "mismatched", None
+                # Do not attach a different request's evidence to this report.
+                answer = replace(answer, stages=None)
             else:
                 state = "cached" if stage.cache_hit else "linked"
         requested = self.grammar.mentions(answer.question)
@@ -292,6 +294,13 @@ class Reviewer:
         if (before.execution != "compared" or after.execution != "compared"
                 or {f.claim.field for f in before.findings} != {f.claim.field for f in after.findings}):
             return "incomplete"
+        first, second = before.answer.stages, after.answer.stages
+        if any(getattr(first, k) is not None and getattr(second, k) is None
+               for k in ("retrieved", "sent", "generated", "cache_hit")):
+            return "incomplete"
+        seen = {f.claim.field for f in before.findings if f.model_business != "unobserved"}
+        if any(f.claim.field in seen and f.model_business == "unobserved" for f in after.findings):
+            return "incomplete"
         old = {f.claim.field for f in before.findings if f.business == "contradicted"}
         new = {f.claim.field for f in after.findings if f.business == "contradicted"}
         if new - old:
@@ -302,4 +311,6 @@ class Reviewer:
             return "no_previous_discrepancy"
         if any(f.actual_input != "supported" for f in after.findings):
             return "input_still_differs"
+        if any(f.model_business == "contradicted" for f in after.findings):
+            return "model_still_differs"
         return "observed_discrepancy_cleared"

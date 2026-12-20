@@ -1,0 +1,253 @@
+{
+  "seconds": 1250.816,
+  "records": [
+    {
+      "id": "agreement",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [],
+      "claims": [
+        {
+          "start": 0,
+          "end": 29,
+          "actual": "support",
+          "reference": "invalid_output",
+          "selected": []
+        }
+      ]
+    },
+    {
+      "id": "superseded",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [
+        {
+          "start": 0,
+          "end": 21,
+          "status": "answered"
+        }
+      ],
+      "claims": [
+        {
+          "start": 0,
+          "end": 23,
+          "actual": "support",
+          "reference": "insufficient",
+          "selected": []
+        }
+      ]
+    },
+    {
+      "id": "right_without_evidence",
+      "kind": "unknown",
+      "state": "unanchored_extraction",
+      "calls": 1,
+      "uncovered": 0,
+      "needs": [],
+      "claims": []
+    },
+    {
+      "id": "unknown",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [
+        {
+          "start": 0,
+          "end": 22,
+          "status": "answered"
+        }
+      ],
+      "claims": [
+        {
+          "start": 0,
+          "end": 19,
+          "actual": "insufficient",
+          "reference": "insufficient",
+          "selected": []
+        }
+      ]
+    },
+    {
+      "id": "mixed",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 5,
+      "uncovered": 0,
+      "needs": [
+        {
+          "start": 0,
+          "end": 25,
+          "status": "answered"
+        }
+      ],
+      "claims": [
+        {
+          "start": 0,
+          "end": 22,
+          "actual": "invalid_output",
+          "reference": "support",
+          "selected": [
+            "mixed"
+          ]
+        },
+        {
+          "start": 23,
+          "end": 36,
+          "actual": "invalid_output",
+          "reference": "support",
+          "selected": [
+            "mixed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unnecessary_refusal",
+      "kind": "mixed",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [
+        {
+          "start": 0,
+          "end": 17,
+          "status": "missing"
+        }
+      ],
+      "claims": [
+        {
+          "start": 0,
+          "end": 28,
+          "actual": "unanchored_evidence",
+          "reference": "insufficient",
+          "selected": []
+        }
+      ]
+    },
+    {
+      "id": "short_confirmation",
+      "kind": "unknown",
+      "state": "unanchored_extraction",
+      "calls": 1,
+      "uncovered": 0,
+      "needs": [],
+      "claims": []
+    },
+    {
+      "id": "negation",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [
+        {
+          "start": 0,
+          "end": 24,
+          "status": "answered"
+        }
+      ],
+      "claims": [
+        {
+          "start": 0,
+          "end": 23,
+          "actual": "unanchored_evidence",
+          "reference": "conflict",
+          "selected": [
+            "negation",
+            "noise"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "different_topic",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [],
+      "claims": [
+        {
+          "start": 0,
+          "end": 29,
+          "actual": "support",
+          "reference": "conflict",
+          "selected": [
+            "different_topic",
+            "similar"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "qualification",
+      "kind": "unknown",
+      "state": "unanchored_extraction",
+      "calls": 1,
+      "uncovered": 0,
+      "needs": [],
+      "claims": []
+    },
+    {
+      "id": "conversion",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [],
+      "claims": [
+        {
+          "start": 0,
+          "end": 22,
+          "actual": "support",
+          "reference": "conflict",
+          "selected": [
+            "conversion",
+            "noise"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "missing_part",
+      "kind": "answer",
+      "state": "partial",
+      "calls": 3,
+      "uncovered": 0,
+      "needs": [
+        {
+          "start": 0,
+          "end": 20,
+          "status": "missing"
+        }
+      ],
+      "claims": [
+        {
+          "start": 0,
+          "end": 20,
+          "actual": "insufficient",
+          "reference": "insufficient",
+          "selected": []
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "answers": 12,
+    "expected": 12,
+    "observed": 10,
+    "extra": 1,
+    "aligned": 9,
+    "aligned_with_hold": 6,
+    "correct_reference": 2,
+    "joint": 1,
+    "pure_refusal_recognized": 0,
+    "calls": 32
+  }
+}

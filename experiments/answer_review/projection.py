@@ -40,7 +40,10 @@ def _claim(row, stage):
         # The device compares those values locally. Neither value is in the DTO.
         return bool(inputs and refs) and actual not in ("unobserved", "insufficient")
     if truth == "supported":
-        return hints == (["input_disagreement"] if actual == "contradicted" else [])
+        expected = ["input_disagreement"] if actual == "contradicted" else []
+        if original == "contradicted":
+            expected.append("model_output")
+        return hints == expected
     if stage in ("unobserved", "mismatched"):
         return hints == ["stage_record"]
     if stage == "cached":
