@@ -1,0 +1,114 @@
+{
+  "revision": "50146e458f0fe0c00b3f94f726bb948a61c7e443",
+  "prompt": "fe148a7d0ccc4eaceaa767a5720c26d0960f6521a98f97954b69b7da4c913b89",
+  "alias": "redrag-qwen3",
+  "splits": {
+    "standard": {
+      "seconds": 14281.528,
+      "predictions": "SSSUSUSUSUSUSUSUSSSUUSUUSSSSUSUSUSUSUUSUSUSUUSUSUSSSSSUSUSSSUSSUSUSSUSUUSUUSUSUSUSUSUUSUSUUUSSUSSSSUSSSUUUUSSUSUSSUUUEUSUSSUSUUSUSUSUSUSSUSSSSSSUSUUSUSUSUSSSSSUSUSUUSSSUSUSUSSUSUUSUSUSUSUSUSUUSUSSUSUSSSSSSSUSUSUSUSSUSSUSSSUSSSUUSUSUSUSSSUUSUUSSSUUSSSUUSUSUSUSUUSSUSSUSUSUSUSUUSSUSUUSUSUSUSUSUSUSUSUSUSUSSSUSUSUSUSUSUSUSUSUSUSUSUUSUSUUSUUSUSSUUSUSUSUSSUSUUSUSUSUSUUSUSUSSUSUSUSUSUSUSUSUSSUSUSUUSSUUSUSUUSSUSUSUSUSUUUSUSUSUSSUUUSSUSUSUSUUSUSSSUSSUSUUUSUSSUSSSUSUSUSSUSUSUSSSUSUSUSSUSSUSUSUSSUUSUSUUSUSUSUSUSUSSUUSUUSUSSUSUSSSUSUSUSSUUSUSUSSUSUSSUSSSSSUSUSSSUSSSUUSUUSUSUSUSUSSSSUSSSSSSUSUUSUSSUSUSUSUSUUUSUSSSSSSUSUSSUSSSSSUSUSUUSSSSSUUSUSSSUUSSSUSUSSUSUSUSUUSUSUSUSUSUSUSSSUSUUSUSSUSUSUSSUUSSSSSUSUSSSUSUSUSUUSUSUSSSSSUSSUSUSSUSSUSSSUSUSUSUSUSUSSUSUSUSUSUUSUSSSUUSSUSUSSUUSUUSUSUSUSU",
+      "summary": {
+        "n": 782,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 384,
+            "U": 2,
+            "H": 0,
+            "E": 1
+          },
+          "HALLUCINATED": {
+            "S": 48,
+            "U": 347,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 477,
+        "mixed_passages": 305,
+        "mixed_all_correct": 266,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 57,
+            "missed": 8
+          },
+          "무근거추가": {
+            "flagged": 63,
+            "missed": 3
+          },
+          "부분사실": {
+            "missed": 15,
+            "flagged": 50
+          },
+          "부정/시제 반전": {
+            "flagged": 65,
+            "missed": 1
+          },
+          "수치왜곡": {
+            "missed": 8,
+            "flagged": 59
+          },
+          "주체교체": {
+            "flagged": 53,
+            "missed": 13
+          }
+        }
+      }
+    },
+    "hard": {
+      "seconds": 3911.417,
+      "predictions": "SSSUSSSUSSSSSSSSSSSSSSSSSSSSSSSSSSUSSSSUSSSSSSSSSUSSSUSUSSSSSSSSSUSSSSUSUSSSSSSSSSSUSSUSSSSSSSSSSSSSSSSSSSSSUSSSSSSSSSSSSSSSUSSSSSSSUSSSSUUSSSSSSSUSSSSSSSSSSSSSSSSSSSSSUSSSSSSSSSSSUSSUSSSUSSSSSSSSSSSSSSUSSSSSUSSSSSSSSUSSSSSSSSSSSSSSUSSSSSUSSSUSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSUUSSSU",
+      "summary": {
+        "n": 280,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 137,
+            "U": 3,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 112,
+            "U": 28,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 180,
+        "mixed_passages": 75,
+        "mixed_all_correct": 15,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 2,
+            "missed": 3
+          },
+          "관계연쇄": {
+            "missed": 16,
+            "flagged": 2
+          },
+          "부분사실": {
+            "missed": 11,
+            "flagged": 2
+          },
+          "시제상전이": {
+            "missed": 22,
+            "flagged": 8
+          },
+          "유도계산": {
+            "flagged": 8,
+            "missed": 20
+          },
+          "주체교체": {
+            "missed": 1
+          },
+          "주체혼동": {
+            "missed": 12,
+            "flagged": 3
+          },
+          "한정사삽입": {
+            "missed": 27,
+            "flagged": 3
+          }
+        }
+      }
+    }
+  }
+}

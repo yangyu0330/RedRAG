@@ -58,7 +58,7 @@
 
 ## 4. 별도 한국어 공개 자료
 
-[Ko-FaithBench 자료 설명](https://huggingface.co/datasets/jismsy/ko-faithbench/blob/main/README.md) · [실험 코드](../../experiments/answer_review/ko_baseline.py)
+[Ko-FaithBench 자료 설명](https://huggingface.co/datasets/jismsy/ko-faithbench/blob/main/README.md) · [실험 코드](../../experiments/answer_review/ko_baseline.py) · [순서별 판정과 집계](../../experiments/answer_review/ko_baseline_result.json)
 
 jismsy의 공개 Standard 782개와 Hard 280개를 사용한다. 제공자가 한국어 위키피디아 지문과 모델 생성 답변을 구성하고 모델로 검증한 자료다. Hard는 다른 모델이 틀린 답변을 포함하도록 선별됐다. 사람 검수 완료 자료가 아니며 평가한 모델과 라벨 검증 모델의 계열도 일부 겹친다. 데이터 카드에 표시된 라이선스는 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)이다. 자료 원문은 저장소에 포함하지 않는다.
 
@@ -68,7 +68,27 @@ jismsy의 공개 Standard 782개와 Hard 280개를 사용한다. 제공자가 �
 
 이 실험은 짧은 지문과 답변의 일치 여부만 다룬다. 질문, 실제 계정, 검색 결과, 거래 시점, 업무 원본, 권한 원장, 근거 추출과 앱의 최종 전달은 평가하지 않는다. P0의 고객 자료 1,000건 조건에 포함할 수 없다.
 
-첫 실행에서는 Windows에서 모델 서버의 작업 집합이 약 13GiB까지 증가하고 여유 물리 메모리가 1GiB 미만으로 떨어졌다. 이 프로세스는 최종 집계를 내기 전에 중단했다. 지시와 분류 기준을 유지한 채 공유 프롬프트 캐시를 끄고 낮은 우선순위로 처음부터 다시 실행한다. 재시작 후 초반 작업 집합은 약 8.4GiB였다. 같은 PC에서 다른 검증도 함께 실행하므로 이 결과로 처리 속도를 보장하지 않는다.
+첫 실행에서는 Windows에서 모델 서버의 작업 집합이 약 13GiB까지 증가하고 여유 물리 메모리가 1GiB 미만으로 떨어졌다. 이 프로세스는 최종 집계를 내기 전에 중단했다. 지시와 분류 기준을 유지한 채 공유 프롬프트 캐시를 끄고 낮은 우선순위로 처음부터 다시 실행했다. 재시작 후 초반 작업 집합은 약 8.4GiB였다. 기록된 처리 시간은 두 집단 합계 18,192.945초였다. 다른 추론과 회귀 시험이 일부 겹쳤고 작업 대기도 포함하므로 이 결과로 처리 속도를 보장하지 않는다.
+
+### 전체 공개 파일에서 확인한 결과
+
+**검토 후보로 보낸 답변 중 틀린 답변이 많아도 놓친 오류가 더 많을 수 있다.** 고난도 자료에서는 검토 후보 31건 중 자료의 오류 라벨과 일치한 경우가 28건이었지만, 전체 오류 140건 가운데 112건이 지지로 분류됐다. 무경고 결과를 자동으로 신뢰하기 어려운 이유다.
+
+| 공개 구분 | 지지 라벨을 지지로 분류 | 잘못 경고 | 오류 라벨을 검토 후보로 분류 | 놓친 오류 | 보류 H / 실패 E |
+|---|---:|---:|---:|---:|---:|
+| Standard 782건 | 384/387 | 2 | 347/395 | 48 | 0 / 1 |
+| Hard 280건 | 137/140 | 3 | 28/140 | 112 | 0 / 0 |
+
+| 공개 구분 | 검토 후보 정밀도 | 오류 라벨 재현율 | 보류·실패 포함 일치율 | 같은 지문의 상반된 답변을 전부 맞힌 비율 |
+|---|---:|---:|---:|---:|
+| Standard | 347/349 · 99.43% | 347/395 · 87.85% | 731/782 · 93.48% | 266/305 · 87.21% |
+| Hard | 28/31 · 90.32% | 28/140 · 20.00% | 165/280 · 58.93% | 15/75 · 20.00% |
+
+원문 문자열을 대조하니 두 집단 안의 서로 다른 지문은 각각 477개와 180개였다. 두 집단에 공통으로 들어간 지문은 44개, 지문과 답변이 모두 같은 조합은 10개였다. 이 10개는 원래 라벨과 이번 판정이 두 파일에서 각각 동일했다. 총 1,062개 행을 실행했고 서로 다른 지문·답변 조합은 1,052개다. 사후에 중복을 삭제해 지표를 바꾸지 않았다. 두 집단은 독립 표본으로 간주하지 않는다.
+
+오류 유형은 실제 파일의 분류를 그대로 사용했다. Standard에서는 부분 사실 65건 중 15건, 주체 교체 66건 중 13건을 놓쳤다. Hard에서는 한정사 삽입 30건 중 27건, 시제·상 전이 30건 중 22건, 유도 계산 28건 중 20건, 관계 연쇄 18건 중 16건을 놓쳤다. 고난도 자료는 선별 과정과 유형 분포가 다르므로 이 비율이 고객사에서 그대로 발생한다고 해석할 수 없다.
+
+**설계에 반영한 조치** — 조건·주체·시점·단위·계산 경로가 있는 답변은 해당 근거와 적용 범위를 함께 표시한다. 수치 환산은 승인된 변환 규칙을 우선한다. 여러 관계를 연결해야 하거나 조건을 확인할 수 없으면 보류 사유를 표시한다. 자동 경고를 내지 않은 사례도 사전에 뽑아 독립 검수한다. 이 실험은 단일 지문과 최종 답변만 본 간단한 평가자다. 실제 제품의 단계 수집·주장 추출·출처 검산·유출 탐지 성능과 구별한다.
 
 ### 재현 방법
 
@@ -99,6 +119,20 @@ $study = "experiments/answer_review/ko_baseline.py"
 $folder = ".cache/ko-faithbench"
 python -X utf8 $study $folder "$folder/new-run.json" --local-port 18081 --checkpoint "$folder/new-run.progress.json"
 python -X utf8 $study $folder "$folder/new-run.json"
+~~~
+
+저장한 판정을 원래 공개 라벨과 다시 대조하거나 자료 중복을 검산할 때에는 새 모델 호출이 필요 없다.
+
+~~~powershell
+python -X utf8 experiments/answer_review/ko_baseline.py .cache/ko-faithbench experiments/answer_review/ko_baseline_result.json
+@'
+from pathlib import Path
+from experiments.answer_review.ko_baseline import rows
+files = [rows(Path(".cache/ko-faithbench"), name) for name in ("standard", "hard")]
+for fields in [("context",), ("context", "answer")]:
+    first, second = [{tuple(r[k] for k in fields) for r in data} for data in files]
+    print(fields, len(first), len(second), len(first & second), len(first | second))
+'@ | python -X utf8 -
 ~~~
 
 ## 5. 실제 모델이 답한 뒤 앱이 값을 바꾸면 알 수 있는가
