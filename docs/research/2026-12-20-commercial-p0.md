@@ -271,3 +271,24 @@ uv run --locked python -X utf8 -m experiments.answer_review.passage_probe "$dir/
 ~~~powershell
 uv run --locked python -X utf8 -m experiments.answer_review.audit_size
 ~~~
+
+## 10. 구현 회귀와 설치 경로
+
+Windows에서 Python 3.12.10, 메모리 SQLite 3.49.1, 로컬 임시 PostgreSQL 17을 사용했다. 데이터베이스는 [CI](../../.github/workflows/ci.yml)와 동일한 이미지 개정에서 매번 별도 생성하고 시험 후 종료했다. 새 SDK 코드의 마지막 변경은 `8a01208`, 시험 코드의 마지막 변경은 `c6da815`다. 결과 기록과 설명서 변경은 별도다.
+
+| 확인 범위 | 실행 결과 |
+|---|---|
+| 전체 Python 계약·단위·서비스 시험 | 542건 통과, 건너뜀 없음. 685.560초. HTTP 라이브러리에서 원시 본문 전달 방식의 폐기 예정 경고 1개가 출력됨 |
+| 웹의 질문·권한 설정 제어 | 3건 통과 |
+| 기존 연결의 로컬 HTTPS 시험 | 격리 설치, 가입과 기기 승인, 원본 확인, 버전별 질문, 정상 응답, 새 빌드 비교, CLI와 기기 해제 완료 |
+| 설치한 시제품의 오프라인 확인 | 업무 기준·공개 제한·FAQ 예제 3개 실행. 규모 확인 재실행에서 가변 시간 값을 제외한 집계 일치. 1만 문서 조회 대조 90,180개, 질문별 검색 결과 60개, 적용 범위 400개 검산 |
+
+아래 서비스 시험은 데이터가 사라져도 되는 **별도 테스트 데이터베이스**에만 연결한다. CI의 `REDRAG_TEST_DATABASE_URL`과 로컬 HTTPS 시험의 오프라인 설치 캐시가 필요하다. 서비스나 고객 DB를 사용하지 않는다.
+
+~~~powershell
+uv run --locked python -X utf8 -m unittest discover -s tests
+node --test tests/workspace_policy.test.cjs
+uv run --locked python -X utf8 -m tests.acceptance.sdk_https_flow
+~~~
+
+이 시험의 HTTPS는 로컬 격리 환경이다. 새 검토 모듈의 웹 전달이나 상시 HTTPS 배포, 외부 소유자 앱 연결, 실제 대량 자료에 대한 처리량·삭제·복구와 고객 자료의 탐지 성능은 확인하지 않았다. 고객 수용에는 [별도 운영 검증](../implementation/ANSWER_REVIEW_ACCEPTANCE.md)이 필요하다.
