@@ -12,6 +12,7 @@ from redrag.core.provenance import _hash, canonical, digest
 
 
 FORMAT = "redrag-source-answer-1"
+PREVIEW_MARKER = "redrag-preview-marker-1"
 SIGNATURE_DOMAIN = b"redrag-source-answer-1\0"
 _CHECKS = ("matched", "marker_absent_from_question", "marker_unique_verified")
 ANSWER_PROOF_CASES = frozenset(("document-use-review", "access-allow"))

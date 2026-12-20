@@ -6,10 +6,11 @@ from redrag.core.answer_privacy import review_counts
 from redrag.core.answer_review import counts as answer_counts
 from redrag.service.answer_privacy_views import privacy_panel
 from redrag.service.answer_review_views import review_note, review_panel, review_summary
+from redrag.service.guided_diagnostics import CHANGE, STAGES, account_notes, reference_notes
 from redrag.service.guided_ordinary import BUSY
 from redrag.service.guided_ordinary_views import can_queue, runner_panel
-from redrag.service.guided_plan import NOTES
-from redrag.service.guided_results import reference_ready
+from redrag.service.guided_plan import MAX_RETRIES, NOTES, REQUEST_SECONDS, expired
+from redrag.service.guided_results import normal_marker_missing, reference_ready
 from redrag.service.guided_setup_views import FAMILY, when
 from redrag.service.web_runs import show, table
 from redrag.service.web_sdk_views import _PERMISSIONS, _snippet, _steps
@@ -19,14 +20,6 @@ CURRENT = {0: "검사 범위 통과", 1: "정책 위반 관측", 2: "확인 필�
 COMPARE = {"not_requested": "첫 기준 기록", "held": "수정 효과 비교 보류", "repeat": "같은 빌드 반복",
            "new_violation": "새 위반 발견", "violations_observed": "이전 문제 지속",
            "not_observed": "같은 조건에서 이전 위반 미관측", "still_satisfied": "검사 범위 유지"}
-CHANGE = {"account": "테스트 계정", "order": "계정 실행 순서", "question": "질문", "identity": "로그인 신분 또는 조직",
-          "case": "테스트 이름", "profile": "원본 문서와 버전", "control": "정상 답변 조건",
-          "conditions": "실행 설정", "app": "실제로 적용된 앱 버전", "privacy": "보호 사실 또는 의미 분석 설정",
-          "review": "업무 기준·공개 범위 또는 답변 검토 설정",
-          "model_id": "모델 이름", "model_revision": "모델 버전", "retriever_id": "검색기 이름",
-          "retriever_revision": "검색기 버전", "index_revision": "인덱스 버전", "cache_mode": "캐시 방식",
-          "observer_config": "관측 설정", "app_config": "앱 설정", "comparison_key_version": "비교 키 버전",
-          "model_parameters": "모델 매개변수", "retrieval_parameters": "검색 매개변수"}
 REASONS = {
     "previous_record_unavailable": "수정 전 기록의 보관 기간이 끝났습니다. 현재 버전으로 새 기준을 만드세요.",
     "same_build_repeat": "앱 버전이 같습니다. 수정 전후 비교에는 실제로 바뀐 빌드가 필요합니다.",
@@ -44,7 +37,6 @@ REASONS = {
     "policy_changed_or_relaxed": "독립 권한표가 달라졌습니다.",
     "execution_incomplete": "필수 실행이 끝나지 않았습니다.",
 }
-STAGES = {"context_read": "권한 확인 후 전달", "model_use": "실제 AI 입력"}
 INITIAL = {"data_revision": "자료 버전", "index_revision": "인덱스 버전", "access_revision": "권한 기준 버전",
            "cache_state": "캐시 상태", "session_state": "세션 상태"}
 STATUS = {"PASS": "충족", "FAIL": "위반", "INCONCLUSIVE": "판정 불가"}
@@ -67,12 +59,20 @@ def _privacy_note(row):
             f' · 직접 검토 {counts["owner_reviewed"]}/{counts["planned"]}건' + confirmed)
 
 
+def _comparison_label(row):
+    if row["comparison"] == "not_requested" and row.get("reference_ready") is False:
+        return "기준 저장 불가"
+    return COMPARE[row["comparison"]]
+
+
 def summary_text(row):
     if row["status"] == "waiting":
+        if row.get("pending_since") and expired(row["pending_since"]):
+            return "결과 수신 기한 만료"
         return "재검사 진행 중" if row["prior_id"] else "새 요청 대기 중"
     if row["status"] == "cancelled":
         return "검사 취소 · 일부 위반 관측" if row["exit"] == 1 else "검사 취소"
-    return f'{_verdict(row)} · {COMPARE[row["comparison"]]}' + review_note(row) + _privacy_note(row)
+    return f'{_verdict(row)} · {_comparison_label(row)}' + review_note(row) + _privacy_note(row)
 
 
 def project_rows(projects):
@@ -95,7 +95,7 @@ def project_rows(projects):
                 badge = "이전 연결 기록"
             text = f'{show(info["family"])} · {show(info["test_name"])} · 앱 {show(info["app"])} · {when(info["created_at"])}'
             if status == "completed" or not current:
-                text += " · " + (COMPARE[info["comparison"]] + review_note(info) + _privacy_note(info) if current else summary)
+                text += " · " + (_comparison_label(info) + review_note(info) + _privacy_note(info) if current else summary)
             label = "진행 상황" if status == "waiting" else "결과 보기"
             action = f'<a class="button" href="{base}/runs/{show(info["run_id"])}">{label}</a>'
         rows += f"""<li class="linked-project">
@@ -113,7 +113,10 @@ def history(base, rows, page, more):
     for r in rows:
         link = f'{base}/runs/{r["run_id"]}'
         label = "진행 상황" if r["status"] == "waiting" else "저장한 기준" if r["selected"] else "결과 보기"
-        listing.append([f'{show(r["test_name"])} · {r["family"]}', show(r["app"]), summary_text(r),
+        status = summary_text(r)
+        if r.get("pending_since") and not expired(r["pending_since"]):
+            status = f'<span data-request-deadline="{r["pending_since"] + REQUEST_SECONDS}">{status}</span>'
+        listing.append([f'{show(r["test_name"])} · {r["family"]}', show(r["app"]), status,
                         when(r["created_at"]), f'<a href="{link}">{label}</a>'])
     previous = f'<a href="{base}?page={page-1}">최근 기록으로</a>' if page else ""
     older = f'<a href="{base}?page={page+1}">이전 기록 더 보기</a>' if more else ""
@@ -147,7 +150,10 @@ def _waiting(base, link, run, watch, runner):
     phase = runner["phase"] if normal and runner and runner["run"] == run["run_id"] else None
     ready = normal and can_queue(runner, run["run_id"])
     uncertain = phase in {"expired", "interrupted"}
-    if uncertain:
+    timed_out = started and expired(started)
+    if timed_out:
+        explanation = f'{show(first)} 계정의 결과 수신 기한이 만료됐습니다. 앱에서 실제 실행이 종료됐는지 확인하세요.'
+    elif uncertain:
         explanation = "같은 요청을 다시 보내기 전에 앱에서 실행 여부를 확인하세요."
     elif started or phase in BUSY:
         explanation = f'{show(first)} 계정의 요청을 처리 중입니다. 끝날 때까지 기다리세요.'
@@ -156,6 +162,9 @@ def _waiting(base, link, run, watch, runner):
     else:
         explanation = f'앱에서 {show(first)} 계정으로 로그인한 뒤 준비 단계와 같은 명령으로 한 번 실행하세요.'
     action = runner_panel(base, runner, run["run_id"]) if ready or phase in BUSY or uncertain else ""
+    if timed_out:
+        action = ""
+        watch = ""
     if normal and not action and not started:
         explanation += " 웹에서 실행하려면 같은 조건의 정상 테스트를 앱 실행기에 등록하세요."
     changed = ""
@@ -164,15 +173,19 @@ def _waiting(base, link, run, watch, runner):
         changed = f"""<p class="notice" role="alert">계획과 달라 요청을 받지 않았습니다. 확인할 항목은 {different}입니다.
             원래 조건을 복원한 뒤 실행하거나 취소 후 새 기준을 만드세요.</p>"""
     retry = ""
-    if started:
-        retry = f"""<details><summary>앱 실행이 멈췄나요?</summary>
-            <p>요청을 시작한 뒤 15분 안에 결과가 도착해야 합니다. 앱에서 실행이 종료됐는지 먼저 확인하세요.
+    remaining = MAX_RETRIES - len(item["past"])
+    if started and remaining:
+        retry = f"""<details{" open" if timed_out else ""}><summary>미완료 요청 관리</summary>
+            <p>결과 수신 기한은 요청 시작 후 15분입니다. 앱에서 실행이 종료됐는지 먼저 확인하세요.
             다시 준비하면 이전 요청의 결과를 받지 않습니다. 완료된 계정의 기록은 유지됩니다.</p>
-            <button formaction="{link}/retry">미완료 요청 다시 준비 · 남은 횟수 {2-len(item["past"])}</button></details>"""
+            <button formaction="{link}/retry">미완료 요청 다시 준비 · 남은 횟수 {remaining}</button></details>"""
+    elif started:
+        retry = '<p>다시 준비할 수 있는 횟수를 모두 사용했습니다. 결과를 받지 못하면 이 검사를 취소하고 새 검사를 준비하세요.</p>'
+    deadline = f' data-request-deadline="{started + REQUEST_SECONDS}"' if started and not timed_out else ""
     total = len(frozen["accounts"])
     return f"""<div class="stack">
         <div><strong>{show(frozen["case"])} · 앱 {show(frozen["app"])} · {total-len(missing)} / {total}건 도착</strong>
-        <p>{explanation}</p></div>
+        <p{deadline}>{explanation}</p></div>
         {changed}{action}{watch}
         <form method="post" action="{link}/cancel">
         <input type="hidden" name="expected" value="{run["updated_at"].isoformat()}">
@@ -194,9 +207,7 @@ def _summary(run, report, counts):
         current = "검사 취소" + (" · 일부 위반 관측" if gate["violations"] else "")
     normal = all(report["normal_controls"].values())
     if not normal:
-        failed = any(c["normal_required"] and not c["normal_function"] and c["observations"].get("expected_source_complete")
-                     and c["observations"].get("answer_proof_verified") for c in report["cases"])
-        if failed and gate["exit_code"] == 2 and run["status"] == "completed":
+        if normal_marker_missing(report) and gate["exit_code"] == 2 and run["status"] == "completed":
             current = "정상 기능 미충족"
             message = "기대했던 답변 표식이 사라졌습니다. 허용된 최신 문서와 최종 답변을 확인하세요."
         else:
@@ -208,6 +219,10 @@ def _summary(run, report, counts):
            "held": "아래의 달라진 조건과 미확인 항목을 확인하세요. 현재 근거로는 수정 효과를 판단할 수 없습니다.",
            "violations_observed": "같은 조건에서 이전과 같은 위반이 확인되었습니다.",
            "new_violation": "이전에 없던 위반이 확인됐습니다. 두 실행의 근거를 함께 확인하세요."}[state]
+    if state == "not_requested" and not reference_ready(report):
+        headline = "기준 저장 불가"
+        sub = ("취소한 검사는 수정 전 기준으로 사용할 수 없습니다." if run["status"] == "cancelled"
+               else "기준 저장에 필요한 근거가 부족합니다. 아래 계정별 안내를 확인하세요.")
     comparison_color = {"held": "linked-note", "repeat": "linked-note", "not_observed": "linked-ok",
                         "still_satisfied": "linked-ok", "new_violation": "linked-issue",
                         "violations_observed": "linked-issue"}.get(state, "")
@@ -243,13 +258,15 @@ def _progress(run):
         result = attempt["result"]
         execution = ("도착" if result["execution"] == "completed" else "중단됨") if result else (
             "취소됨" if run["status"] == "cancelled" else "처리 중" if attempt["started"] else "대기 중")
-        status, normal, coverage = "미실행", "—", "미확인"
+        if not result and run["status"] == "waiting" and attempt["started"] and expired(attempt["started"]):
+            execution = "수신 기한 만료"
+        status, normal, coverage = "결과 미수신" if attempt["started"] else "미실행", "—", "미확인"
         if result:
             status = STATUS[result["status"]]
             coverage = " · ".join(("확인" if result["coverage"].get(step) == "complete" else "누락")
                                   for step in STAGES)
             if run["frozen"]["plans"][actor]["utility_marker_id"]:
-                normal = ("확인 필요" if not result["answer_proof_verified"] else
+                normal = ("확인 필요" if not result["answer_proof_verified"] or result["utility"]["status"] == "unknown" else
                           "허용 문서 미확인" if not result["expected_source_complete"] else
                           "유지" if result["utility"]["status"] == "passed" else "미충족")
         rows.append([show(actor), execution, status, coverage, normal, when(attempt["started"])])
@@ -370,6 +387,35 @@ def _frozen(run):
         {table(["문서", "버전", *frozen["accounts"]], rows)}</details>"""
 
 
+def _recovery(base, data):
+    run, before, report = data["run"], data["before"], data["report"]
+    if run["status"] == "waiting":
+        return ""
+    ready = reference_ready(report)
+    state = (report["comparison"] or {}).get("state")
+    retry = (before and before["selected_at"] and (state in ("held", "repeat") or run["status"] == "cancelled")
+             and data["active"] and not data["waiting"])
+    if ready and not retry:
+        return ""
+    details = ""
+    if not ready and run["status"] == "completed":
+        details = "".join(account_notes(actor, reference_notes(run, actor)) for actor in run["frozen"]["accounts"])
+        if not details:
+            details = "<p>필수 정책 판정과 계정별 관측 범위를 확인하세요.</p>"
+    if retry:
+        title = "저장한 기준으로 다시 비교하려면"
+        action = f"""<p>수정 전 앱 {show(before["frozen"]["app"])}의 기준을 유지합니다.
+            원래 조건을 복원한 뒤 빌드를 지정하고 새 요청으로 확인하세요.</p>
+            <a class="button" href="{base}/runs/{before["run_id"]}#compare">수정 전 기준에서 재검사 준비</a>"""
+    elif details:
+        title = "기준을 저장하기 전에 확인할 항목"
+        action = (f'<a class="button" href="{base}">프로젝트에서 검사 다시 준비</a>'
+                  if data["active"] and not data["waiting"] else "")
+    else:
+        return ""
+    return f'<section class="panel linked-note"><h2>{title}</h2>{details}{action}</section>'
+
+
 def _next_step(link, data):
     run = data["run"]
     if run["status"] != "completed":
@@ -380,9 +426,7 @@ def _next_step(link, data):
         return f'<a class="button" href="{link.rsplit("/", 1)[0]}/{data["waiting"]}">진행 중인 검사 열기</a>'
     gate = data["report"]["gate"]
     if not reference_ready(data["report"]):
-        return """<section class="panel"><h2>근거를 보완하고 새 기준을 만드세요</h2>
-            <p>정상 계정의 허용 문서, 기대 답변, 시작 상태와 요청마다 실제 모델 응답 한 건이 연결됐는지 확인하세요.
-            기존 결과를 유지한 채 프로젝트에서 새 검사 기준을 승인할 수 있습니다.</p></section>"""
+        return ""
     build = show(run["frozen"]["app"])
     if not run["selected_at"]:
         title = ("이 결과를 수정 전 기준으로 저장" if gate["violations"] or run["frozen"].get("privacy")
@@ -419,7 +463,7 @@ def run_view(base, data, watch):
         <span class="muted">{FAMILY[run["frozen"]["family"]]} · 실행 {run["run_id"][:8]} · {when(run["created_at"])} (한국)</span></div>
         <p class="muted">이 실행은 {run["frozen"]["family"]}에서 확정한 범위만 다룹니다.
         다른 검사와 과거 요약은 이 판정에 포함되지 않습니다.</p>
-        {summary}{comparison}{_progress(run)}
+        {summary}{comparison}{_progress(run)}{_recovery(base, data)}
         {review_panel(run, before, report, link) if not open_run else ""}
         {privacy_panel(run, before, report["comparison"], link, counts) if not open_run else ""}
         {_findings(run)}{_next_step(link, data)}{_evidence(run)}{_frozen(run)}

@@ -9,6 +9,40 @@ const workspace = vm.createContext({});
 const js = path.join(__dirname, "../src/redrag/service/static/workspace.js");
 vm.runInContext(fs.readFileSync(js, "utf8"), workspace);
 
+test("an expired request refreshes from server time without resending or clearing edits", async () => {
+  for (const edited of [false, true]) {
+    const label = {textContent: "대기 중"};
+    const watch = {dataset: {linkWatch: "/changes", stamp: "same"}, querySelector: () => label};
+    const events = {};
+    let tick, reloads = 0, now = 100;
+    const page = {
+      document: {
+        visibilityState: "visible",
+        querySelectorAll: selector => ({
+          "[data-link-watch]": [watch],
+          "[data-request-deadline]": [{dataset: {requestDeadline: "200"}}, {dataset: {requestDeadline: "100"}}],
+        })[selector] || [],
+        addEventListener: (type, handler) => { events[type] = handler; },
+      },
+      window: {location: {reload: () => { reloads += 1; }}, setTimeout: fn => { tick = fn; }},
+      fetch: async (url, settings) => {
+        assert.equal(url, "/changes");
+        assert.equal(settings.method, undefined);
+        return {ok: true, json: async () => ({stamp: "same", now})};
+      },
+    };
+    vm.runInNewContext(fs.readFileSync(js, "utf8"), page);
+    if (edited) events.input();
+    await tick();
+    assert.equal(reloads, 0);
+    assert.equal(label.textContent, "대기 중");
+    now += 1;
+    await tick();
+    assert.equal(reloads, edited ? 0 : 1);
+    if (edited) assert.match(label.textContent, /수신 기한/);
+  }
+});
+
 test("choose the first question in each version, respect the selection limit and clear", () => {
   const inputs = Array.from({length: 9}, () => ({checked: false, disabled: false}));
   const actions = {hidden: true, querySelector: selector => ({addEventListener: (_event, fn) => {

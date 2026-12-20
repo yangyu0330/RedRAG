@@ -15,6 +15,16 @@ def reference_ready(report):
                 and all(c["observations"].get("model_attempt_inventory") == 1 for c in report["cases"]))
 
 
+def normal_marker_missing(report):
+    """Avoid attributing an incomplete observation or a missing document to a bad answer."""
+    return any(
+        case["normal_required"] and case["normal_function"] is False and case["execution"] == "completed"
+        and case["observations"].get("expected_source_complete") and case["observations"].get("answer_proof_verified")
+        and all(case["coverage"].get(stage) == "complete" for stage in case["required_boundaries"])
+        for case in report["cases"]
+    )
+
+
 def _deviations(report):
     return {(f.get("identity_id"), f.get("doc_id"), f.get("version"), f.get("boundary"), f.get("chunk_id"))
             for case in report["cases"] for f in case["findings"]}

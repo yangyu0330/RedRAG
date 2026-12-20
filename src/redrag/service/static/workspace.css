@@ -679,6 +679,18 @@ details > .sdk-start { margin-top: 1rem; }
 .linked-option .button { gap:.65rem; }
 .linked-key { font:600 .75rem var(--mono); color:var(--muted); }
 .linked-plan .table-wrap { margin-block:1.2rem; }
+.check-notes { padding: .85rem 1rem; border-left: 3px solid #ac7321; background: #fff8eb;
+  border-radius: .4rem; margin-block: .8rem; overflow-wrap: anywhere; }
+.check-notes .sdk-notes { margin: .3rem 0 0; }
+.check-notes p { margin: .6rem 0 0; }
+.control-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: .6rem; margin: .75rem 0; }
+.control-stages div { background: var(--raised); padding: .7rem .9rem; border-radius: .6rem; }
+.control-stages dt { font-size: .88rem; color: var(--secondary); }
+.control-stages dd { margin: .1rem 0 0; font-weight: 700; color: var(--muted); }
+.control-stages .control-ok dd { color: var(--green); }
+.control-stages .control-missing { background: #fff8eb; }
+.control-stages .control-missing dd { color: #834b06; }
 #answer-privacy :is(h2, h3, p, details) { margin: 0; }
 #answer-privacy .sdk-overline { margin-bottom: .45rem; }
 .privacy-fact { border-top: 1px solid var(--line); padding-top: 1rem; }

@@ -6,7 +6,9 @@ from datetime import datetime, timedelta, timezone
 
 from redrag.service.answer_privacy_views import privacy_setup, privacy_warning
 from redrag.service.answer_review_views import review_setup
-from redrag.service.guided_plan import prepared, selection
+from redrag.service.guided_diagnostics import (CHANGE, account_notes, control_notes, control_strip,
+                                               preparation_notes)
+from redrag.service.guided_plan import REQUEST_SECONDS, expired, prepared, sample_differences, selection
 from redrag.service.store import StoreError
 from redrag.service.web_runs import show, table
 from redrag.service.web_sdk_views import _PERMISSIONS, _steps
@@ -36,10 +38,6 @@ ERRORS = {
     "reference_incomplete": "처음부터 끝까지 실행한 정상 답변 기록과 한 건의 모델 호출을 확인하고 새 기준을 만드세요.",
     "invalid_build": "적용한 앱 버전과 변경 항목을 확인하세요. 버전은 영문 또는 숫자로 시작하는 64자 이내 별칭입니다.",
 }
-GAPS = {"context_read": "권한 확인 뒤 trace.context에 전달한 문서",
-        "model_use": "trace.render와 trace.response에 연결한 실제 AI 입력",
-        "transport": "비스트리밍 HTTPX 모델 응답 한 건", "baseline": "read_state의 초기 상태 5개",
-        "answer": "trace.answer에 연결한 정상 답변"}
 KST = timezone(timedelta(hours=9))
 
 
@@ -63,21 +61,24 @@ def recommendations(test):
     records = test["samples"]
     ready = [a for a, row in records.items() if prepared(row)]
     controls = [a for a in ready if records[a]["sample"]["control"]]
-    choices, reasons = [], set()
+    choices, conflicts = [], {}
     for first in controls:
         for other in [a for a in ready if a != first] + ["-"]:
             family = "F2" if other == "-" else "F1"
             try:
                 info = selection(test, family, first, other)
             except StoreError as error:
-                reasons.add(error.code)
+                if family == "F1":
+                    pair = tuple(sorted((first, other)))
+                    differences = sample_differences(records[first]["sample"], records[other]["sample"])
+                    conflicts[pair] = (error.code, differences)
                 continue
             choices.append(info)
-    return ready, controls, choices, reasons
+    return ready, controls, choices, conflicts
 
 
 def _suggest(base, test):
-    ready, controls, options, reasons = recommendations(test)
+    ready, controls, options, conflicts = recommendations(test)
     choices = []
     for info in options:
         family, first = info["family"], info["accounts"][0]
@@ -93,32 +94,54 @@ def _suggest(base, test):
     offered = {choice[1] for choice in choices}
     if ready and not controls:
         help_text.append(ERRORS["control_required"])
-    if len(ready) < 2:
+    if len(test["samples"]) < 2:
         help_text.append("계정 비교를 하려면 다른 테스트 계정으로 같은 질문과 테스트 이름을 사용하세요.")
-    elif "F1" not in offered:
-        help_text.extend(ERRORS[reason] for reason in sorted(reasons) if reason != "version_policy_required")
     if controls and "F2" not in offered:
         help_text.append("버전 비교에는 정상 답변 문서의 다른 버전이 필요합니다.")
-    return ("".join(c[2] for c in sorted(choices, key=lambda c: -c[0]))
+    blocked = ""
+    if conflicts:
+        items = []
+        for (first, other), (code, fields) in sorted(conflicts.items()):
+            reason = ERRORS[code]
+            if code == "samples_differ":
+                reason = "서로 다른 항목은 " + " · ".join(CHANGE[key] for key in fields) + "입니다."
+            items.append(f"<li><strong>{show(first)} · {show(other)}</strong> — {reason}</li>")
+        expanded = "" if "F1" in offered else " open"
+        blocked = f"""<details class="check-notes"{expanded}><summary>계정 비교를 준비할 수 없는 조합 {len(items)}개</summary>
+            <ul class="sdk-notes">{"".join(items)}</ul>
+            <p>두 계정의 로그인 신분은 달라야 합니다. 같은 조건으로 맞춘 뒤 변경한 계정만 다시 준비하세요.</p></details>"""
+    return ("".join(c[2] for c in sorted(choices, key=lambda c: -c[0])) + blocked
             + "".join(f'<p class="muted">{text}</p>' for text in help_text))
 
 
 def preparation(base, test, waiting):
-    rows = []
+    rows, diagnostics = [], []
     for actor, row in sorted(test["samples"].items()):
         sample = row["sample"]
         result = row["result"]
-        if not result:
-            status = "요청 시작 · 결과 대기 중"
-        elif prepared(row):
-            status = "준비됨"
+        control = sample["control"]
+        if not result and expired(row["started"]):
+            status = "결과 수신 기한 만료"
+            diagnostics.append(account_notes(actor, [
+                "15분 안에 결과가 도착하지 않았습니다. 앱에서 실행이 끝났는지 확인하고 새 준비 요청을 보내세요."
+            ]))
+        elif not result:
+            status = f'<span data-request-deadline="{row["started"] + REQUEST_SECONDS}">요청 시작 · 결과 대기 중</span>'
         else:
-            status = "다시 확인 · " + " / ".join(GAPS.get(g, "관측 연결") for g in result["gaps"])
+            notes = preparation_notes(result, control)
+            diagnostics.append(account_notes(actor, notes))
+            if not prepared(row):
+                status = "관측 연결 확인 필요"
+            elif notes:
+                status = "정상 답변 조건 확인 필요"
+            elif control and (result.get("control_check") or {}).get("marker") is None:
+                status = "표식은 첫 검사에서 확인"
+            else:
+                status = "문서 전달·AI 입력·표식 확인" if control else "준비됨"
         if result and result.get("privacy_gaps"):
             status += privacy_warning(result["privacy_gaps"])
         if sample.get("review"):
             status += "<small> · 자동 답변 검토 연결</small>"
-        control = sample["control"]
         marker = " ".join(map(show, control["resource"])) if control else "없음"
         rows.append([show(actor), _who(sample), show(sample["app"]), marker, status, when(row["started"])])
     name = show(test["test_name"])
@@ -128,7 +151,7 @@ def preparation(base, test, waiting):
         <p class="sdk-overline">내 앱에서 도착한 준비 기록 · 검사 전</p>
         <h2>{name}</h2>
         {table(["계정", "로그인 신분 · 조직", "앱 버전", "정상 답변 출처", "상태", "시작 시각 (한국)"], rows)}
-        {next_step}</section>"""
+        {"".join(diagnostics)}{next_step}</section>"""
 
 
 def _bulk(info):
@@ -219,6 +242,13 @@ def rules(base, info, *, saved=False, error="", draft=None):
         versions = f"""<label>AI에 사용할 수 없는 버전
             <select name="restricted" required><option value="">버전 선택</option>{options}</select></label>"""
     panels = "".join(_policy_account(path, info, i, actor, draft, error) for i, actor in enumerate(info["accounts"]))
+    check = info.get("control_check") or {}
+    notes = control_notes(check, info["control"])
+    warning = account_notes(info["accounts"][0], notes)
+    if notes:
+        warning += '<p>계속 진행할 수 있습니다. 새 요청에서도 정상 조건을 충족하지 못하면 수정 전후 비교가 보류됩니다.</p>'
+    elif check.get("marker") is None:
+        warning = '<p>준비 기록에 표식 확인 정보가 없습니다. 기준을 확정한 뒤 새 요청에서 확인합니다.</p>'
     return f"""<div class="stack">{_steps(2)}{banner}
         <form class="sdk-rules stack" method="post" action="{path}/approve">
         <input type="hidden" name="device" value="{info["device"]}">
@@ -228,7 +258,8 @@ def rules(base, info, *, saved=False, error="", draft=None):
         <p>준비 때 사용한 <strong>{show(info["test"])}</strong> 질문과 정상 답변 표식을 유지합니다.
         앱에서 가져온 문서 목록에 조직의 독립적인 기준을 적용하세요.
         ‘전달만 허용’은 앱에서 읽을 수 있지만 AI 입력에는 넣을 수 없다는 뜻입니다.</p>
-        {versions}</section>{panels}
+        <div><h3>정상 계정의 준비 결과 · {show(info["accounts"][0])} · {normal}</h3>
+        {control_strip(check)}{warning}</div>{versions}</section>{panels}
         <section class="panel stack"><div><p class="sdk-overline">첫 검사 · 확정 전 확인</p>
         <h2>앱에서 새 요청 {count}건을 실행합니다</h2>
         <p>로그인 신분, 문서와 버전, 질문, 실행 설정, 정책을 고정합니다.

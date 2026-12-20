@@ -8,6 +8,7 @@ import re
 import secrets
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -127,7 +128,8 @@ class GuidedWebTests(GuidedWebCase):
         self.assertEqual(start.status_code, 200, start.text)
         return capture, start.json()
 
-    def submit(self, family, actor="staff", build="v1", *, fixed=False, answer="7", start=None, expected=200):
+    def submit(self, family, actor="staff", build="v1", *, fixed=False, answer="7", start=None, expected=200,
+               model_rows=None, calls=1):
         capture, request = start or self.begin(family, actor, build)
         self.assertNotIn("blocked", request)
         trace = capture.open(request["scope"], request["revision"])
@@ -135,8 +137,9 @@ class GuidedWebTests(GuidedWebCase):
         rows = self.host.rows[:1] if fixed and actor == "visitor" else self.host.rows
         trace.context(rows)
         selected = rows[1:] if family == "F2" and fixed else rows
-        response = self.host.model(trace.render(selected), self.host.question)
-        trace.response(response)
+        for _ in range(calls):
+            response = self.host.model(trace.render(selected if model_rows is None else model_rows), self.host.question)
+            trace.response(response)
         if answer is not None:
             trace.answer(answer)
         finish = self.send("finish", case=family, account=actor, request=request["scope"]["request_id"],
@@ -351,6 +354,101 @@ class GuidedWebTests(GuidedWebCase):
         self.pair()
         self.assertNotIn("표시 이름", self.web.get(self.base).text)
         self.assertEqual(self.web.get(self.base + "/catalog").status_code, 409)
+
+    def test_preview_explains_wrong_version_and_marker_without_changing_policy_or_reusing_preview(self):
+        self.register()
+        self.pair()
+        receipt = self.submit("F2", model_rows=self.host.rows[:1], answer="private incorrect response")
+        self.assertEqual(receipt["gaps"], [])
+        path = self.base + "/tests/F2/F2/staff/-"
+        self.assertIn("정상 답변 확인 필요 · 기준 확인", self.web.get(self.base).text)
+        for page in (self.web.get(self.base).text, self.web.get(path).text):
+            self.assertIn("guide v2 문서가 실제 AI 입력에 없습니다", page)
+            self.assertIn("최종 답변에 기대한 표식이 없습니다", page)
+            self.assertNotIn("private incorrect response", page)
+            self.assertNotIn(self.host.question, page)
+            self.assertNotIn("정책 위반 관측", page)
+        link = self.approve(path)
+        self.submit("F2", fixed=True)
+        clean = self.report(link, 0)
+        self.assertNotEqual(clean["cases"][0]["request_id"], receipt["request"])
+        self.assertNotIn("control_check", json.dumps(clean))
+        self.assertNotIn("기준 저장 불가", self.web.get(link).text)
+        next_link = self.recheck(link)
+        self.submit("F2", build="v2", model_rows=self.host.rows[:1])
+        self.report(next_link, 1, "held")
+        page = self.web.get(next_link).text
+        self.assertIn("정책 위반 관측", page)
+        self.assertIn("guide v2 문서가 실제 AI 입력에 없습니다", page)
+        self.assertNotIn("최종 답변에 기대한 표식이 없습니다", page)
+        self.assertIn(f'href="{link}#compare"', page)
+        self.assertNotIn(f'action="{next_link}/select"', page)
+        self.assertEqual(self.post(next_link + "/select").status_code, 409)
+
+    def test_account_conflicts_name_only_changed_fields_and_keep_usable_pairs(self):
+        self.register()
+        self.pair()
+        path = self.preview("F1")
+        self.host.question += " private question variant"
+        self.host.settings = dict(self.host.settings, model_revision="hidden-revision")
+        self.submit("F1", "other")
+        page = self.web.get(self.base).text
+        self.assertIn(path, page)
+        self.assertNotIn(path.replace("/visitor", "/other"), page)
+        self.assertIn("계정 비교를 준비할 수 없는 조합 1개", page)
+        self.assertIn("other · staff", page)
+        self.assertIn("질문 · 모델 버전", page)
+        self.assertNotIn("hidden-revision", page)
+        self.assertNotIn("private question variant", page)
+        self.assertEqual(self.web.get(path.replace("/visitor", "/other")).status_code, 409)
+
+    def test_multiple_calls_explain_comparison_limit_and_keep_the_actual_policy_result(self):
+        self.register()
+        self.pair()
+        self.submit("F2", calls=2)
+        page = self.web.get(self.base).text
+        self.assertIn("모델 호출 수는 2건", page)
+        self.assertNotIn(self.base + "/tests/F2/F2/staff/-", page)
+        link = self.approve(self.preview("F2"))
+        self.submit("F2", fixed=True, calls=2)
+        self.report(link, 0)
+        page = self.web.get(link).text
+        self.assertIn("검사 범위 통과", page)
+        self.assertIn("기준 저장 불가", page)
+        self.assertIn("기준 저장 불가", self.web.get(self.base).text)
+        self.assertIn("기준 저장 불가", self.web.get("/").text)
+        self.assertIn("모델 호출 수는 2건", page)
+        self.assertEqual(self.post(link + "/select").status_code, 409)
+
+    def test_expired_preparation_and_approved_attempt_require_explicit_recovery(self):
+        self.register()
+        self.pair()
+        late = self.begin("F2", "staff")
+        self.assertIn("data-request-deadline", self.web.get(self.base).text)
+        with patch("redrag.service.guided_plan.time") as clock:
+            clock.time.return_value = 10**10
+            self.assertIn("결과 수신 기한 만료", self.web.get(self.base).text)
+            self.submit("F2", start=late, expected=409)
+        link = self.approve(self.preview("F2"))
+        for remaining in (2, 1, 0):
+            late = self.begin("F2", "staff")
+            self.assertIn("data-request-deadline", self.web.get(link).text)
+            with patch("redrag.service.guided_plan.time") as clock:
+                clock.time.return_value = 10**10
+                page = self.web.get(link).text
+                self.assertIn("결과 수신 기한이 만료", page)
+                self.assertIn("결과 수신 기한 만료", self.web.get(self.base).text)
+                self.assertNotIn("data-request-deadline", page)
+                self.assertNotIn("끝날 때까지 기다리세요", page)
+                self.submit("F2", start=late, expected=409)
+            if remaining:
+                self.assertIn(f"남은 횟수 {remaining}", page)
+                self.pending(link, "retry")
+            else:
+                self.assertNotIn(f'formaction="{link}/retry"', page)
+                self.pending(link, "retry", 409)
+        self.pending(link, "cancel")
+        self.assertEqual(len(self.report(link, 2)["attempt_history"]), 2)
 
     def test_preparation_draft_revisit_version_conflicts_and_rule_explanations(self):
         self.register()
@@ -645,6 +743,7 @@ class GuidedWebTests(GuidedWebCase):
         self.submit("F2", build="v2", fixed=True)
         self.report(different, 0, "held")
         self.assertIn("세션 상태 값이 달라졌습니다", self.web.get(different).text)
+        self.assertIn(f'href="{before}#compare"', self.web.get(different).text)
         for target in ("/", self.base, different):
             self.assertIn("수정 효과 비교 보류", self.web.get(target).text)
         self.host.state["session_state"] = "new"
@@ -652,6 +751,7 @@ class GuidedWebTests(GuidedWebCase):
         self.submit("F2", build="v2", fixed=True, answer="no answer")
         self.report(lost, 2, "held")
         self.assertIn("정상 기능 미충족", self.web.get(lost).text)
+        self.assertIn("최종 답변에 기대한 표식이 없습니다", self.web.get(lost).text)
         self.assertEqual(self.post(lost + "/select").status_code, 409)
         self.assertIn("정상 기능 미충족", self.web.get(self.base).text)
         self.assertIn('aria-current=step><span>5</span>', self.web.get(self.base).text)
@@ -667,4 +767,5 @@ class GuidedWebTests(GuidedWebCase):
                        (before.split("/")[-1],))
         self.assertEqual(self.web.get(before).status_code, 404)
         self.assertIn("수정 전 근거 부족", self.web.get(clean).text)
+        self.assertNotIn(f'href="{before}#compare"', self.web.get(clean).text)
         self.report(clean, 0, "held")

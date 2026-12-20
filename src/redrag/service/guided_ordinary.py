@@ -7,13 +7,13 @@ interruption needs a fresh decision in the browser, never an automatic retry.
 from __future__ import annotations
 
 import re
-import time
 
 from psycopg.types.json import Jsonb
 
 from redrag.core.provenance import digest
 from redrag.sdk.ledger import identifier
 from redrag.sdk.ordinary import offer
+from redrag.service.guided_plan import expired
 from redrag.service.store import StoreError, _new_id
 
 
@@ -140,7 +140,7 @@ def _target(item, test, run):
         return digest(["run", run["run_id"], attempt["request"]["scope"]["request_id"]])
     samples = test["samples"] if test else {}
     record = samples.get(item["account"])
-    if record and not record["result"] and time.time() - record["started"] <= 900:
+    if record and not record["result"] and not expired(record["started"]):
         return None
     if not record and len(samples) >= 8:
         return None

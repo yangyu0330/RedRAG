@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
@@ -276,7 +278,7 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
 
     @router.get("/changes")
     def changes(project_id: str, user: str = Depends(require_user)):
-        return {"stamp": guided.stamp(user, project_id)}
+        return {"stamp": guided.stamp(user, project_id), "now": int(time.time())}
 
     @router.get("/catalog")
     @router.post("/catalog")

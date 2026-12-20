@@ -135,10 +135,13 @@ function initWorkspace() {
         try {
           const response = await fetch(node.dataset.linkWatch, {mode:"same-origin", redirect:"error", cache:"no-store"});
           if (!response.ok) throw new Error();
-          const {stamp} = await response.json();
-          if (stamp && stamp !== node.dataset.stamp) {
+          const {stamp, now} = await response.json();
+          const expired = Array.from(document.querySelectorAll("[data-request-deadline]"))
+            .some(item => now > Number(item.dataset.requestDeadline));
+          if (expired || (stamp && stamp !== node.dataset.stamp)) {
             if (!edited) { window.location.reload(); return; }
-            label.textContent = "새 기록이 도착했습니다. 입력을 마치고 새로고침하세요.";
+            label.textContent = expired ? "결과 수신 기한이 지났습니다. 입력을 마치고 새로고침하세요."
+                                        : "새 기록이 도착했습니다. 입력을 마치고 새로고침하세요.";
             return;
           }
           if (label.textContent !== waiting) label.textContent = waiting;

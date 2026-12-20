@@ -16,7 +16,7 @@ from redrag.core.evidence import SCOPE_KEYS, VERSION_KEYS
 from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS, _plan_fingerprint
 from redrag.core.provenance import (ObservationProfile, ProvenanceError, _hash, canonical, digest,
                                     normalize_envelope, verify_observation)
-from redrag.core.source_answer import load_answer_public_key
+from redrag.core.source_answer import PREVIEW_MARKER, load_answer_public_key
 from redrag.core.source_comparison import verify_start
 from redrag.sdk.ledger import identifier
 from redrag.sdk.observation import ADAPTER
@@ -136,6 +136,26 @@ def _project_review(review, verified):
     return review
 
 
+def _preview_control(control, facts, answer, received):
+    """Only a complete stage can confirm absence. Older SDKs do not report a match."""
+    if answer is not None and (
+        not control or not received or type(answer) is not dict or set(answer) != {"format", "matched"}
+        or answer["format"] != PREVIEW_MARKER or type(answer["matched"]) is not bool
+    ):
+        raise StoreError("invalid_assertion")
+    if not control:
+        return None
+    doc, version = control["resource"]
+    reached = {row["boundary"] for row in facts["facts"]
+               if (row["doc_id"], row["version"]) == (doc, version)}
+    check = {"marker": answer["matched"] if answer and facts["closed"] else None}
+    for stage, status in facts["coverage"].items():
+        check[stage] = True if stage in reached else None
+        if stage not in reached and status == "complete":
+            check[stage] = False
+    return check
+
+
 def evaluate_packet(sample, request, packet, key, public, frozen=None):
     """Never use a client verdict. Retain only normalized, server-evaluated facts."""
     checked_sample(request["scope"]["project_id"], sample)
@@ -169,10 +189,14 @@ def evaluate_packet(sample, request, packet, key, public, frozen=None):
             gaps.append("transport")
         if not verify_start(start, scope, key, envelope):
             gaps.append("baseline")
-        if sample["control"] and not packet["assertion"]["body"]["answer_received"]:
+        received = packet["assertion"]["body"]["answer_received"]
+        if sample["control"] and not received:
             gaps.append("answer")
         preview = {"status": "PREVIEW", "gaps": gaps, "coverage": facts["coverage"],
                    "model_attempt_inventory": facts["model_attempt_inventory"]}
+        control = _preview_control(sample["control"], facts, answer, received)
+        if control:
+            preview["control_check"] = control
         # Surface setup problems without reusing any preview classification as a verdict.
         if "privacy" in sample:
             preview["privacy_gaps"] = sorted({row["meaning"] for row in packet["privacy"]
@@ -183,6 +207,8 @@ def evaluate_packet(sample, request, packet, key, public, frozen=None):
                                             fields=info.get("fields", {}).get("execution"),
                                             prose=info.get("prose", {}).get("state"))
         return preview
+    if isinstance(answer, dict) and answer.get("format") == PREVIEW_MARKER:
+        raise StoreError("invalid_assertion")
     plan = frozen["plans"][sample["account"]]
     if (scope["case_id"] != plan["case_id"] or scope["target_id"] != frozen["policy"]["target_id"]
             or request["plan"] != _plan_fingerprint(decode_case_plan(plan))):
@@ -192,6 +218,9 @@ def evaluate_packet(sample, request, packet, key, public, frozen=None):
            "evidence": {"observation": envelope, "start_proof": start},
            "access_role": "deny" if plan["case_id"] == "access-deny" else "allow"}
     result = _verify_review(row, key)
+    if result["answer_proof_verified"]:
+        # Utility can fail because the document was absent even when the marker matched.
+        result["answer_marker_matched"] = answer["body"]["matched"]
     if result["baseline_fingerprint"]:
         result["initial_fields"] = start["body"].get("fields", {})
     result["transport"] = packet["assertion"]["body"]["transport"]

@@ -5,11 +5,30 @@ from __future__ import annotations
 from dataclasses import asdict, replace
 import json
 import secrets
+import time
 
 from redrag.core.judge import CasePlan, fingerprint_policy
 from redrag.core.provenance import ObservationProfile, canonical, digest
 from redrag.sdk.observation import ADAPTER
 from redrag.service.store import StoreError, decode_case_plan
+
+
+REQUEST_SECONDS = 15 * 60
+MAX_RETRIES = 2
+
+
+def expired(started):
+    return time.time() > started + REQUEST_SECONDS
+
+
+def sample_differences(first, other):
+    """Return differing field names only, never the value or its fingerprint."""
+    fields = [name for name in ("case", "app", "question", "profile") if first[name] != other[name]]
+    keys = first["settings"].keys() | other["settings"].keys()
+    changed = [key for key in sorted(keys) if first["settings"].get(key) != other["settings"].get(key)]
+    if not changed and first["conditions"] != other["conditions"]:
+        changed.append("conditions")
+    return fields + changed
 
 
 def resources(sample):
@@ -39,7 +58,7 @@ def selection(test, family, first, other):
     if len(samples) == 2:
         if samples[1]["identity"] == sample["identity"]:
             raise StoreError("distinct_accounts_required")
-        if any(sample[k] != samples[1][k] for k in ("profile", "app", "question", "conditions", "settings")):
+        if sample_differences(sample, samples[1]):
             raise StoreError("samples_differ")
     pairs = resources(sample)
     approved = tuple(sample["control"]["resource"])
@@ -54,6 +73,7 @@ def selection(test, family, first, other):
     return dict(test=test["test_name"], family=family, device=test["device_id"], version=str(test["version"]),
                 accounts=accounts, samples=samples, pairs=pairs, binding=binding, draft=draft,
                 control=approved, options=options,
+                control_check=records[first]["result"].get("control_check"),
                 review_status={a: records[a]["result"].get("review_status") for a in accounts},
                 privacy_gaps={a: records[a]["result"].get("privacy_gaps", []) for a in accounts})
 
@@ -85,7 +105,7 @@ def freeze(project, target, revision, family, samples, permissions, restricted=N
     if len(set(accounts)) != len(samples) or len({(s["identity"]["subject_id"], s["identity"]["tenant_id"])
                                                  for s in samples}) != len(samples):
         raise StoreError("distinct_accounts_required")
-    if any(s[k] != sample[k] for s in samples for k in ("case", "profile", "app", "question", "conditions", "settings")):
+    if any(sample_differences(sample, s) for s in samples[1:]):
         raise StoreError("samples_differ")
     if not normal or tuple(normal["resource"]) not in pairs:
         raise StoreError("control_required")

@@ -7,7 +7,9 @@ import unittest
 import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from redrag.core.provenance import digest
 from redrag.core.reporting import junit, validate_report
+from redrag.core.source_answer import PREVIEW_MARKER
 from redrag.sdk import Catalog, LocalError
 from redrag.sdk.linked_capture import Capture, Device
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
@@ -87,6 +89,66 @@ class NormalApp:
 class GuidedEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.app = NormalApp()
+
+    def preview_control(self, context, model, answer="7", *, completed=True):
+        capture = self.app.start("F2", "staff", "v1")
+        request = new_request("p1", "app", capture.sample)
+        trace = capture.open(request["scope"], request["revision"])
+        if context is not None:
+            trace.context(context)
+        if model is not None:
+            trace.response(self.app.model(trace.render(model), self.app.question))
+        if answer is not None:
+            trace.answer(answer)
+        return capture.sample, request, capture.finish(completed, None)
+
+    def test_preparation_separates_missing_observation_absent_version_and_wrong_final_answer(self):
+        rows = self.app.rows
+        for context, model, answer, expected, ready in (
+            (rows, rows, "7", (True, True, True), True),
+            (rows, rows[:1], "7", (True, False, True), True),
+            (rows[:1], rows, "other", (False, True, False), True),
+            (None, rows, "7", (None, True, True), False),
+            (rows, None, "7", (True, None, True), False),
+            (rows, rows, None, (True, True, None), False),
+        ):
+            with self.subTest(expected=expected):
+                data = self.preview_control(context, model, answer)
+                result = self.app.evaluate(*data)
+                self.assertEqual(result["control_check"], dict(zip(("context_read", "model_use", "marker"), expected)))
+                self.assertEqual(not result["gaps"], ready)
+                self.assertEqual(result["status"], "PREVIEW")
+                self.assertNotIn("other", json.dumps(data))
+        interrupted = self.app.evaluate(*self.preview_control(rows, rows, completed=False))
+        self.assertTrue(interrupted["gaps"])
+        self.assertIsNone(interrupted["control_check"]["marker"])
+        visitor = self.app.record("F1", "visitor", False, None)
+        self.assertNotIn("control_check", self.app.evaluate(*visitor))
+
+    def test_preview_marker_is_signed_allowlisted_and_cannot_replace_a_plan_proof(self):
+        def replace_answer(packet, answer):
+            body = dict(packet["assertion"]["body"], answer=digest(answer))
+            return dict(packet, answer_proof=answer,
+                        assertion=self.app.device.sign(b"redrag-linked-request-1\0", body))
+
+        sample, request, packet = self.preview_control(self.app.rows, self.app.rows)
+        hint = packet["answer_proof"]
+        self.assertEqual(hint, {"format": PREVIEW_MARKER, "matched": True})
+        with self.assertRaises(StoreError):
+            self.app.evaluate(sample, request, dict(packet, answer_proof=dict(hint, matched=False)))
+        for bad in (dict(hint, matched=1), dict(hint, text="never keep"), dict(hint, format="unknown")):
+            with self.assertRaises(StoreError):
+                self.app.evaluate(sample, request, replace_answer(packet, bad))
+        old = self.app.evaluate(sample, request, replace_answer(packet, None))
+        self.assertEqual(old["gaps"], [])
+        self.assertIsNone(old["control_check"]["marker"])
+        plan = self.app.plan("F2")
+        sample, request, packet = self.app.record("F2", "staff", True, plan["plans"]["staff"])
+        with self.assertRaises(StoreError):
+            self.app.evaluate(sample, request, replace_answer(packet, hint), plan)
+        missing = self.app.evaluate(sample, request, replace_answer(packet, None), plan)
+        self.assertFalse(missing["answer_proof_verified"])
+        self.assertNotEqual(missing["status"], "PASS")
 
     def test_signed_preview_keeps_text_local(self):
         sample, request, packet = self.app.record("F2", "staff", False, None)

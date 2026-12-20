@@ -19,10 +19,10 @@ from redrag.service import guided_ordinary as ordinary
 from redrag.service import guided_questions as questions
 from redrag.service.admission import require_admission
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
-from redrag.service.guided_plan import NOTES, decisions, freeze, recheck, selection
+from redrag.service.guided_plan import MAX_RETRIES, NOTES, decisions, expired, freeze, recheck, selection
 from redrag.core import answer_review as wire
 from redrag.core.answer_privacy import review_counts, valid_history
-from redrag.service.guided_results import guided_report, reference_ready
+from redrag.service.guided_results import guided_report, normal_marker_missing, reference_ready
 from redrag.service.store import StoreError, _id, _new_id, _token_hash
 
 
@@ -123,14 +123,16 @@ def _report(run, before):
 
 def _summary(db, run):
     report = _report(run, _prior(db, run))
+    pending = next((item["started"] for item in run["attempts"].values()
+                    if item["started"] and not item["result"]), None)
     return {**{k: run[k] for k in ("run_id", "prior_id", "test_name", "device_id", "status",
                                   "created_at", "updated_at")},
             "family": run["frozen"]["family"], "app": run["frozen"]["app"], "selected": bool(run["selected_at"]),
             "exit": report["gate"]["exit_code"],
             "privacy": review_counts(report),
             "answer_review": wire.counts(report),
-            "normal_failed": any(c["normal_required"] and not c["normal_function"] and c["observations"].get("expected_source_complete")
-                                 and c["observations"].get("answer_proof_verified") for c in report["cases"]),
+            "pending_since": pending if run["status"] == "waiting" else None,
+            "normal_failed": normal_marker_missing(report), "reference_ready": reference_ready(report),
             "comparison": (report["comparison"] or {}).get("state", "not_requested")}
 
 
@@ -353,7 +355,7 @@ class GuidedStore:
             records = run["attempts"] if run else test["samples"]
             attempt = records.get(identifier(account))
             if (not attempt or attempt["request"]["scope"]["request_id"] != request_id or attempt["result"]
-                    or not attempt["started"] or time.time() - attempt["started"] > 900):
+                    or not attempt["started"] or expired(attempt["started"])):
                 raise StoreError("request_closed")
             result = evaluate_packet(attempt["sample"], attempt["request"], packet,
                                      _device_key(project, token), device["public_key"],
@@ -492,7 +494,7 @@ class GuidedStore:
                 for actor, item in run["attempts"].items():
                     if item["result"] or not item["started"]:
                         continue
-                    if len(item["past"]) >= 2:
+                    if len(item["past"]) >= MAX_RETRIES:
                         raise StoreError("retry_limit")
                     history = [*item["past"], dict(scope=item["request"]["scope"], started=item["started"])]
                     run["attempts"][actor] = _attempt(run["frozen"], actor, history)

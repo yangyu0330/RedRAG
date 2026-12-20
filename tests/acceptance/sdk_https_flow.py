@@ -203,6 +203,8 @@ def run(capture=lambda _name, _html: None, *, service=temporary_service, review_
                 policy = base + "/tests/garden/F2/staff/-"
                 wait_for(lambda: policy in get(base), "preparation receipt", timeout=max(40, model_timeout))
                 html = get(policy)
+                assert "정상 계정의 준비 결과" in html and html.count('class="control-ok"') == 3
+                assert "본관 7층" not in html and "redrag-preview-marker" not in html
                 capture("policy", html)
                 link = post(policy + "/approve", device=device, version=field(html, "version"),
                             r0_0="read", r0_1="allow", restricted="0")

@@ -66,7 +66,10 @@ def coverage_panel(base, data):
             if info:
                 status = "준비 기록 확인"
                 if info["test"] not in scope["waiting"]:
-                    status = f'<a href="{path_for(base, info)}">준비 완료 · 기준 확인</a>'
+                    check = info.get("control_check") or {}
+                    label = ("정상 답변 확인 필요" if False in check.values() else
+                             "표식 미확인" if check.get("marker") is None else "준비 완료")
+                    status = f'<a href="{path_for(base, info)}">{label} · 기준 확인</a>'
         else:
             supported = "새 실행 미지원"
             enabled = flags["features"][family] if flags and not scope["stale"] else None

@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from redrag.core import answer_review as wire
 from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS, fingerprint_conditions, fingerprint_question
 from redrag.core.provenance import canonical, digest
-from redrag.core.source_answer import FORMAT, SIGNATURE_DOMAIN
+from redrag.core.source_answer import FORMAT, PREVIEW_MARKER, SIGNATURE_DOMAIN
 from redrag.core.source_comparison import capture_start
 from redrag.sdk.answer_privacy import AnswerPrivacy
 from redrag.sdk.answer_review import LinkedReview
@@ -138,6 +138,11 @@ class Capture:
                     "marker_absent_from_question": not _contains(self._question, self._marker),
                     "marker_unique_verified": True}
             answer = self.device.sign(SIGNATURE_DOMAIN, body)
+        elif (scope["case_id"] == "preview" and plan_fingerprint is None and self._marker
+              and completed and self.trace._answer_received):
+            # The request assertion binds this hint to the sample, scope and observation.
+            # No approved plan exists yet, so never create a normal-answer proof here.
+            answer = {"format": PREVIEW_MARKER, "matched": self.trace._matched}
         transport = self.item["provider"]
         # The paired signing key attests the principal from the real request hook.
         # The service independently binds it to the previously approved principal.
