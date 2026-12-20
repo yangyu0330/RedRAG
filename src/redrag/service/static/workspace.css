@@ -691,6 +691,30 @@ details > .sdk-start { margin-top: 1rem; }
 .privacy-pair details { background: var(--surface); align-self: start; }
 .privacy-pair small:has(+ details) { padding-bottom: .6rem; }
 .privacy-pair form { margin: .8rem 0 0; }
+.answer-review { scroll-margin-top: 1rem; }
+.review-metrics { margin: 1rem 0; display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.review-metrics div, .review-setup { background: var(--raised); padding: 1rem; border-radius: 10px; }
+.review-metrics dt, .review-account td small { display: block; color: var(--secondary); font-size: .89rem; }
+.review-metrics dd { margin: .2rem 0 0; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.review-account { min-width: 0; border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1.25rem; }
+.review-account h4 { margin: 1.2rem 0 .45rem; }
+.review-account code { overflow-wrap: anywhere; }
+.review-account td small { margin-top: .35rem; }
+.review-account td details { min-width: 7rem; }
+.review-account td details[open] { min-width: min(14rem, 70vw); }
+.review-account td form { margin-top: .7rem; }
+.review-label { display: inline-block; border-radius: 5px; padding: .18rem .45rem; white-space: nowrap; font-weight: 650; }
+.review-match { background: #def4ec; color: #135e49; }
+.review-issue { background: #ffe4df; color: #942a21; }
+.review-hold { background: #fff0d4; color: #7a4b07; }
+.review-warning, .review-compare { border-inline-start: 3px solid #cc8627; padding-inline-start: .7rem; }
+.review-compare { border-color: #5394ad; }
+@media (max-width: 47rem) {
+  .review-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+  .review-metrics div { padding: .7rem; }
+  .review-metrics dt { font-size: .82rem; word-break: keep-all; }
+  .review-account td details[open], .review-account td details { width: 100%; min-width: 0; }
+}
 .linked-plan :is(th,td), .linked-option, .linked-summary, .linked-finding, .sdk-rule-list legend { overflow-wrap:anywhere; }
 .linked-summary { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:1rem; }
 .linked-summary h2, .linked-finding h2 { line-height:1.45; word-break:keep-all; }

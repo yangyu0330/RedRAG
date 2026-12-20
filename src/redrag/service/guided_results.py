@@ -1,5 +1,6 @@
 """Project the approved requests, including missing ones, into the standard report."""
 
+from redrag.core import answer_review as wire
 from redrag.core.provenance import digest
 from redrag.core.reporting import compare_reports, validate_report
 from redrag.core.source_comparison import STATE_FIELDS
@@ -47,6 +48,14 @@ def _comparison(before, report, prior_id):
         state = "not_observed"
     else:
         state = "still_satisfied"
+    plans = report["frozen"].get("answer_review", {})
+    if plans:
+        earlier = {c["identity_id"]: c["observations"].get("answer_review", {}) for c in before["cases"]}
+        result["answer_fields"] = {
+            c["identity_id"]: ("not_comparable" if state in ("held", "repeat") else wire.field_comparison(
+                earlier.get(c["identity_id"], {}), c["observations"].get("answer_review", {})))
+            for c in report["cases"] if plans.get(c["identity_id"], {}).get("fields")
+        }
     return dict(result, state=state)
 
 
@@ -71,11 +80,20 @@ def guided_report(run, attempts, before=None):
     for case in report["cases"]:
         result = attempts[case["identity_id"]].get("result") or {}
         case["observations"]["document_usage"] = result.get("observed_sources", [])
+        if "review" in result:
+            case["observations"]["answer_review"] = result["review"]
+            events = attempts[case["identity_id"]].get("review_history")
+            if events:
+                case["observations"]["review_history"] = events
         if "privacy" in result:
             case["observations"]["answer_privacy"] = result["privacy"]
             history = attempts[case["identity_id"]].get("privacy_history")
             if history:
                 case["observations"]["privacy_history"] = history
+    if frozen.get("review"):
+        report["frozen"]["answer_review"] = frozen["review"]
+        report["conversion_limits"].append(
+            "Answer comparisons and human review are advisory. The CI gate covers document policy only.")
     if frozen.get("privacy"):
         report["frozen"]["answer_privacy"] = frozen["privacy"]
         report["conversion_limits"].append(

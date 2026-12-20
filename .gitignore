@@ -30,6 +30,7 @@ coverage/
 
 # Local evaluation data and runtime outputs
 redrag-privacy*.json
+redrag-review*.json
 /data/
 /artifacts/
 /runs/

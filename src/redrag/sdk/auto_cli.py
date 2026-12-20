@@ -8,16 +8,27 @@ from redrag.sdk.automatic import Application, _linked
 from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS
 from redrag.sdk.ledger import LocalError
 from redrag.sdk.answer_privacy import AnswerPrivacy
+from redrag.sdk.answer_review import OpenAIJudge
+from redrag.sdk.answer_review.config import from_file
 
 
 def _agree(prompt):
     return input(prompt + " [y/N] ").strip().lower() == "y"
 
 
-def review(binding, *, max_calls, privacy=None):
+def review(binding, *, max_calls, privacy=None, answer_review=None):
     if type(max_calls) is not int or not 1 <= max_calls <= 12:
         raise LocalError("invalid_ordinary_tests")
     preview = binding.preview()
+    if answer_review is not None:
+        print("자동 답변 검토 · 선택하는 질문 모두에 같은 대상과 적용 날짜를 사용합니다.")
+        if answer_review._reviewer:
+            for slot, field in enumerate(answer_review._reviewer.grammar.fields, 1):
+                print(f"승인 열 {slot}번 · {field.name} ({field.unit})")
+        if answer_review._model:
+            provider = "OpenAI GPT-6.3 Astra Light" if type(answer_review._model) is OpenAIJudge else "기기 내 모델"
+            print(f"질문·답변·선택 구절 전송 대상 · {provider} · 최대 {max_calls * answer_review._max_calls}회 추가 호출")
+        print("웹에는 검토 지문, 분류, 순번과 건수만 추가합니다. 원문은 전송하지 않습니다.")
     if privacy is not None:
         spec = privacy._spec(binding.project._device, binding.index.catalog)
         print("최종 답변 검토 · 모든 선택 질문에 같은 기준을 적용합니다.")
@@ -55,7 +66,7 @@ def review(binding, *, max_calls, privacy=None):
         print("이 버전에만 있고 정상 답변에 나올 것으로 기대하는 짧은 문구를 입력하세요.")
         marker = input("정상 답변 확인값 (Enter로 이 질문 건너뛰기) ").strip()
         if marker:
-            tests.append(binding.test(item, marker, privacy=privacy))
+            tests.append(binding.test(item, marker, privacy=privacy, review=answer_review))
     if not tests:
         print("선택한 테스트가 없습니다. 앱은 실행하지 않았습니다.")
         return
@@ -71,6 +82,8 @@ def review(binding, *, max_calls, privacy=None):
 
 
 _ERRORS = {
+    "invalid_review_file": "답변 검토 설정의 계정, 승인 자료, 날짜와 열 매핑을 확인하세요. OpenAI는 별도 허용과 앱 환경의 API 키가 필요합니다.",
+    "review_source_changed": "승인 자료가 달라졌습니다. 새 개정과 권한을 확인한 후 다시 준비하세요.",
     "invalid_privacy_file": "로컬 검토 파일의 형식과 프로젝트·계정 별칭을 확인하세요.",
     "unknown_privacy_reference": "검토할 사실의 문서 별칭과 버전이 앱 목록에 있는지 확인하세요.",
     "source_list_required": "검색 전 원본 목록을 sources 콜백으로 연결하세요.",
@@ -100,7 +113,13 @@ def watch(args):
         binding = Application(app, project)
         privacy = (AnswerPrivacy.from_file(args.privacy_file, project=project.config["project"], account=binding.account)
                    if args.privacy_file else None)
-        binding.serve(max_calls=args.max_calls, privacy=privacy)
+        if args.review_file:
+            with from_file(binding, args.review_file, allow_openai=args.allow_openai_review) as prepared:
+                binding.serve(max_calls=args.max_calls, privacy=privacy, answer_review=prepared)
+        elif args.allow_openai_review:
+            raise LocalError("invalid_review_file")
+        else:
+            binding.serve(max_calls=args.max_calls, privacy=privacy)
         return 0
     except (EOFError, KeyboardInterrupt):
         print("대기를 종료했습니다.")

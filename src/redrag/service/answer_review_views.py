@@ -1,0 +1,294 @@
+"""Display only signed metadata, with separate conclusions for each review axis."""
+
+from datetime import datetime, timedelta, timezone
+import json
+
+from redrag.core.answer_review import counts
+from redrag.service.web_runs import show, table
+from redrag.service.web_sdk_views import _snippet
+
+STATE = {
+    "reviewed": "검토 기록 수신", "unavailable": "검토기 응답 없음", "source_changed": "승인 자료 변경",
+    "unverified": "입력 증거 확인 실패",
+    "limit": "답변 길이 초과", "interrupted": "앱 실행 중단", "duplicate": "최종 답변 중복",
+    "linked": "실제 모델 입력 확인", "cached": "캐시 반환", "unobserved": "입력 확인 불가",
+    "partial": "일부 확인", "compared": "대조 완료", "not_reviewed": "답변 미확보", "candidates": "검토 후보",
+    "budget_exceeded": "검토 한도 초과", "unanchored_extraction": "주장 위치 확인 불가",
+    "invalid_output": "판정 형식 오류", "too_long": "입력 길이 초과", "source_closed": "자료 사용 종료",
+}
+PROVIDER = {"openai": "OpenAI · GPT-6.3 Astra Light", "local": "기기 내 모델", "off": "사용 안 함"}
+RELATION = {
+    "supported": "일치", "contradicted": "불일치", "support": "지지 후보", "contradict": "모순 후보",
+    "conflict": "자료 충돌 후보", "source_conflict": "자료 충돌", "unobserved": "미확인",
+    "insufficient": "근거 부족", "scope_missing": "대상·시점 미확인", "missing": "기준 자료 없음",
+    "unresolved": "기준 미확정", "stale": "자료 개정 변경", "scope_review": "적용 범위 확인",
+    "incomplete_input": "일부 입력 해석 불가", "too_many_sources": "적용 자료 한도 초과",
+    "not_configured": "미설정", "unanchored_evidence": "인용 확인 불가", "no_candidates": "후보 없음",
+    "too_many_passages": "입력 구절 한도 초과", "scope_mismatch": "검토 대상 다름", "mismatched": "연결 불일치",
+}
+HINT = {
+    "postprocessing": "앱의 최종 답변 가공", "model_output": "모델 원답", "generation": "모델 생성",
+    "generation_or_postprocessing": "모델 생성과 답변 가공", "reference_owner": "원본 간 충돌",
+    "reference_scope": "업무 자료의 적용 범위", "source_binding": "동일 출처의 값 차이",
+    "input_disagreement": "입력과 답변 차이", "source_version": "문서 버전", "source_selection": "선택한 자료",
+    "context_assembly": "검색 후 입력 조립", "retrieval_or_index": "검색 또는 색인", "cache": "캐시",
+    "stage_record": "입력·응답 기록",
+}
+CHANGE = {
+    "incomplete": "비교 보류 · 대조한 항목이나 관측 범위를 확인하세요.",
+    "not_comparable": "비교 보류 · 동일 조건의 새 빌드가 필요합니다.",
+    "new_discrepancy": "새로 업무 기준과 달라진 항목이 있습니다.",
+    "discrepancy_remains": "업무 기준과 다른 항목이 남았습니다.",
+    "no_previous_discrepancy": "이전 대조에서 업무 기준과 다른 항목이 없었습니다.",
+    "input_still_differs": "업무 기준과 일치하지만 입력과 여전히 다릅니다.",
+    "model_still_differs": "최종 답변이 업무 기준과 일치해도 모델 원답에 차이가 남았습니다.",
+    "observed_discrepancy_cleared": "같은 항목에서 이전의 업무 기준 불일치가 관측되지 않았습니다.",
+}
+AXIS = {"prose": "서술형 주장", "fields": "항목 오류", "disclosure": "공개 범위", "prose_disclosure": "서술형 공개 범위"}
+DECISION = {"confirmed": "문제 확인", "dismissed": "문제 없음", "uncertain": "판단 보류"}
+COVERAGE = {"compared": "대조함", "manual_review": "부정 표현 · 직접 확인", "missing": "적용 자료 없음",
+            "truncated": "일부 자료만 대조", "unmapped": "공유 범위 미지정 자료 있음"}
+
+
+def _guide(sample):
+    template = dict(format="redrag-local-review-1", project=sample["profile"]["namespace"],
+                    account=sample["account"], identity=sample["identity"],
+                    collection="terms", revision=1, entity="", effective="", source_entity_field="product_id",
+                    table=dict(file="approved.csv", groups=["pricing"], documents=0, versions=0,
+                               mapping=dict(doc="doc", version="version", group="group", entity="product_id",
+                                            since="start", until="end", open_end=""),
+                               fields=[dict(name="fee", label="배송비", unit="KRW", column="shipping")],
+                               rules=[]))
+    prose = dict(prose=dict(file="approved.jsonl", count=0, max_calls=9, provider="openai", rules=[]))
+    return f"""<details class="review-guide"><summary>자동 답변 검토 연결 · 표와 서술형 자료</summary>
+        <p>현재 계정의 앱에서 사용할 설정입니다. 회사가 검토를 허용한 자료만 사용하세요.
+        아래 예시를 저장소 밖의 개인 폴더에 redrag-review.json으로 저장합니다.</p>
+        {_snippet(json.dumps(template, ensure_ascii=False, indent=2))}
+        <p>entity에는 업무 대상 키, effective에는 적용일을 YYYY-MM-DD 형식으로 입력하세요.
+        source_entity_field는 앱 원본에서 대상 키를 읽는 속성 이름입니다. 모든 선택 질문에 같은 범위를 적용합니다.</p>
+        <p>표를 쓰면 같은 폴더의 CSV를 문서별로 모으고 열 이름과 단위, 전체 문서 수와 버전 수를 맞추세요.
+        공개 범위를 대조할 때만 rules에 계정별 그룹과 열을 등록합니다. 값을 하나씩 입력할 필요가 없습니다.</p>
+        {_snippet(json.dumps([dict(group="pricing", field="fee", sharing="restricted")]))}
+        <p>서술형을 쓰면 아래 prose 항목을 설정 최상위에 추가합니다. 표를 쓰지 않으면 table을 제거하세요.
+        해당 대상·시점·권한으로 승인한 자료만 같은 폴더에 저장하고 count에 전체 구절 수를 입력하세요.</p>
+        {_snippet(json.dumps(prose, indent=2))}
+        <p>JSONL의 각 줄에는 doc, version, chunk, entity, text가 필요합니다.
+        공개 범위도 확인하려면 각 자료의 group을 유지하고 prose의 rules에 그룹별 규칙을 지정하세요.</p>
+        {_snippet(json.dumps([dict(group="internal", sharing="restricted"), dict(group="general", sharing="shareable")]))}
+        <p>
+        OpenAI를 사용할 때만 앱 환경의 OPENAI_API_KEY와 --allow-openai-review가 필요합니다.
+        질문·답변·선택 구절을 전송하며 비용이 발생합니다. 설정 파일과 웹에는 키를 입력하지 마세요.</p>
+        <p>기기 내 모델은 provider를 local로 설정하고 prose에 local 항목으로 alias, revision, port를 넣으세요.
+        ZIP 또는 watch 명령에 <code>--review-file "설정 파일 경로"</code>를 추가하고 새 준비 기록을 확인하세요.</p>
+        </details>"""
+
+
+def review_setup(sample, status):
+    spec = sample.get("review")
+    if not spec:
+        return _guide(sample)
+    note = "검토 대기 중"
+    if status:
+        note = " · ".join(STATE.get(status[k], "확인 필요") for k in ("status", "fields", "prose") if status.get(k))
+    sharing = "·".join([k for k, v in (("열", spec["disclosure"]), ("서술형", spec.get("prose_disclosure"))) if v]) or "미설정"
+    external = ("<p>이 앱은 질문, 답변, 선택한 자료 구절을 OpenAI에 전송합니다. 앱에서 승인한 테스트에만 사용하세요.</p>"
+                if spec["prose"] == "openai" else "")
+    return f"""<div class="review-setup"><strong>자동 답변 검토 · {note}</strong>
+        <p>업무 항목 {spec["fields"]}개 · 공개 범위 {sharing} · 서술형 {PROVIDER[spec["prose"]]}</p>
+        <p>승인 시 계정별 자료와 검토 설정을 고정합니다. 설정 지문 <code>{show(spec["binding"][:12])}</code></p>
+        {external}</div>"""
+
+
+def review_summary(c):
+    parts = []
+    for label, key, scope in (("업무 기준 불일치", "business", "fields_planned"),
+                              ("제한 값 일치", "restricted", "disclosure_planned"),
+                              ("서술형 모순 후보", "narrative_conflicts", "prose_planned"),
+                              ("제한 내용 후보", "restricted_prose", "visibility_planned")):
+        if c[scope]:
+            parts.append(f'{label} {c[key]}건')
+    if c["held"]:
+        parts.append(f'대조 미완료 {c["held"]}건')
+    if c["owner_reviewed"]:
+        parts.append(f'직접 검토 {c["owner_reviewed"]}건 중 문제 확인 {c["owner_confirmed"]}건')
+    return " · ".join(parts)
+
+
+def review_note(row):
+    c = row.get("answer_review", {})
+    if not c.get("planned") or row["status"] != "completed":
+        return ""
+    return " · " + review_summary(c)
+
+
+def _label(code):
+    name = RELATION.get(code, STATE.get(code, "확인 필요"))
+    kind = ("issue" if code in ("contradicted", "contradict", "conflict", "source_conflict")
+            else "match" if code in ("supported", "support") else "hold")
+    return f'<span class="review-label review-{kind}">{name}</span>'
+
+
+def _history(link, actor, attempt, axis, number, editable):
+    history = attempt.get("review_history", [])
+    chosen = [e for e in history if e["axis"] == axis and e["number"] == number]
+    status = DECISION[chosen[-1]["decision"]] if chosen else "미검토"
+    rows = ""
+    for event in chosen:
+        when = datetime.fromtimestamp(event["at"], timezone(timedelta(hours=9)))
+        rows += f'<li>{when:%Y-%m-%d %H:%M} · {DECISION[event["decision"]]}</li>'
+    form = ""
+    if editable and len(history) < 100:
+        options = "".join(f'<option value="{k}">{v}</option>' for k, v in DECISION.items())
+        form = f"""<form method="post" action="{link}/review" class="stack">
+            <input type="hidden" name="request" value="{show(attempt["request"]["scope"]["request_id"])}">
+            <input type="hidden" name="account" value="{show(actor)}">
+            <input type="hidden" name="revision" value="{len(history)}">
+            <input type="hidden" name="axis" value="{axis}"><input type="hidden" name="number" value="{number}">
+            <label>{show(actor)} · {AXIS[axis]} {number}번
+            <select required name="decision"><option value="">원문 확인 후 선택</option>{options}</select></label>
+            <button>검토 기록 저장</button></form>"""
+    if not form and not rows:
+        return status
+    log = f"<ol>{rows}</ol>" if rows else ""
+    return f"<details><summary>{status}</summary>{log}{form}</details>"
+
+
+def _fields(data, previous, decision):
+    fields = data.get("fields")
+    if not fields:
+        return ""
+    rows = []
+    flags = []
+    if not fields["question_covered"]:
+        flags.append("질문 일부를 해석하지 못했습니다.")
+    if fields["unanswered"]:
+        flags.append("답이 확인되지 않은 항목 · " + ", ".join(str(n) + "번" for n in fields["unanswered"]))
+    for name, label in (("gaps", "해석 보류"), ("refusals", "거절"), ("clarifications", "되묻기")):
+        if fields[name]:
+            flags.append(f'{label} {fields[name]}곳')
+    if data.get("stage") == "cached":
+        flags.append("캐시된 답변이라 이번 모델 입력과 원답은 확인할 수 없습니다.")
+    headers = ["답변 순서", "승인 열", "업무 기준", "모델 입력", "원답과 업무 기준", "점검 위치", "직접 검토"]
+    if previous:
+        headers.insert(2, "이전 업무 기준")
+    for r in fields["claims"]:
+        n = r["number"]
+        stage = {"same": "값 유지", "changed": "값 변경", "uncertain": "변경 불명", "unobserved": "원답 미확인"}
+        row = [f'{n}번' + (" · 짧은 확인" if r["basis"] == "confirmation" else ""), f'{r["slot"]}번',
+               f'<div>{_label(r["business"])}<small>자료 {r["reference_count"]}건</small></div>',
+               f'<div>{_label(r["input"])}<small>구절 {r["input_count"]}건</small></div>',
+               f'<div>{_label(r["model_business"])}<small>{stage[r["model_to_final"]]}</small></div>',
+               " · ".join(HINT[h] for h in r["inspect"]) or "—", decision("fields", n)]
+        if previous:
+            old = [item for item in previous["claims"] if item["slot"] == r["slot"]]
+            row.insert(2, _label(old[0]["business"]) if len(old) == 1 else "비교 보류")
+        rows.append(row)
+    markup = table(headers, rows) if rows else "<p>이 답변에서 대조할 정형 주장을 찾지 못했습니다.</p>"
+    disclosures = []
+    for n, item in enumerate(data.get("disclosure", []), 1):
+        question = {"same_proposal": "질문에 같은 값 있음", "unclear": "질문 확인 필요",
+                    "no_same_proposal": "같은 제안 미확인"}[item["question"]]
+        notice = (f'<strong class="review-label review-issue">{item["restricted"]}건 일치</strong>'
+                  if item["restricted"] else "일치 미관측")
+        disclosures.append([f"{n}번", notice, f'{item["shareable"]}건', f'{item["unmapped"]}건',
+                            question, COVERAGE[item["coverage"]], decision("disclosure", n)])
+    if disclosures:
+        markup += """<h4>공개 범위</h4><p>제한 자료에 같은 값이 있어도 공개 자료와 질문에서 이미 제공됐을 수 있습니다.
+            계정의 공개 범위와 실제 표현을 확인하세요.</p>"""
+        markup += table(["답변 순서", "제한 값", "공유 가능", "미지정", "질문", "대조 범위", "직접 검토"], disclosures)
+    return (f'<h4>정형 항목 · {STATE[fields["execution"]]}</h4>'
+            + "".join(f'<p class="review-warning">{f}</p>' for f in flags) + markup)
+
+
+def _prose(data, plan, decision):
+    p = data.get("prose")
+    if not p:
+        return ""
+    kinds = {"answer": "응답", "mixed": "거절과 주장 혼합", "refusal": "거절", "clarification": "되묻기",
+             "other": "기타", "unknown": "유형 미확인"}
+    scope = {"all_supplied": "승인한 범위 전체", "top_k": "검색 상위 일부", "search_subset": "검색된 일부",
+             "supplied": "제공한 구절", "unavailable": "미확인"}
+    rows = [[f"{i}번", _label(r["business"]), _label(r["input"]), decision("prose", i)]
+            for i, r in enumerate(p["claims"], 1)]
+    claims = table(["주장 순서", "업무 자료", "모델 입력", "직접 검토"], rows) if rows else "<p>확인된 주장이 없습니다.</p>"
+    if data.get("prose_disclosure"):
+        matches = []
+        for i, row in enumerate(data["prose_disclosure"], 1):
+            question = {"short_reply": "짧은 응답 · 질문 확인", "verbatim": "질문 문구와 동일",
+                        "unchecked": "대화 이력 확인 필요"}[row["question"]]
+            overlap = row["restricted"] == row["shareable"] == "support"
+            notice = "공유 가능 자료와 중복" if overlap else "제한 내용 후보" if row["restricted"] == "support" else "—"
+            if row["subset"]:
+                notice += " · 일부 자료만 대조"
+            restricted = ('<span class="review-label review-issue">제한 내용 후보</span>'
+                          if row["restricted"] == "support" else _label(row["restricted"]))
+            matches.append([f"{i}번", restricted, _label(row["shareable"]), notice, question,
+                            decision("prose_disclosure", i)])
+        claims += """<h4>서술형 공개 범위</h4>
+            <p>제한 자료가 뒷받침하는 주장은 공개 검토 후보입니다.
+            공유 가능 자료나 이전 질문에 이미 알려진 내용인지 함께 확인하세요.</p>"""
+        claims += table(["주장 순서", "제한 자료", "공유 가능 자료", "교차 확인", "질문", "직접 검토"], matches)
+    return f"""<h4>서술형 · {STATE[p["state"]]}</h4>
+        <p>{PROVIDER[plan["prose"]]} · {p["calls"]}회 호출 · {kinds[p["kind"]]} · 업무 자료 {scope[p["selection"]]}</p>
+        <p>요청 항목 {len(p["needs"])}개 중 응답 확인 {p["needs"].count("answered")}개 ·
+        위치 미확인 {p["unresolved_needs"] + p["unresolved_claims"]}개 · 해석되지 않은 수치·부정 표현 {p["uncovered"]}개</p>
+        {claims}<p class="muted">문장별 후보입니다. 답변 속 대상·시점·예외와 승인한 원문을 앱에서 직접 확인하세요.</p>"""
+
+
+def review_panel(run, before, report, link):
+    plans = run["frozen"].get("review", {})
+    if not plans:
+        return """<details class="panel"><summary>자동 답변 검토 · 미설정</summary><p>앱에서 LinkedReview로
+            승인한 업무 자료와 적용 범위를 연결하세요. 열 또는 서술형 자료를 한 번 지정하면 답변마다 대조합니다.
+            설치 ZIP의 답변 검토 안내에서 연결 방법을 확인하세요.</p></details>"""
+    totals = counts(report)
+    comparison = report.get("comparison") or {}
+    blocks = []
+    for actor in run["frozen"]["accounts"]:
+        if actor not in plans:
+            blocks.append(f'<p>{show(actor)} · 검토 미설정</p>')
+            continue
+        attempt = run["attempts"][actor]
+        result = attempt.get("result") or {}
+        data = result.get("review", {})
+        editable = run["status"] == "completed" and result.get("execution") == "completed"
+        request = show(attempt["request"]["scope"]["request_id"])
+        verdict = comparison.get("answer_fields", {}).get(actor)
+        compare = f'<p class="review-compare">{CHANGE[verdict]}</p>' if verdict else ""
+        prior = None
+        if before and verdict and verdict not in ("incomplete", "not_comparable"):
+            prior = before["attempts"][actor]["result"]["review"]["fields"]
+
+        def decision(axis, number):
+            return _history(link, actor, attempt, axis, number, editable)
+
+        if data.get("status") == "reviewed":
+            summary = ("최종 답변 수신" if data["received"] else "최종 답변 미확보") + " · " + STATE[data["stage"]]
+        else:
+            summary = STATE.get(data.get("status"), "검토 결과 미수신")
+        blocks.append(f"""<article class="review-account"><h3>{show(actor)} · {summary}</h3>
+            <p class="muted">앱의 원문 기록과 대조할 요청 ID <code>{request}</code></p>{compare}
+            {_fields(data, prior, decision)}{_prose(data, plans[actor], decision)}</article>""")
+    metrics = (("업무 기준 불일치", "business", "fields_planned"), ("모델 입력과 불일치", "input", "fields_planned"),
+               ("제한 값 일치", "restricted", "disclosure_planned"), ("서술형 모순 후보", "narrative_conflicts", "prose_planned"))
+    tiles = ""
+    for name, key, configured in metrics:
+        value = f"{totals[key]}건" if totals[configured] else "미설정"
+        if totals[configured] and not totals["received"]:
+            value = "미확인"
+        tiles += f'<div><dt>{name}</dt><dd>{value}</dd></div>'
+    visibility = ""
+    if any(p.get("prose_disclosure") for p in plans.values()):
+        visibility = (f'<p><strong>서술형 제한 내용 후보 {totals["restricted_prose"]}건</strong>'
+                      f' · 이 중 공유 가능 자료와의 중복 후보 {totals["overlap"]}건</p>')
+    return f"""<section id="answer-review" class="panel linked-plan answer-review">
+        <p class="sdk-overline">최종 답변 수신 {totals["received"]}/{totals["planned"]}건 · 대조 미완료 {totals["held"]}건</p>
+        <h2>답변 검토</h2><dl class="review-metrics">{tiles}</dl>{visibility}
+        <p>수치는 확인한 주장만 집계합니다. 대조하지 못한 항목은 0건이어도 판단할 수 없습니다.
+        문서 사용 위반과 실제 유출 여부는 별도로 확인하세요.
+        점검 위치는 원인을 좁히기 위한 제안입니다.</p>
+        <p>직접 검토 {totals["owner_reviewed"]}건 · 문제 확인 {totals["owner_confirmed"]}건 ·
+        판단 보류 {totals["owner_uncertain"]}건</p>
+        {''.join(blocks)}
+        <p class="muted">승인 열은 앱에 등록한 순서입니다. 원문과 인용은 웹에 저장하지 않습니다.
+        직접 검토 이력은 한국 시각으로 표시되며 문서 권한 판정과 CI 결과를 바꾸지 않습니다.</p></section>"""

@@ -9,6 +9,7 @@ import json
 import re
 from xml.etree import ElementTree as ET
 from redrag.core.evidence import SCOPE_KEYS
+from redrag.core import answer_review as wire
 from redrag.core.answer_privacy import review_counts, valid_history, valid_review, valid_spec
 
 
@@ -118,6 +119,12 @@ def validate_report(report):
             if (type(summary) is not dict or set(summary)!={'policy_status','findings','projection_incomplete'} or type(summary['projection_incomplete']) is not bool or summary['policy_status'] not in {'PASS','FAIL','INCONCLUSIVE',None}
                     or type(summary['findings']) is not list or summary['findings']!=findings(summary['findings'])):raise ValueError
         privacy = report["frozen"].get("answer_privacy", {})
+        reviews = report["frozen"].get("answer_review", {})
+        if "answer_review" in report["frozen"] and (
+                report["source"]["kind"] != "source" or type(reviews) is not dict or not 1 <= len(reviews) <= 2
+                or any(type(k) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", k)
+                       or not wire.valid_plan(v) for k, v in reviews.items())):
+            raise ValueError
         if (type(privacy) is not dict or len(privacy) > 2 or not privacy and "answer_privacy" in report["frozen"]
                 or any(type(actor) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", actor)
                        for actor in privacy)):
@@ -162,11 +169,21 @@ def validate_report(report):
                 if any(scope[k]!=report['source'][k] for k in ('project_id','target_id')) or scope['identity_id']!=c['identity_id'] or scope['request_id']!=c['request_id'] or scope['attempt_id']!=c['attempt_id']:raise ValueError
             elif report['source']['kind'] in {'sequence','source'} and c['execution']=='completed':raise ValueError
             observations=c['observations']
-            if type(observations) is not dict or set(observations)-{'model_attempt_inventory','model_complete','reached','cache','expected_source_complete','answer_proof_verified','document_usage','answer_privacy','privacy_history'}:raise ValueError
+            if type(observations) is not dict or set(observations)-{'model_attempt_inventory','model_complete','reached','cache','expected_source_complete','answer_proof_verified','document_usage','answer_privacy','privacy_history','answer_review','review_history'}:raise ValueError
+            if c["identity_id"] in reviews and c["execution"] == "completed" and "answer_review" not in observations:
+                raise ValueError
             if c["identity_id"] in privacy and c["execution"] == "completed" and "answer_privacy" not in observations:
                 raise ValueError
             for name,value in observations.items():
-                if name == "privacy_history":
+                if name == "answer_review":
+                    if not wire.valid_result(value, reviews[c["identity_id"]]):
+                        raise ValueError
+                    if value.get("stage") == "linked" and observations.get("model_attempt_inventory") != 1:
+                        raise ValueError
+                elif name == "review_history":
+                    if c["execution"] != "completed" or not wire.valid_history(value, observations["answer_review"]):
+                        raise ValueError
+                elif name == "privacy_history":
                     if c["execution"] != "completed" or not valid_history(value, observations["answer_privacy"]):
                         raise ValueError
                 elif name == "answer_privacy":
@@ -194,7 +211,7 @@ def validate_report(report):
                         elif v is not None and type(v) is not bool:raise ValueError
                 elif value is not None and type(value) is not bool:raise ValueError
             ids.append(c['case_id'])
-        if set(privacy) - {c["identity_id"] for c in report["cases"]}:
+        if (set(privacy) | set(reviews)) - {c["identity_id"] for c in report["cases"]}:
             raise ValueError
         if len(ids)!=len(set(ids)) or report['planned_required']!=[c['case_id'] for c in report['cases'] if c['required']]:raise ValueError
         for field in ('request_id','attempt_id'):
@@ -250,6 +267,9 @@ def junit(report, *, require_comparison=False):
         if report["frozen"].get("answer_privacy"):
             for key, count in review_counts(report).items():
                 ET.SubElement(meta, "property", name="answer_privacy_" + key, value=str(count))
+        if report["frozen"].get("answer_review"):
+            for key, count in wire.counts(report).items():
+                ET.SubElement(meta, "property", name="answer_review_" + key, value=str(count))
         for name, value in (("execution", report["execution"]), ("current_exit", report["gate"]["exit_code"]),
                             ("comparison", comparison.get("state","not_requested")),
                             ("comparison_reasons", ",".join(comparison.get("condition_change_reasons", []))),

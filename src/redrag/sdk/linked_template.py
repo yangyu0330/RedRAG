@@ -62,15 +62,49 @@ def review_questions(project):
     return project.selected_questions()
 
 
+def approved_review(*, collection, revision, current_identity, entity, effective, source_entity, **approved):
+    """답변 검토 안내
+
+    원본 담당자가 승인한 자료와 앱의 로그인 정보를 사용합니다. prepare의 review로 넘기세요.
+    entity와 effective는 믿을 수 있는 업무 대상 키와 적용 날짜입니다. 질문에서 추측하지 마세요.
+    source_entity는 앱의 원본 객체에서 그 키를 읽는 함수입니다. 알 수 없으면 None을 반환하세요.
+    사용자·자료·적용 범위가 바뀌면 기존 검토기를 닫고 새로 준비하세요.
+
+    정형 자료는 계정별 승인 표를 Table.pages로 한 번 읽고 각각의 값을 등록하지 않습니다.
+    from redrag.sdk.answer_review import ReferenceBook, Field, DisclosureRule
+    book = ReferenceBook(project="PROJECT_ID_PLACEHOLDER", collection=collection, groups=groups)
+    book.sync(manifest, mapping.pages(approved_rows))
+    fields = (Field("fee", "배송비", "KRW"),)
+    rules = (DisclosureRule(group, "fee", "restricted"),)
+    위 항목을 사용하는 경우 book=book, fields=fields, rules=rules를 추가합니다.
+    rules는 로그인한 계정에 적용할 그룹별 규칙입니다. 사용 후 book.close()를 호출하세요.
+
+    서술형은 같은 대상·기간·권한에 맞게 별도 승인한 Excerpt 목록을 사용합니다.
+    model=judge, passages=approved_passages, expected_count=approved_total을 추가합니다.
+    같은 기기의 모델은 redrag.sdk.answer_privacy.LocalModel을 사용합니다.
+    OpenAI로 질문·답변·선택 자료를 보내도 될 때만 앱 비밀 저장소에서 키를 읽습니다.
+    from redrag.sdk.answer_review import OpenAIJudge
+    judge = OpenAIJudge(api_key=app_secret, allow_external_processing=True)
+    API 요금이 발생합니다. max_calls는 한 답변당 1~9회입니다. 기본은 9회입니다.
+    on_evidence는 원문 확인이 승인된 기기에서만 사용하세요. 요청 ID는 record.answer.run.request입니다.
+    """
+    from redrag.sdk.answer_review import LinkedReview
+    identity = current_identity()
+    return LinkedReview(project="PROJECT_ID_PLACEHOLDER", collection=collection, revision=revision,
+                        subject=identity["subject_id"], tenant_id=identity["tenant_id"],
+                        entity=entity, effective=effective, source_entity=source_entity, **approved)
+
+
 def prepare(*, sources, case, account, question, current_identity, build, settings,
-            read_initial_state, expected_marker=None, privacy=None):
+            read_initial_state, expected_marker=None, privacy=None, review=None):
     """앱에서 로그인한 직후 호출합니다. 미리보기는 모델이나 사이트를 호출하지 않습니다.
 
     sources는 검색기가 실제로 반환할 원본 객체 목록입니다.
     current_identity()는 현재 요청에서 subject_id, tenant_id를 읽습니다.
     expected_marker는 정상 답변에서 기대하는 고유한 문자열입니다.
     제한 계정에서는 None을 사용합니다. 같은 질문의 다른 계정은 case를 유지하세요.
-    privacy는 선택 사항입니다. 검토할 사실을 앱 안에서 직접 등록합니다.
+    review는 선택 사항입니다. approved_review로 만든 검토기를 전달하고 테스트 후 close()를 호출하세요.
+    privacy는 기존 방식으로 따로 등록할 문장이 있을 때만 사용합니다.
     from redrag.sdk.answer_privacy import AnswerPrivacy, ProtectedFact, LocalModel
     privacy = AnswerPrivacy((ProtectedFact(doc_id, version, protected_statement),),
                             model=LocalModel(local_alias, model_revision, local_port))
@@ -80,7 +114,7 @@ def prepare(*, sources, case, account, question, current_identity, build, settin
     request = dict(
         case=case, account=account, authenticated_identity=current_identity,
         catalog=Catalog(sources), question=question, expected_answer=expected_marker,
-        app_version=build, conditions=settings, read_state=read_initial_state, privacy=privacy,
+        app_version=build, conditions=settings, read_state=read_initial_state, privacy=privacy, review=review,
     )
     return project, request
 

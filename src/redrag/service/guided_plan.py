@@ -48,11 +48,13 @@ def selection(test, family, first, other):
         raise StoreError("version_policy_required")
     binding = digest([family, sample["profile"], sample["question"],
                       [[s["account"], s["identity"], s["control"]] +
-                       ([s["privacy"]] if "privacy" in s else []) for s in samples]])
+                       ([s["privacy"]] if "privacy" in s else []) +
+                       ([s["review"]] if "review" in s else []) for s in samples]])
     draft = (test["draft"] or {}).get(binding, {})
     return dict(test=test["test_name"], family=family, device=test["device_id"], version=str(test["version"]),
                 accounts=accounts, samples=samples, pairs=pairs, binding=binding, draft=draft,
                 control=approved, options=options,
+                review_status={a: records[a]["result"].get("review_status") for a in accounts},
                 privacy_gaps={a: records[a]["result"].get("privacy_gaps", []) for a in accounts})
 
 
@@ -141,8 +143,10 @@ def freeze(project, target, revision, family, samples, permissions, restricted=N
             utility_source=None, control_mode="account_access", control_case_id=normal_plan.case_id,
         ))
     privacy = {s["account"]: s["privacy"] for s in samples if "privacy" in s}
+    review = {s["account"]: s["review"] for s in samples if "review" in s}
     return dict(policy=policy, plans=plans, accounts=accounts, permissions=permissions, family=family,
                 **({"privacy": privacy} if privacy else {}),
+                **({"review": review} if review else {}),
                 profile=sample["profile"], case=sample["case"], app=sample["app"], settings=sample["settings"],
                 controls={s["account"]: s["control"] for s in samples})
 

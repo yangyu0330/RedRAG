@@ -13,11 +13,13 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
+from redrag.core import answer_review as wire
 from redrag.core.judge import CONDITION_IDS, CONDITION_PARAMETERS, fingerprint_conditions, fingerprint_question
 from redrag.core.provenance import canonical, digest
 from redrag.core.source_answer import FORMAT, SIGNATURE_DOMAIN
 from redrag.core.source_comparison import capture_start
 from redrag.sdk.answer_privacy import AnswerPrivacy
+from redrag.sdk.answer_review import LinkedReview
 from redrag.sdk.catalog import Catalog
 from redrag.sdk.ledger import LocalError, fingerprint, identifier
 from redrag.sdk.observation import ADAPTER, Observation
@@ -58,7 +60,7 @@ def _contains(text, marker):
 
 class Capture:
     def __init__(self, device, *, account, case, authenticated_identity, question, catalog: Catalog,
-                 app_version, conditions, read_state, expected_answer: str | None = None, privacy=None):
+                 app_version, conditions, read_state, expected_answer: str | None = None, privacy=None, review=None):
         if type(question) is not str or not 1 <= len(question) <= 8000 or type(catalog) is not Catalog:
             raise LocalError("invalid_test")
         self.device = device
@@ -97,6 +99,11 @@ class Capture:
             if type(privacy) is not AnswerPrivacy:
                 raise LocalError("invalid_answer_privacy")
             self.sample["privacy"] = privacy._spec(device, catalog)
+        self._review = review
+        if review is not None:
+            if type(review) is not LinkedReview:
+                raise LocalError("invalid_answer_review")
+            self.sample["review"], _ = review._bind(device, catalog, self.sample)
 
     def open(self, scope, revision):
         sample = self.sample
@@ -108,11 +115,17 @@ class Capture:
                          conditions=sample["conditions"], profile=digest(sample["profile"]),
                          dataset=sample["profile"]["snapshot_digest"], app=sample["app"])
         self.trace = Observation(self.device, self.item, self._question, self.catalog, revision,
-                                 privacy=self._privacy,
+                                 privacy=self._privacy, review=self._review is not None,
                                  answer_check=(lambda text: _contains(text, self._marker)) if self._marker else None)
         return self.trace
 
     def finish(self, completed, plan_fingerprint):
+        try:
+            return self._finish(completed, plan_fingerprint)
+        finally:
+            self.trace._generation = self.trace._final = self.trace._retrieved = None
+
+    def _finish(self, completed, plan_fingerprint):
         evidence = self.trace._finish(completed)
         if evidence is None or _identity(self._identity) != self.item["identity"]:
             raise LocalError("identity_changed")
@@ -133,7 +146,16 @@ class Capture:
         if self._privacy is not None:
             extra["privacy"] = self.trace._annotations
             bindings["privacy"] = digest(extra["privacy"])
-        assertion = self.device.sign(b"redrag-linked-request-1\0", {
+        domain = b"redrag-linked-request-1\0"
+        if self._review is not None:
+            domain = wire.DOMAIN
+            extra["review"] = self._review._finish(
+                self.device, self.sample, self.catalog, evidence, self._question, self.trace, completed,
+                lambda: _identity(self._identity) == self.item["identity"])
+            if _identity(self._identity) != self.item["identity"]:
+                raise LocalError("identity_changed")
+            bindings.update(review=digest(extra["review"]), plan=plan_fingerprint)
+        assertion = self.device.sign(domain, {
             "scope": digest(scope), "sample": digest(self.sample), "observation": digest(evidence),
             "transport": digest(transport) if transport else None, "start": digest(start),
             "answer": digest(answer), "answer_received": self.trace._answer_received, **bindings,

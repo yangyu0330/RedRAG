@@ -150,6 +150,61 @@ class AutoTests(unittest.TestCase):
         draft = next(q for q in drafts(self.binding.preview()) if q.version == "b")
         return self.binding.test(draft, "OFFICE")
 
+    def test_local_table_and_prose_approval_bound_to_login_and_files(self):
+        from redrag.sdk.answer_review.config import from_file
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = folder / "redrag-review.json"
+        for doc in self.app.retriever.documents:
+            doc["sku"] = "product7"
+        data = dict(format="redrag-local-review-1", project="p1", account="staff",
+                    identity=self.binding.current_identity(), collection="terms", revision=1, entity="product7",
+                    effective="2026-03-01", source_entity_field="sku",
+                    table=dict(file="approved.csv", groups=["shop"], documents=1, versions=1,
+                               fields=[dict(name="fee", label="배송비", unit="KRW", column="amount")],
+                               rules=[dict(group="shop", field="fee", sharing="restricted")],
+                               mapping=dict(doc="id", version="version", group="group", entity="sku",
+                                            since="start", until="end", open_end="")))
+        source = folder / "approved.csv"
+        source.write_text("id,version,group,sku,start,end,amount\na,v1,shop,product7,2026-01-01,,3173\n", "utf8")
+        path.write_text(json.dumps(data), "utf8")
+        with from_file(self.binding, path) as policy:
+            draft = next(q for q in drafts(self.binding.preview()) if q.version == "b")
+            test = self.binding.test(draft, "OFFICE", review=policy)
+            cap = Capture(self.device, **test.request)
+            self.assertEqual(cap.sample["review"]["fields"], 1)
+            self.assertTrue(cap.sample["review"]["disclosure"])
+            self.assertNotIn("product7", json.dumps(cap.sample))
+            req = new_request("p1", "app", cap.sample)
+            trace = cap.open(req["scope"], req["revision"])
+            test.run(trace, draft.text)
+            result = cap.finish(True, None)
+            self.assertEqual(result["review"]["fields"]["gaps"], 1)
+            self.assertNotIn("3173", json.dumps(result["review"]))
+            source.write_text("changed", "utf8")
+            with self.assertRaisesRegex(LocalError, "review_source_changed"):
+                Capture(self.device, **test.request)
+        del data["table"]
+        data["prose"] = dict(file="approved.jsonl", count=1, provider="openai", max_calls=3)
+        (folder / "approved.jsonl").write_text(json.dumps(dict(doc="a", version="v1", chunk="body",
+                                                                entity="product7", text="OFFICE")), "utf8")
+        path.write_text(json.dumps(data), "utf8")
+        token = "sk-" + "x"*60
+        with patch.dict(os.environ, OPENAI_API_KEY=token), patch("httpx.Client.post") as outbound:
+            with self.assertRaisesRegex(LocalError, "invalid_review_file"), from_file(self.binding, path):
+                pass
+            with from_file(self.binding, path, allow_openai=True) as policy:
+                cap = Capture(self.device, **{**test.request, "review": policy})
+                self.assertEqual(cap.sample["review"]["prose"], "openai")
+                self.assertNotIn(token, repr(policy._model) + json.dumps(cap.sample))
+            for change in (dict(account="other"), dict(identity=dict(subject_id="changed", tenant_id=None)),
+                           dict(project="other"), dict(prose=dict(data["prose"], file="../approved.jsonl")),
+                           dict(prose=dict(data["prose"], count=2)), dict(api_key=token)):
+                path.write_text(json.dumps({**data, **change}), "utf8")
+                with self.assertRaisesRegex(LocalError, "invalid_review_file"), from_file(
+                        self.binding, path, allow_openai=True):
+                    pass
+            outbound.assert_not_called()
+
     def _capture(self, *, expect_error=False):
         test = self._test()
         cap = Capture(self.device, **test.request)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from redrag.service.answer_privacy_views import privacy_setup, privacy_warning
+from redrag.service.answer_review_views import review_setup
 from redrag.service.guided_plan import prepared, selection
 from redrag.service.store import StoreError
 from redrag.service.web_runs import show, table
@@ -115,6 +116,8 @@ def preparation(base, test, waiting):
             status = "다시 확인 · " + " / ".join(GAPS.get(g, "관측 연결") for g in result["gaps"])
         if result and result.get("privacy_gaps"):
             status += privacy_warning(result["privacy_gaps"])
+        if sample.get("review"):
+            status += "<small> · 자동 답변 검토 연결</small>"
         control = sample["control"]
         marker = " ".join(map(show, control["resource"])) if control else "없음"
         rows.append([show(actor), _who(sample), show(sample["app"]), marker, status, when(row["started"])])
@@ -174,6 +177,7 @@ def _policy_account(path, info, index, actor, draft, error):
         <div><p class="sdk-overline">{kind}</p><h2>{show(actor)}</h2>
         <p>앱이 확인한 로그인 신분과 조직 · {_who(sample)}</p></div>
         {privacy_warning(info.get("privacy_gaps", {}).get(actor))}
+        {review_setup(sample, info.get("review_status", {}).get(actor))}
         {privacy_setup(sample)}
         <details><summary>독립 권한표 가져오기 · CSV</summary>
         <p>이 계정의 권한표를 선택하세요. 첫 줄은 doc_id,version,permission입니다.

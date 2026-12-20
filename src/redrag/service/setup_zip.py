@@ -51,6 +51,10 @@ def _start(folder, args):
     # Only this step runs developer code in the app's working directory and environment.
     policy = getattr(args, "privacy_file", None)
     options = ["--privacy-file", policy] if policy else []
+    if getattr(args, "review_file", None):
+        options.extend(["--review-file", args.review_file])
+    if getattr(args, "allow_openai_review", False):
+        options.append("--allow-openai-review")
     return subprocess.run([sys.executable, "-X", "utf8", "-m", "redrag.sdk", "watch", args.app,
                            "--settings", config, "--max-calls", str(args.max_calls), *options]).returncode
 
@@ -60,6 +64,9 @@ def main():
     parser.add_argument("app", help="Trusted local Python module:object")
     parser.add_argument("--max-calls", type=int, choices=range(1, 13), default=2)
     parser.add_argument("--privacy-file", help="Local answer privacy JSON for this project and account")
+    parser.add_argument("--review-file", help="Local review settings and source mappings")
+    parser.add_argument("--allow-openai-review", action="store_true",
+                        help="Allow this review file to use the OpenAI API with approved text")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)*:[a-zA-Z]\w*", args.app):
         parser.error("Provide the local Python module and app object, e.g. myapp:bot")

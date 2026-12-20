@@ -46,6 +46,9 @@ class HostedSDK(unittest.TestCase):
         self.assertTrue((package / "sdk/linked.py").exists())
         self.assertTrue((package / "sdk/answer_privacy.py").is_file())
         self.assertTrue((package / "core/answer_privacy.py").is_file())
+        self.assertTrue((package / "sdk/answer_review/linked.py").is_file())
+        self.assertTrue((package / "core/answer_review.py").is_file())
+        self.assertTrue((package / "core/schemas/v3/field-result.schema.json").is_file())
         self.assertTrue((package / "core/schemas/v2/policy.schema.json").is_file())
         self.assertEqual({path.name for path in (package / "service").iterdir()},
                          {"__init__.py", "settings.py", "ingress.py"})

@@ -1,4 +1,4 @@
-"""Optional, advisory review of Korean prose on a trusted local model.
+"""Optional, advisory review of Korean prose with an explicitly selected model.
 
 Only run over approved material in the customer's process. No blanket
 correctness or disclosure verdict is available through this interface.
@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator
 
 from redrag.sdk.answer_privacy import LocalModel, _local_json
 from redrag.sdk.ledger import LocalError
+from .cloud import OpenAIJudge
 from .review import Answer, Excerpt, Run
 
 
@@ -119,6 +120,21 @@ class Statement:
 
 
 @dataclass(frozen=True, repr=False)
+class PassageRule:
+    """Independent group policy for this account. No individual facts or answer labels."""
+    group: str
+    sharing: str
+
+
+@dataclass(frozen=True, repr=False)
+class ProseDisclosure:
+    restricted: Relation
+    shareable: Relation
+    question: str
+    subset: bool
+
+
+@dataclass(frozen=True, repr=False)
 class NarrativeReport:
     """Local pointers only. Even well-formed comparisons need human review."""
     state: str
@@ -131,6 +147,7 @@ class NarrativeReport:
     reference_selection: str = "unavailable"
     unresolved_needs: int = 0
     unresolved_claims: int = 0
+    disclosure: tuple[ProseDisclosure, ...] = ()
 
 
 def _anchor(text, piece):
@@ -143,15 +160,17 @@ def _anchor(text, piece):
 
 
 class _Budget:
-    def __init__(self, model, limit, index):
-        self.model = model
+    def __init__(self, ask_json, limit, index, active=None):
+        self.ask_json = ask_json
         self.limit = limit
         self.used = 0
         self.index = index
+        self.active = active
 
     @property
     def closed(self):
-        return self.index is not None and self.index.closed
+        return ((self.index is not None and self.index.closed)
+                or (self.active is not None and not self.active()))
 
     def ask(self, instruction, name, body, schema):
         if self.closed:
@@ -163,7 +182,7 @@ class _Budget:
             if len(data.encode("utf8")) > _MAX_DATA:
                 return "too_long", None
             self.used += 1
-            result = _local_json(self.model, data, instruction=instruction, name=name, schema=schema)
+            result = self.ask_json(data, instruction=instruction, name=name, schema=schema)
             if not Draft202012Validator(schema).is_valid(result):
                 return "invalid_output", None
             return "received", result
@@ -264,17 +283,51 @@ def _reference(answer, candidates):
 
 
 def review_text(answer, *, model, candidates=None, max_calls=9):
-    """Review one already-completed reply. Model and local processing are opt-in.
+    """Review one already-completed reply. Selecting OpenAIJudge sends excerpts to OpenAI.
 
-    The caller approves all material for local analysis before invoking this.
+    The caller approves all material for this model before invoking this.
     There is no automatic cloud fallback, service upload or change to the app.
     """
-    if (type(answer) is not Answer or type(model) is not LocalModel
-            or type(max_calls) is not int or not 1 <= max_calls <= 9):
+    return _review_text(answer, candidates, max_calls, _provider(model))
+
+
+def _provider(model):
+    if type(model) is OpenAIJudge:
+        return model._ask
+    if type(model) is not LocalModel:
+        raise LocalError("invalid_text_review")
+    return lambda *a, **kw: _local_json(model, *a, **kw)
+
+
+def _visibility(budget, answer, items, pools, reference):
+    """Keep restricted and shareable witnesses independent, including overlap."""
+    if pools is None:
+        return ()
+    sources = tuple(_reference(answer, pool) if pool else () for pool in pools)
+    subset = any(pool and pool.selection != "all_supplied" for pool in pools)
+    results = []
+    for item in items:
+        fragment = answer.final[item.span.start:item.span.end]
+        question = ("short_reply" if re.fullmatch(r"(?:네|예|아니요|아뇨)[.!\s]*", fragment)
+                    else "verbatim" if fragment in answer.question else "unchecked")
+        labels = []
+        for rows in sources:
+            # Reuse the same exact comparison only when both ordered source sets coincide.
+            if rows and rows == reference:
+                labels.append(item.business_candidates)
+            else:
+                labels.append(_compare(budget, answer, item.span, rows))
+        results.append(ProseDisclosure(*labels, question, subset))
+    return tuple(results)
+
+
+def _review_text(answer, candidates, max_calls, ask_json, *, pools=None, active=None):
+    """Shared extraction, evidence validation and scoring for controlled experiments."""
+    if type(answer) is not Answer or type(max_calls) is not int or not 1 <= max_calls <= 9:
         raise LocalError("invalid_text_review")
     if answer.state != "returned" or not answer.final.strip():
         return NarrativeReport("not_reviewed", "unknown", (), (), 0, 0, None)
-    budget = _Budget(model, max_calls, candidates._index if type(candidates) is Candidates else None)
+    budget = _Budget(ask_json, max_calls, candidates._index if type(candidates) is Candidates else None, active)
     state, extracted = _extract(budget, answer)
     if budget.closed:
         return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
@@ -292,6 +345,9 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
         if budget.closed:
             return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
         items.append(Statement(span, actual, control))
+    disclosure = _visibility(budget, answer, items, pools, reference)
+    if budget.closed:
+        return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
     more = None if type(reference) is str else candidates.more
     selection = "unavailable" if type(reference) is str else candidates.selection
     needs_review = (not needs or not items or untouched or more or missing_needs or missing_claims
@@ -303,4 +359,4 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
     if missing_claims and not claims:
         state = "unanchored_extraction"
     return NarrativeReport(state, kind, needs, tuple(items), untouched, budget.used, more,
-                           selection, missing_needs, missing_claims)
+                           selection, missing_needs, missing_claims, disclosure)

@@ -85,6 +85,15 @@ class ProjectZipTests(unittest.TestCase):
         for call in (install, pair):
             self.assertNotIn(args.privacy_file, call.args[0])
         self.assertEqual(watch.args[0][-2:], ["--privacy-file", args.privacy_file])
+        args.review_file = "my folder/redrag-review.json"
+        args.allow_openai_review = True
+        with patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+            self.assertEqual(self.launcher["_start"](self.home, args), 0)
+        install, pair, watch = run.call_args_list
+        for call in (install, pair):
+            self.assertNotIn(args.review_file, call.args[0])
+            self.assertNotIn("--allow-openai-review", call.args[0])
+        self.assertEqual(watch.args[0][-3:], ["--review-file", args.review_file, "--allow-openai-review"])
 
     def test_reuse_only_after_fresh_status_and_exact_config(self):
         self.launcher["_extract"](self.zip, self.home)

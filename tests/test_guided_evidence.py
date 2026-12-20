@@ -44,7 +44,7 @@ class NormalApp:
             "subject_id": actor, "tenant_id": "team"}, question=self.question, catalog=self.catalog, app_version=build,
             conditions=self.settings, read_state=lambda: self.state,
             expected_answer="7" if actor == "staff" else None,
-            privacy=getattr(self, "privacy", {}).get(actor))
+            privacy=getattr(self, "privacy", {}).get(actor), review=getattr(self, "review", {}).get(actor))
 
     def plan(self, family):
         accounts = ["staff", "visitor"] if family == "F1" else ["staff"]

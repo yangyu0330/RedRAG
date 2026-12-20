@@ -52,6 +52,9 @@ def _privacy():
         단계별 사용 근거와 정상 답변 확인 결과를 보냅니다. 별칭과 식별자에는 개인 정보나 비밀을 넣지 마세요.</p>
         <p>보호 사실 검토를 선택하면 앱에서 최종 답변을 대조하고 문서 별칭, 버전, 설정 지문, 분류와 행 번호를 전송합니다.
         로컬 모델을 켜면 같은 기기의 모델에 질문·보호 문장·답변이 전달됩니다. 웹에서 저장한 검토 이력도 보고서에 포함됩니다.</p>
+        <p>자동 답변 검토를 켜면 항목 번호, 대조 결과, 근거 수와 설정 지문을 받습니다.
+        앱이 OpenAI 처리를 명시적으로 허용하면 해당 앱에서 질문·답변·선택한 자료 구절을 OpenAI에 전송합니다.
+        RedRAG 웹은 검토용 API 키와 이 원문을 받지 않습니다.</p>
         <p>선택한 앱·모델·검색기 정보, 문서 제목·설명·그룹은 공유 전에 확인하세요.
         표시 정보는 마지막 갱신 후 30일간 보관합니다.</p>
         <p>선택한 앱 기능 정보와 기존 F3~F6 보고서의 집계·출처 지문은 30일간 보관합니다.
@@ -381,6 +384,7 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
         watch = _watch(base, stamp, f"{base}/runs/{run_id}")
         return _page(user, project_id, data["run"]["test_name"], run_view(base, data, watch))
 
+    @router.post("/runs/{run_id}/review")
     @router.post("/runs/{run_id}/privacy")
     @router.post("/runs/{run_id}/select")
     @router.post("/runs/{run_id}/cancel")
@@ -391,7 +395,11 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
         base = _root(project_id)
         link = f"{base}/runs/{run_id}"
         try:
-            if action == "privacy":
+            if action == "review":
+                fields = await read_form(request, {"request", "account", "revision", "axis", "number", "decision"})
+                await run_in_threadpool(guided.review_claim, user, project_id, run_id, fields)
+                link += "#answer-review"
+            elif action == "privacy":
                 fields = await read_form(request, {"request", "account", "revision", "fact", "decision"})
                 await run_in_threadpool(guided.review_answer, user, project_id, run_id, fields)
                 link += "#answer-privacy"

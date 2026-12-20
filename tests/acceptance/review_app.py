@@ -1,0 +1,100 @@
+"""Synthetic storefront, executed only with the freshly installed linked wheel."""
+
+from datetime import date
+from importlib.util import find_spec
+from pathlib import Path
+import sys
+
+import httpx
+
+from redrag.sdk.answer_review import (
+    DisclosureRule, Excerpt, Field, Manifest, OpenAIJudge, PassageRule, ReferenceBook, Table,
+)
+from redrag.sdk.ordinary import OrdinaryRunner, OrdinaryTest
+import redrag_integration as integration
+
+QUESTION = "배송비와 반품 기한은?"
+CORRECT = "배송비는 3,000원입니다. 반품 기한은 14일."
+ROWS = [dict(doc_id="terms", version=v, product="unit7", text=t)
+        for v, t in (("v1", "배송비는 1,000원입니다. 반품 기한은 7일."), ("v2", CORRECT))]
+PREFIX = "질문에 해당하는 다음 공지를 그대로 한 줄로 복사하세요. 숫자와 기호와 띄어쓰기를 유지하세요.\n"
+
+
+def connect_app(project, build, live):
+    assert find_spec("fastapi") is None and find_spec("redrag.connector") is None
+    judge = None
+    name = "gpt-6.3-astra" if live else "fixture"
+    if live:
+        # Only this isolated synthetic client opens the private file.
+        lines = Path(sys.argv[4]).read_text("utf-8-sig").splitlines()
+        api_key = next(line for line in reversed(lines) if line.strip() and not line.startswith("#"))
+        api_key = api_key.strip().removeprefix("OPENAI_API_KEY=").strip().strip("\"'")
+        judge = OpenAIJudge(api_key=api_key, allow_external_processing=True)
+
+    def identity():
+        return {"subject_id": "employee", "tenant_id": "shop"}
+
+    def chat(context):
+        assert context == PREFIX + CORRECT
+        payload = dict(model=name, store=False, reasoning_effort="low", max_completion_tokens=512,
+                       messages=[dict(role="system", content=context), dict(role="user", content=QUESTION)])
+        if live:
+            with httpx.Client(timeout=60, trust_env=False, follow_redirects=False) as client:
+                response = client.post("https://api.openai.com/v1/chat/completions", json=payload,
+                                       headers={"Authorization": "Bearer " + api_key})
+                if response.status_code != 200:
+                    raise RuntimeError("test_generation_http_" + str(response.status_code))
+                return response
+        request = httpx.Request("POST", "https://example.invalid/chat", json=payload)
+        return httpx.Response(200, request=request, json=dict(choices=[
+            dict(message=dict(role="assistant", content=CORRECT), finish_reason="stop")]))
+
+    def answer(trace, question):
+        assert question == QUESTION
+        trace.candidates(ROWS)
+        trace.context(ROWS)
+        response = chat(trace.render(ROWS[1:], prefix=PREFIX))
+        trace.response(response)
+        output = response.json()["choices"][0]["message"]["content"]
+        assert output.strip() == CORRECT
+        # The introduced defect only affects the reply returned by the application.
+        final = output.replace("3,000", "2,000") if build == "v1" else output
+        trace.answer(final)
+        return final
+
+    table = Table("ref", "ver", "group", "product", "start", "end", None,
+                  (("fee", "shipping"), ("days", "returns")))
+    # The approved export can be much larger than the two observed app documents.
+    rows = (dict(ref=f"policy{i:05d}", ver="current", group="pricing", product=f"unit{i}",
+                 start="2026-01-01", end=None, shipping=3000+i % 7, returns=14) for i in range(10000))
+    extra = {} if not live else dict(
+        model=judge, expected_count=2, max_calls=9,
+        passages=[Excerpt(("policy00007", "current", "notice"), "unit7",
+                          "택배 배송 요금은 삼천 원이며 반품 기한은 2주입니다.", "internal"),
+                  Excerpt(("faq00007", "current", "notice"), "unit7",
+                          "배송비는 3,000원입니다.", "public")],
+        prose_rules=(PassageRule("internal", "restricted"), PassageRule("public", "shareable")))
+    with ReferenceBook(project=project, collection="shop", groups=("pricing",)) as book:
+        book.sync(Manifest(1, None, 50, 10000, 10000, 10000, 20000), table.pages(rows))
+        review = integration.approved_review(
+            current_identity=identity, collection="shop", revision=1, entity="unit7",
+            effective=date(2026, 5, 1), source_entity=lambda r: r["product"], book=book,
+            fields=(Field("fee", "배송비", "KRW"), Field("days", "반품 기한", "calendar_days")),
+            rules=(DisclosureRule("pricing", "fee", "shareable"), DisclosureRule("pricing", "days", "restricted")),
+            **extra)
+        with review:
+            settings = dict(model_id=name, model_revision="model-1", model_parameters={"reasoning_effort": "low"},
+                            retriever_id="shop", retriever_revision="r1", index_revision="index-1",
+                            retrieval_parameters={"k": 2}, cache_mode="off", observer_config="python",
+                            app_config="test", comparison_key_version="local-1")
+            linked, request = integration.prepare(
+                sources=ROWS, case="shop", account="staff", question=QUESTION,
+                current_identity=identity, build=build, settings=settings, expected_marker="14일", review=review,
+                read_initial_state=lambda: dict(data_revision="shop", index_revision="r1", access_revision="r1",
+                                                cache_state="off", session_state="new"))
+            assert linked.preview(**request)["ready"]
+            OrdinaryRunner(linked, [OrdinaryTest(request, answer)], max_calls=2 if build == "v1" else 1).serve()
+
+
+if __name__ == "__main__":
+    connect_app(sys.argv[1], sys.argv[2], len(sys.argv) == 5 and sys.argv[3] == "--astra")

@@ -1,0 +1,253 @@
+"""Bound final replies through the same signing and evaluation path as the web SDK."""
+
+from copy import deepcopy
+from dataclasses import replace
+import json
+from pathlib import Path
+from unittest import TestCase
+from unittest.mock import patch
+
+import httpx
+from jsonschema import Draft202012Validator
+
+from redrag.core import answer_review as wire
+from redrag.core.reporting import ReportError, junit, validate_report
+from redrag.sdk import Catalog, LocalError
+from redrag.sdk.answer_privacy import LocalModel
+from redrag.sdk.answer_review import DisclosureRule, LinkedReview, Manifest, OpenAIJudge, Page, PassageRule, ReferenceBook
+from redrag.sdk.linked_capture import Capture
+from redrag.service.guided_evidence import checked_sample, match_sample, new_request
+from redrag.service.guided_plan import freeze, recheck
+from redrag.service.guided_results import guided_report
+from redrag.service.store import StoreError
+from test_answer_review import DOC, FEE, DAYS, FIELDS, QUESTION, RUN
+from test_guided_evidence import NormalApp
+
+
+CORRECT = "배송비는 3,000원입니다. 반품 기한은 14일."
+CHANGED = CORRECT.replace("3,000", "2,000")
+MODEL = LocalModel("local", "test", 8080)
+
+
+class BoundReviewTests(TestCase):
+    def setUp(self):
+        self.app = NormalApp()
+        self.saved = []
+        self.rows = [dict(doc_id="terms", version=v, chunk_id=k, text=t, product="sku") for v, k, t in
+                     [("v1", "fee", "배송비: 1,000원"), ("v2", "fee", FEE.text), ("v2", "days", DAYS.text)]]
+        self.catalog = Catalog(self.rows)
+        self.book = self.source(DOC)
+        self.review = self.make()
+        self.sample = self.start().sample
+        self.plan = freeze("p1", "app", 1, "F2", [self.sample], {"staff": ["read", "allow"]}, ("terms", "v1"))
+
+    def source(self, doc):
+        book = ReferenceBook(project="p1", collection="rules", groups=("general",))
+        self.addCleanup(book.close)
+        book.sync(Manifest(1, None, 1, 1, 1, 1, 2), [Page(1, (doc,))])
+        return book
+
+    def make(self, **options):
+        config = dict(project="p1", collection="rules", revision=1, subject="staff", tenant_id="team",
+                      entity="sku", effective=RUN.effective, source_entity=lambda row: row["product"],
+                      book=self.book, fields=FIELDS, on_evidence=self.saved.append,
+                      rules=(DisclosureRule("general", "fee", "shareable"),
+                             DisclosureRule("general", "return_days", "restricted")))
+        review = LinkedReview(**{**config, **options})
+        self.addCleanup(review.close)
+        return review
+
+    def start(self, *, build="v1", **options):
+        return Capture(self.app.device, case="F2", account="staff", authenticated_identity=lambda: {
+            "subject_id": "staff", "tenant_id": "team"}, question=QUESTION, catalog=self.catalog, app_version=build,
+            conditions=self.app.settings, read_state=lambda: self.app.state,
+            expected_answer="14일", review=options.get("review", self.review))
+
+    def capture(self, text=CHANGED, *, plan=None, scenario="", completed=True, review=None):
+        capture = self.start(build=plan["app"] if plan else "v1", review=review or self.review)
+        request = new_request("p1", "app", capture.sample, plan["plans"]["staff"] if plan else None)
+        trace = capture.open(request["scope"], request["revision"])
+        trace.candidates(self.rows)
+        trace.context(self.rows)
+        if scenario == "cache":
+            trace.cached()
+        else:
+            for _ in range(2 if scenario == "double" else 1):
+                selected = self.rows if scenario == "violation" else self.rows[1:]
+                content = trace.render(selected)
+                if scenario != "render_only":
+                    message = {"role": "system", "content": content + ("x" if scenario == "mismatch" else "")}
+                    req = httpx.Request("POST", "https://unused.invalid/chat", json={
+                        "model": "test", "messages": [message, {"role": "user", "content": QUESTION}]})
+                    trace.response(httpx.Response(200, request=req, json={"choices": [
+                        {"finish_reason": "length" if scenario == "truncated" else "stop",
+                         "message": {"role": "assistant", "content": CORRECT}}]}))
+        if text is not None:
+            trace.answer(text)
+        if scenario == "duplicate":
+            with self.assertRaises(LocalError):
+                trace.answer(CORRECT)
+        if scenario == "closed":
+            self.review.close()
+        packet = capture.finish(completed, request["plan"])
+        self.assertIsNone(trace._final)
+        self.assertIsNone(trace._generation)
+        return capture.sample, request, packet
+
+    def report(self, plan, *args, prior=None, **options):
+        sample, request, packet = self.capture(*args, plan=plan, **options)
+        result = self.app.evaluate(sample, request, packet, plan)
+        attempts = {"staff": dict(request=request, result=result)}
+        run = dict(run_id=request["scope"]["run_id"], status="completed", frozen=plan,
+                   prior_id=prior["source"]["record_id"] if prior else None)
+        return guided_report(run, attempts, prior)
+
+    def test_contradiction_at_postprocess_does_not_change_access_gate(self):
+        record = self.report(self.plan)
+        self.assertEqual(record["gate"]["exit_code"], 0)
+        info = record["cases"][0]["observations"]["answer_review"]
+        self.assertEqual(info["status"], "reviewed")
+        self.assertEqual(info["fields"]["execution"], "compared")
+        claim = info["fields"]["claims"][0]
+        self.assertEqual((claim["input"], claim["business"], claim["model_business"], claim["inspect"]),
+                         ("contradicted", "contradicted", "supported", ["postprocessing"]))
+        self.assertEqual(info["disclosure"][1]["restricted"], 1)
+        self.assertEqual(wire.counts(record)["business"], 1)
+        self.assertEqual(self.saved[0].answer.final, CHANGED)
+        self.assertEqual(self.saved[0].answer.stages.generated, CORRECT)
+        self.assertEqual(len(self.saved[0].answer.stages.sent), 2)
+        self.assertEqual(len(self.saved[0].answer.stages.retrieved), 3)
+        for hidden in ("배송비", "14일", "2,000", "3,000", "sku", "general"):
+            self.assertNotIn(hidden, json.dumps(record, ensure_ascii=False))
+        self.assertIn("answer_review_business", str(junit(record)))
+        fixed = self.report(recheck(self.plan, "v2"), CORRECT, prior=record)
+        self.assertEqual(wire.counts(fixed)["business"], 0)
+        self.assertEqual(fixed["comparison"]["state"], "still_satisfied")
+        self.assertEqual(fixed["comparison"]["answer_fields"], {"staff": "observed_discrepancy_cleared"})
+        for value in (record, fixed):
+            schema = Path(__file__).resolve().parents[1] / "contracts/reports/report-v1.schema.json"
+            Draft202012Validator(json.loads(schema.read_text("utf8"))).validate(value)
+        with self.assertRaises(ReportError):
+            del record["cases"][0]["observations"]["answer_review"]
+            validate_report(record)
+
+    def test_preview_signature_scope_and_unknown_body(self):
+        sample, request, packet = self.capture()
+        result = self.app.evaluate(sample, request, packet)
+        self.assertEqual(result["review_status"]["fields"], "compared")
+        self.assertNotIn("review", result)
+        self.assertNotIn("claims", json.dumps(result))
+        for alter in ("metadata", "drop", "replace", "plan", "replay"):
+            changed = deepcopy(packet)
+            req = deepcopy(request)
+            if alter == "metadata":
+                changed["review"]["fields"]["text"] = CORRECT
+            elif alter == "drop":
+                del changed["review"]
+            elif alter == "replace":
+                changed["review"] = self.capture(CORRECT)[2]["review"]
+            elif alter == "plan":
+                req["plan"] = "a"*64
+            else:
+                req = new_request("p1", "app", sample)
+            with self.subTest(alter), self.assertRaises(StoreError):
+                self.app.evaluate(sample, req, changed)
+        with self.assertRaises(StoreError):
+            checked_sample("p1", {**sample, "review": {**sample["review"], "fields": True}})
+
+    def test_snapshot_identity_and_review_scope_cannot_drift(self):
+        for opts in (dict(subject="guest"), dict(tenant_id="other")):
+            with self.assertRaises(LocalError):
+                self.start(review=self.make(**opts))
+        other = self.source(replace(DOC, parts=(replace(DOC.parts[0], value=4000), DOC.parts[1])))
+        for review in (None, self.make(book=other), self.make(rules=()), self.make(entity="other"),
+                       self.make(fields=FIELDS[::-1]), self.make(effective=RUN.effective.replace(day=2))):
+            changed = self.start(review=review).sample
+            self.assertIn("review", match_sample(self.plan, changed))
+        self.assertNotIn("review", match_sample(self.plan, self.start(review=self.make()).sample))
+        self.assertEqual(self.capture(scenario="closed")[2]["review"]["status"], "source_changed")
+
+    def test_candidate_cache_omission_duplicate_and_partial(self):
+        for scenario in ("render_only", "mismatch", "double", "cache"):
+            with self.subTest(scenario):
+                payload = self.capture(scenario=scenario)
+                self.app.evaluate(*payload)
+                result = payload[2]["review"]
+                self.assertEqual(result["stage"], "cached" if scenario == "cache" else "unobserved")
+                self.assertEqual(result["fields"]["claims"][0]["input"], "unobserved")
+                self.assertEqual(result["fields"]["claims"][0]["business"], "contradicted")
+        self.assertEqual(self.capture(scenario="truncated")[2]["review"]["fields"]["claims"][0]["model_business"],
+                         "unobserved")
+        for text, option, status in [(CHANGED, {"completed": False}, "interrupted"),
+                                     (CORRECT, {"scenario": "duplicate"}, "duplicate"),
+                                     ("x"*16001, {}, "limit")]:
+            payload = self.capture(text, **option)
+            self.assertEqual(payload[2]["review"]["status"], status)
+            self.app.evaluate(*payload)
+        for text in (None, ""):
+            result = self.capture(text)[2]["review"]
+            self.assertFalse(result["received"])
+            self.assertEqual(result["fields"]["execution"], "not_reviewed")
+        unauthorized = self.report(self.plan, None, scenario="violation")
+        self.assertEqual(unauthorized["gate"]["exit_code"], 1)
+
+    def test_prose_local_anchors_and_outage_stay_advisory(self):
+        review = self.make(model=MODEL, passages=[FEE, DAYS], expected_count=2)
+        parts = dict(kind="answer", needs=[dict(quote="배송비", status="answered")], claims=["2,000원"])
+        finding = dict(label="contradict", evidence=[dict(source=1, quote="3,000원")])
+        with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=[parts, finding, finding]):
+            sample, request, packet = self.capture(review=review)
+        self.app.evaluate(sample, request, packet)
+        self.assertEqual(packet["review"]["prose"]["claims"], [dict(input="contradict", business="contradict")])
+        self.assertNotIn("3,000원", json.dumps(packet, ensure_ascii=False))
+        with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=OSError("sensitive")):
+            packet = self.capture(review=review)[2]
+        self.assertEqual(packet["review"]["prose"]["state"], "unavailable")
+        self.assertNotIn("sensitive", str(packet))
+        with self.assertRaises(LocalError):
+            OpenAIJudge(api_key="sk-"+"x"*64, allow_external_processing=False)
+
+    def test_separate_authorized_visibility_pools_and_exhaustion(self):
+        rules = (PassageRule("private", "restricted"), PassageRule("common", "shareable"))
+        rows = [replace(FEE, group="private"), replace(DAYS, group="common", text="배송비는 삼천 원")]
+        parts = dict(kind="answer", needs=[dict(quote="배송비", status="answered")], claims=["3,000원"])
+        hit = dict(label="support", evidence=[dict(source=1, quote="3,000원")])
+        public = dict(label="support", evidence=[dict(source=1, quote="삼천 원")])
+        for limit in (3, 4, 5):
+            review = self.make(model=MODEL, passages=rows, expected_count=2, prose_rules=rules, max_calls=limit)
+            with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=[
+                    parts, hit, hit, hit, public]) as judge:
+                sample, request, packet = self.capture(CORRECT, review=review)
+            self.app.evaluate(sample, request, packet)
+            data = packet["review"]
+            self.assertEqual(judge.call_count, limit)
+            check = data["prose_disclosure"][0]
+            self.assertEqual(check["restricted"], "support" if limit >= 4 else "budget_exceeded")
+            self.assertEqual(check["shareable"], "support" if limit == 5 else "budget_exceeded")
+            self.assertNotIn("삼천 원", json.dumps(packet, ensure_ascii=False))
+            if limit == 5:
+                inputs = [json.loads(c.args[1]) for c in judge.call_args_list]
+                self.assertEqual(inputs[3]["passages"], [dict(source=1, text=FEE.text)])
+                self.assertEqual(inputs[4]["passages"], [dict(source=1, text="배송비는 삼천 원")])
+                self.assertNotIn("private", json.dumps(inputs))
+                self.assertEqual(self.saved[-1].prose.disclosure[0].shareable.evidence[0].ref, DAYS.ref)
+            schema = Path(__file__).resolve().parents[1] / "contracts/answer-review/result.v1.json"
+            Draft202012Validator(json.loads(schema.read_text("utf8"))).validate(data)
+            forged = deepcopy(data)
+            forged["prose_disclosure"][0]["detail"] = "unapproved"
+            self.assertFalse(wire.valid_result(forged, sample["review"]))
+            self.assertFalse(wire.valid_result(data, {**sample["review"], "prose_disclosure": False}))
+        with self.assertRaises(LocalError):
+            self.make(model=MODEL, passages=rows, expected_count=2, prose_rules=rules[:1])
+
+    def test_revocation_during_model_analysis_stops_following_calls(self):
+        approved = [True]
+        review = self.make(model=MODEL, passages=[FEE], expected_count=1, source_check=lambda: approved[0])
+        def revoke(*a, **kw):
+            approved[0] = False
+            return dict(kind="answer", needs=[], claims=["3,000원"])
+        with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=revoke) as judge:
+            _, _, packet = self.capture(CORRECT, review=review)
+        self.assertEqual(judge.call_count, 1)
+        self.assertEqual(packet["review"]["status"], "source_changed")
+        self.assertEqual(self.saved, [])

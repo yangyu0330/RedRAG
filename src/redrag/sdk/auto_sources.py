@@ -76,6 +76,16 @@ class Index:
                     for i, doc in enumerate(current))):
             raise LocalError("catalog_changed")
 
+    def entity_key(self, row, name):
+        """Read one local business key from the original object. Never add it to inventory."""
+        pos = self.catalog._indices.get(id(row))
+        if pos is None or self.rows[pos] is not row:
+            raise LocalError("unbound_source")
+        item = self._original[pos]
+        values = self._metadata(item) if self._metadata else (
+            item if type(item) is dict else member("metadata", item))
+        return values.get(name) if type(values) is dict else None
+
     def _resolve(self, hit):
         # A tuple (chunk, score), a FAQ Match, or a directly returned document.
         if type(hit) is tuple and len(hit) == 2:

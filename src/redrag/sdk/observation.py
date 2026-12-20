@@ -42,7 +42,7 @@ def _json(raw):
     return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_invalid)
 
 
-def _receipt(response, key: bytes, pending: tuple, question: str) -> tuple[str, str]:
+def _receipt(response, key: bytes, pending: tuple, question: str) -> tuple[str, str, str | None]:
     """Check the *completed* response from the app's existing HTTPX transport.
 
     The only supported shape is non-streaming plain chat with a tracked
@@ -65,7 +65,7 @@ def _receipt(response, key: bytes, pending: tuple, question: str) -> tuple[str, 
     body = _json(raw)
     if type(body) is not dict or not set(body) <= {
         "model", "messages", "stream", "temperature", "top_p", "max_tokens", "seed",
-        "max_completion_tokens", "frequency_penalty", "presence_penalty", "store",
+        "max_completion_tokens", "frequency_penalty", "presence_penalty", "store", "reasoning_effort",
     }:
         raise ValueError
     if (body.get("stream", False) is not False or body.get("store", False) is not False
@@ -93,11 +93,16 @@ def _receipt(response, key: bytes, pending: tuple, question: str) -> tuple[str, 
     config = fingerprint(key, "transport", [
         str(request.url), body, pending[2], result.get("model"), result.get("system_fingerprint"),
     ])
-    return hmac.new(key, b"redrag-source-request-1\0" + raw, hashlib.sha256).hexdigest(), config
+    original = None
+    if (len(result["choices"]) == 1 and result["choices"][0].get("finish_reason") == "stop"
+            and not answer.get("tool_calls") and not answer.get("function_call")
+            and len(answer["content"]) <= 16000):
+        original = answer["content"]
+    return hmac.new(key, b"redrag-source-request-1\0" + raw, hashlib.sha256).hexdigest(), config, original
 
 
 class Observation:
-    def __init__(self, ledger, sample, question, catalog, revision, *, answer_check=None, privacy=None):
+    def __init__(self, ledger, sample, question, catalog, revision, *, answer_check=None, privacy=None, review=False):
         self._lock = RLock()
         self._key = ledger.key("observation")
         self._question = question
@@ -115,6 +120,9 @@ class Observation:
         self._provider = []
         self._answer_check = answer_check
         self._privacy = privacy
+        self._review = review
+        self._generation = self._final = self._retrieved = None
+        self._too_long = self._duplicate = self._search_seen = False
         self._answer_seen = False
         self._answer_received = False
         self._annotations = privacy.review(question, None) if privacy else None
@@ -161,17 +169,31 @@ class Observation:
         """Optional search diagnostic. Candidates never count as policy use."""
         with self._lock:
             self._check()
+            # This optional list is only a retrieval diagnostic. Bind original
+            # objects, drop partial or multiple searches, never count them as use.
+            track = self._review and not self._search_seen and self._catalog is not None
+            self._search_seen = True
+            self._retrieved = None
+            rows = []
             if isinstance(documents, Iterator):
                 self._signals.add("candidate_iterator")
                 return
             for document in documents:
                 try:
-                    if len(self._candidates) >= 128:
+                    if len(self._candidates) >= 128 or len(rows) >= 128:
                         self._signals.add("candidate_limit")
+                        track = False
                         break
-                    self._candidates.add(document_fields(document)[:2])
+                    fields = document_fields(document)
+                    self._candidates.add(fields[:2])
+                    if track:
+                        self._catalog._resolve(document)
+                        rows.append(fields)
                 except LocalError:
+                    track = False
                     self._signals.add("candidate_id_missing")
+            if track:
+                self._retrieved = tuple(rows)
 
     def context(self, documents):
         """Record objects actually handed on after the app's own policy step."""
@@ -253,12 +275,14 @@ class Observation:
                 self._missing("unknown")
                 return
             try:
-                request, provider = _receipt(response, self._key, pending, self._question)
+                request, provider, original = _receipt(response, self._key, pending, self._question)
             except (ImportError, AttributeError, TypeError, KeyError, IndexError, ValueError,
                     RuntimeError, OverflowError, RecursionError):
                 self._missing("unknown")
                 return
             self._provider.append(provider)
+            if self._review:
+                self._generation = original if len(self._provider) == 1 else None
             self._calls.append("model-" + str(len(self._calls) + 1))
             self._record("model_use", pending[1], "response", call=self._calls[-1], request=request,
                          complete=pending[3])
@@ -268,9 +292,13 @@ class Observation:
         with self._lock:
             self._check()
             if type(text) is not str or self._answer_seen:
+                self._duplicate = self._answer_seen
                 raise LocalError("invalid_answer")
             self._answer_seen = True
             self._answer_received = bool(text.strip())
+            if self._review:
+                self._too_long = len(text) > 16000
+                self._final = None if self._too_long else text
             if self._answer_check is not None:
                 self._matched = self._answer_check(text)
             if self._privacy:

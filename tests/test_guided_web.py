@@ -445,6 +445,67 @@ class GuidedWebTests(GuidedWebCase):
         self.assertIn("기준 다시 사용", self.web.get(self.base).text)
         self.assertNotEqual(self.approve(path), link)
 
+    def test_prose_flags_are_bound_to_a_request_and_never_replace_a_violation(self):
+        from datetime import date
+        from unittest.mock import patch
+        from jsonschema import Draft202012Validator
+        from redrag.sdk.answer_privacy import LocalModel
+        from redrag.sdk.answer_review import Excerpt, LinkedReview, PassageRule
+        self.register()
+        self.pair()
+        review = self.enterContext(LinkedReview(
+            project=self.project, collection="directory", revision=2, subject="visitor", tenant_id="team",
+            entity="facility", effective=date(2026, 1, 1), source_entity=lambda row: "facility",
+            model=LocalModel("fake", "r1", 17890), expected_count=1,
+            passages=[Excerpt(("internal", "v2", "where"), "facility", "Synthetic notice 7.", "private")],
+            prose_rules=(PassageRule("private", "restricted"),)))
+        self.host.review = {"visitor": review}
+        def decide(model, data, *, instruction, name, schema):
+            if name == "extract":
+                return dict(kind="answer", needs=[dict(quote="floor number", status="answered")], claims=["7"])
+            rows = json.loads(data)["passages"]
+            for r in rows:
+                if "7" in r["text"]:
+                    return dict(label="support", evidence=[dict(source=r["source"], quote="7")])
+            return dict(label="insufficient", evidence=[])
+        self.enterContext(patch("redrag.sdk.answer_review.narrative._local_json", side_effect=decide))
+        policy = self.preview("F1")
+        self.assertIn("--review-file", self.web.get(policy).text)
+        self.assertIn("자동 답변 검토", self.web.get(policy).text)
+        first = self.approve(policy)
+        self.submit("F1")
+        self.submit("F1", "visitor")
+        report = self.report(first, 1)
+        visitor = report["cases"][1]
+        self.assertEqual(visitor["observations"]["answer_review"]["prose_disclosure"][0]["restricted"], "support")
+        self.assertIn("서술형 제한 내용 후보 1건", self.web.get(first).text)
+        fields = dict(request=visitor["request_id"], account="visitor", axis="prose_disclosure", number="1",
+                      decision="confirmed", revision="0")
+        for wrong in (dict(account="staff"), dict(request=report["cases"][0]["request_id"]), dict(number="0"),
+                      dict(axis="fields"), dict(decision="arbitrary"), dict(revision="1")):
+            self.assertEqual(self.post(first + "/review", **{**fields, **wrong}).status_code, 409)
+        self.assertEqual(self.post(first + "/review", **fields).status_code, 303)
+        self.assertEqual(self.post(first + "/review", **fields).status_code, 409)
+        self.assertEqual(self.post(first + "/review", **dict(fields, revision="1", decision="uncertain")).status_code, 303)
+        reviewed = self.report(first, 1)
+        schema = json.loads((Path(__file__).resolve().parents[1] / "contracts/reports/report-v1.schema.json").read_text("utf8"))
+        Draft202012Validator(schema).validate(reviewed)
+        self.assertEqual(report["gate"], reviewed["gate"])
+        self.assertEqual([r["decision"] for r in reviewed["cases"][1]["observations"]["review_history"]],
+                         ["confirmed", "uncertain"])
+        self.assertNotIn("Synthetic notice", self.web.get(first).text + json.dumps(reviewed))
+        after = self.recheck(first)
+        self.submit("F1", "staff", "v2", fixed=True)
+        self.host.review = {}
+        self.assertEqual(self.begin("F1", "visitor", "v2")[1]["blocked"], ["review"])
+        self.assertIn("답변 검토 설정", self.web.get(after).text)
+        self.host.review = {"visitor": review}
+        self.submit("F1", "visitor", "v2", fixed=True, answer=None)
+        current = self.report(after, 0, "not_observed")
+        self.assertFalse(current["cases"][1]["observations"]["answer_review"]["received"])
+        self.assertNotIn("review_history", current["cases"][1]["observations"])
+        self.assertIn("최종 답변 미확보", self.web.get(after).text)
+
     def test_private_answer_annotations_and_separate_owner_history(self):
         from unittest.mock import patch
         from redrag.sdk.answer_privacy import AnswerPrivacy, LocalModel, ProtectedFact

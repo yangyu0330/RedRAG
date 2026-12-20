@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "slot": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32
+    },
+    "slots": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/slot"
+      }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "slot",
+        "basis",
+        "input",
+        "business",
+        "model_business",
+        "model_to_final",
+        "input_count",
+        "reference_count",
+        "inspect"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "basis": {
+          "enum": [
+            "field",
+            "confirmation"
+          ]
+        },
+        "input": {
+          "enum": [
+            "supported",
+            "contradicted",
+            "source_conflict",
+            "unobserved",
+            "incomplete_input",
+            "insufficient"
+          ]
+        },
+        "business": {
+          "enum": [
+            "supported",
+            "contradicted",
+            "source_conflict",
+            "scope_missing",
+            "missing",
+            "stale",
+            "too_many_sources"
+          ]
+        },
+        "model_business": {
+          "enum": [
+            "supported",
+            "contradicted",
+            "unresolved",
+            "unobserved"
+          ]
+        },
+        "model_to_final": {
+          "enum": [
+            "same",
+            "changed",
+            "uncertain",
+            "unobserved"
+          ]
+        },
+        "input_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "reference_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "inspect": {
+          "type": "array",
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "reference_owner",
+              "reference_scope",
+              "source_binding",
+              "source_selection",
+              "source_version",
+              "context_assembly",
+              "retrieval_or_index",
+              "input_disagreement",
+              "cache",
+              "generation",
+              "postprocessing",
+              "generation_or_postprocessing",
+              "stage_record",
+              "model_output"
+            ]
+          }
+        }
+      }
+    },
+    "relation": {
+      "enum": [
+        "support",
+        "contradict",
+        "conflict",
+        "insufficient",
+        "scope_review",
+        "scope_mismatch",
+        "too_many_passages",
+        "no_candidates",
+        "unobserved",
+        "mismatched",
+        "scope_missing",
+        "not_configured",
+        "budget_exceeded",
+        "invalid_output",
+        "unanchored_evidence",
+        "too_long",
+        "source_closed",
+        "unavailable"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "redrag-answer-result-1"
+    },
+    "status": {
+      "enum": [
+        "reviewed",
+        "unavailable",
+        "unverified",
+        "source_changed",
+        "limit",
+        "interrupted",
+        "duplicate"
+      ]
+    },
+    "received": {
+      "type": "boolean"
+    },
+    "stage": {
+      "enum": [
+        "linked",
+        "cached",
+        "unobserved"
+      ]
+    },
+    "fields": {
+      "title": "RedRAG field comparisons, linked contract",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "execution",
+        "final",
+        "stage",
+        "question_covered",
+        "requested",
+        "unanswered",
+        "gaps",
+        "refusals",
+        "clarifications",
+        "claims"
+      ],
+      "properties": {
+        "format": {
+          "const": "redrag-field-result-1"
+        },
+        "execution": {
+          "enum": [
+            "not_reviewed",
+            "budget_exceeded",
+            "partial",
+            "compared"
+          ]
+        },
+        "final": {
+          "enum": [
+            "returned",
+            "empty",
+            "missing",
+            "partial",
+            "duplicate"
+          ]
+        },
+        "stage": {
+          "enum": [
+            "unobserved",
+            "mismatched",
+            "cached",
+            "linked",
+            "incomplete"
+          ]
+        },
+        "question_covered": {
+          "type": "boolean"
+        },
+        "requested": {
+          "$ref": "#/$defs/slots"
+        },
+        "unanswered": {
+          "$ref": "#/$defs/slots"
+        },
+        "gaps": {
+          "$ref": "#/$defs/count"
+        },
+        "refusals": {
+          "$ref": "#/$defs/count"
+        },
+        "clarifications": {
+          "$ref": "#/$defs/count"
+        },
+        "claims": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/claim"
+          }
+        }
+      }
+    },
+    "disclosure": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "properties": {
+          "form": {
+            "enum": [
+              "field",
+              "confirmation",
+              "denial"
+            ]
+          },
+          "question": {
+            "enum": [
+              "same_proposal",
+              "no_same_proposal",
+              "unclear"
+            ]
+          },
+          "coverage": {
+            "enum": [
+              "compared",
+              "unmapped",
+              "truncated",
+              "manual_review",
+              "missing"
+            ]
+          },
+          "restricted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          },
+          "shareable": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          },
+          "unmapped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32
+          }
+        },
+        "required": [
+          "form",
+          "question",
+          "coverage",
+          "restricted",
+          "shareable",
+          "unmapped"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "prose": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "candidates",
+            "partial",
+            "not_reviewed",
+            "unanchored_extraction",
+            "invalid_output",
+            "too_long",
+            "unavailable",
+            "source_closed"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "answer",
+            "mixed",
+            "refusal",
+            "clarification",
+            "other",
+            "unknown"
+          ]
+        },
+        "selection": {
+          "enum": [
+            "all_supplied",
+            "supplied",
+            "search_subset",
+            "top_k",
+            "unavailable"
+          ]
+        },
+        "needs": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "enum": [
+              "answered",
+              "missing",
+              "unclear"
+            ]
+          }
+        },
+        "claims": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "$ref": "#/$defs/relation"
+              },
+              "business": {
+                "$ref": "#/$defs/relation"
+              }
+            },
+            "required": [
+              "input",
+              "business"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        },
+        "uncovered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16000
+        },
+        "unresolved_needs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "unresolved_claims": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      },
+      "required": [
+        "state",
+        "kind",
+        "selection",
+        "needs",
+        "claims",
+        "calls",
+        "uncovered",
+        "unresolved_needs",
+        "unresolved_claims"
+      ],
+      "additionalProperties": false
+    },
+    "prose_disclosure": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "properties": {
+          "restricted": {
+            "$ref": "#/$defs/relation"
+          },
+          "shareable": {
+            "$ref": "#/$defs/relation"
+          },
+          "question": {
+            "enum": [
+              "short_reply",
+              "verbatim",
+              "unchecked"
+            ]
+          },
+          "subset": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "restricted",
+          "shareable",
+          "question",
+          "subset"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format",
+    "status",
+    "received"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "status": {
+        "const": "reviewed"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "stage"
+    ],
+    "anyOf": [
+      {
+        "required": [
+          "fields"
+        ]
+      },
+      {
+        "required": [
+          "prose"
+        ]
+      }
+    ]
+  },
+  "else": {
+    "maxProperties": 3
+  }
+}

@@ -20,6 +20,7 @@ from redrag.service import guided_questions as questions
 from redrag.service.admission import require_admission
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
 from redrag.service.guided_plan import NOTES, decisions, freeze, recheck, selection
+from redrag.core import answer_review as wire
 from redrag.core.answer_privacy import review_counts, valid_history
 from redrag.service.guided_results import guided_report, reference_ready
 from redrag.service.store import StoreError, _id, _new_id, _token_hash
@@ -127,6 +128,7 @@ def _summary(db, run):
             "family": run["frozen"]["family"], "app": run["frozen"]["app"], "selected": bool(run["selected_at"]),
             "exit": report["gate"]["exit_code"],
             "privacy": review_counts(report),
+            "answer_review": wire.counts(report),
             "normal_failed": any(c["normal_required"] and not c["normal_function"] and c["observations"].get("expected_source_complete")
                                  and c["observations"].get("answer_proof_verified") for c in report["cases"]),
             "comparison": (report["comparison"] or {}).get("state", "not_requested")}
@@ -416,6 +418,26 @@ class GuidedStore:
             if not valid_history([*history, event], rows):
                 raise StoreError("invalid_review")
             attempt["privacy_history"] = [*history, event]
+            _record_run(db, run, changes=run["changes"])
+
+    def review_claim(self, user, project, run_id, fields):
+        with self._project(project, user=user) as db:
+            run = _get_run(db, project, run_id)
+            attempt = run["attempts"].get(fields["account"])
+            if (run["status"] != "completed" or not attempt
+                    or fields["request"] != attempt["request"]["scope"]["request_id"]
+                    or (attempt.get("result") or {}).get("execution") != "completed"):
+                raise StoreError("run_changed")
+            history = attempt.get("review_history", [])
+            if fields["revision"] != str(len(history)):
+                raise StoreError("review_changed")
+            if fields["number"] not in {str(i) for i in range(1, 65)}:
+                raise StoreError("invalid_review")
+            event = dict(axis=fields["axis"], number=int(fields["number"]), decision=fields["decision"],
+                         at=int(time.time()))
+            if not wire.valid_history([*history, event], attempt["result"].get("review", {})):
+                raise StoreError("invalid_review")
+            attempt["review_history"] = [*history, event]
             _record_run(db, run, changes=run["changes"])
 
     def select_reference(self, user, project, run_id):

@@ -42,6 +42,7 @@ class Excerpt:
     ref: tuple[str, str, str]
     entity: str
     text: str  # exact complete business field(s) in the actual model input
+    group: str | None = None  # approved local FAQ metadata only
 
     def __post_init__(self):
         if (type(self.ref) is not tuple or len(self.ref) != 3 or type(self.text) is not str
@@ -49,6 +50,8 @@ class Excerpt:
             raise LocalError("invalid_excerpt")
         for value in (*self.ref, self.entity):
             identifier(value)
+        if self.group is not None:
+            identifier(self.group)
 
 
 @dataclass(frozen=True, repr=False)

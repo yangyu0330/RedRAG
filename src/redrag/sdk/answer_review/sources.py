@@ -8,8 +8,10 @@ jobs. Parts from this store must never become evidence of actual model input.
 import csv
 from dataclasses import dataclass
 from datetime import date
+import hmac
 import sqlite3
 
+from redrag.core.provenance import canonical
 from redrag.sdk.ledger import LocalError, identifier
 
 
@@ -124,6 +126,7 @@ class ReferenceBook:
         self._db.executescript(_SCHEMA)
         self._revision = None
         self._snapshot = object()
+        self._seal = None
         self._ready = False
         self._loading = False
         self._closed = False
@@ -229,6 +232,7 @@ class ReferenceBook:
             self._db.commit()
             self._revision = manifest.revision
             self._snapshot = object()
+            self._seal = None
             self._ready = True
         except Exception as error:
             # A source iterator can raise arbitrary messages, including LocalError.
@@ -239,6 +243,22 @@ class ReferenceBook:
                 self._db.rollback()
         if not self.available:
             raise LocalError("reference_sync_failed")
+
+    def _binding(self, key):
+        """One ordered, keyed scan per committed snapshot and enrolled device."""
+        if not self.available:
+            raise LocalError("book_unavailable")
+        tag = hmac.digest(key, b"source-key", "sha256")
+        if self._seal is None or self._seal[0] != tag:
+            mac = hmac.new(key, b"answer-source-1", "sha256")
+            mac.update(canonical([self.project, self.collection, self.revision, sorted(self._groups)]))
+            for row in self._db.execute("""
+                SELECT doc, group_id, version, chunk, entity, field, amount, since, until_day, priority
+                FROM docs LEFT JOIN parts USING(doc) ORDER BY doc,version,chunk
+            """):
+                mac.update(canonical(row))
+            self._seal = (tag, mac.hexdigest())
+        return self._seal[1]
 
     def _active_parts(self, entity, field, effective):
         """Callers must first bind an available revision and known scope."""
