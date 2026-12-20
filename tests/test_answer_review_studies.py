@@ -8,10 +8,26 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from experiments.answer_review import ko_baseline, live_app, rechecks, scope_study
+from experiments.answer_review import ko_baseline, live_app, order_probe, rechecks, scope_study
 
 
 class StudyTests(unittest.TestCase):
+    def test_order_probe_compares_original_documents_instead_of_display_numbers(self):
+        first, same, moved = [], [], []
+        for item in scope_study.cases():
+            pool = scope_study.pools(item)["wide"]
+            top = "S"+str(pool[0][0])
+            first.append(dict(id=item["id"], wide=top))
+            same.append(dict(id=item["id"], choice=top))
+            moved.append(dict(id=item["id"], choice="S"+str(pool[-1][0])))
+        result = order_probe.summarize(dict(records=first), same)
+        self.assertEqual(result["counts"]["same_source"], 18)
+        self.assertEqual(result["positions"]["reversed"], {"4": 18})
+        changed = order_probe.summarize(dict(records=first), moved)
+        self.assertEqual(changed["counts"]["same_source"], 0)
+        self.assertEqual(changed["counts"]["same_label"], 18)
+        self.assertEqual(changed["positions"]["reversed"], {"1": 18})
+
     def test_short_pool_scoring_counts_wrong_citations_holds_and_misses(self):
         rows = []
         for item in scope_study.cases():

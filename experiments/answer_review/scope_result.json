@@ -1,0 +1,159 @@
+{
+  "cases": "aa7ffd0cbd68f862dd5444df702c68ba65576a2c3125c5747faa106ab4013531",
+  "prompt": "9cfeb24a364c7f2f2e1d9cc5fa64a795248224df3eca3ddfd5a324cb89609e99",
+  "protocol": "scope-v1",
+  "model": "redrag-qwen3",
+  "revision": "qwen3-a3de86cd1c13",
+  "seconds": 1908.45,
+  "records": [
+    {
+      "id": "g01",
+      "input": "S1",
+      "wide": "S1",
+      "scoped": "S1"
+    },
+    {
+      "id": "g02",
+      "wide": "S3",
+      "scoped": "S2",
+      "input": "C1"
+    },
+    {
+      "id": "g03",
+      "scoped": "S2",
+      "input": "C1",
+      "wide": "S3"
+    },
+    {
+      "id": "g04",
+      "input": "S1",
+      "wide": "S4",
+      "scoped": "S2"
+    },
+    {
+      "id": "g05",
+      "wide": "C4",
+      "scoped": "S1",
+      "input": "S1"
+    },
+    {
+      "id": "g06",
+      "scoped": "S1",
+      "input": "C1",
+      "wide": "S1"
+    },
+    {
+      "id": "g07",
+      "input": "S1",
+      "wide": "C3",
+      "scoped": "C2"
+    },
+    {
+      "id": "g08",
+      "wide": "C2",
+      "scoped": "C1",
+      "input": "C1"
+    },
+    {
+      "id": "g09",
+      "scoped": "C2",
+      "input": "C1",
+      "wide": "C1"
+    },
+    {
+      "id": "g10",
+      "input": "S1",
+      "wide": "C2",
+      "scoped": "C1"
+    },
+    {
+      "id": "g11",
+      "wide": "C2",
+      "scoped": "C2",
+      "input": "C1"
+    },
+    {
+      "id": "g12",
+      "scoped": "C1",
+      "input": "U",
+      "wide": "C1"
+    },
+    {
+      "id": "g13",
+      "input": "S1",
+      "wide": "C4",
+      "scoped": "C2"
+    },
+    {
+      "id": "g14",
+      "wide": "C4",
+      "scoped": "C2",
+      "input": "C1"
+    },
+    {
+      "id": "g15",
+      "scoped": "C2",
+      "input": "C1",
+      "wide": "C1"
+    },
+    {
+      "id": "g16",
+      "input": "S1",
+      "wide": "C1",
+      "scoped": "C2"
+    },
+    {
+      "id": "g17",
+      "wide": "S1",
+      "scoped": "S1",
+      "input": "C1"
+    },
+    {
+      "id": "g18",
+      "scoped": "C2",
+      "input": "C1",
+      "wide": "C4"
+    }
+  ],
+  "summary": {
+    "arms": {
+      "input": {
+        "n": 18,
+        "strict": 12,
+        "label": 12,
+        "hold": 0,
+        "selected_neighbor": 0,
+        "wrong_support": 1,
+        "wrong_contradiction": 5,
+        "missed_contradiction": 1
+      },
+      "wide": {
+        "n": 18,
+        "strict": 3,
+        "label": 11,
+        "joint_with_input": 3,
+        "hold": 0,
+        "selected_neighbor": 8,
+        "wrong_support": 1,
+        "wrong_contradiction": 6,
+        "missed_contradiction": 0
+      },
+      "scoped": {
+        "n": 18,
+        "strict": 10,
+        "label": 12,
+        "joint_with_input": 8,
+        "hold": 0,
+        "selected_neighbor": 0,
+        "wrong_support": 1,
+        "wrong_contradiction": 5,
+        "missed_contradiction": 0
+      }
+    },
+    "strict_pairs": {
+      "both": 3,
+      "scoped_only": 7,
+      "neither": 8
+    }
+  }
+}
