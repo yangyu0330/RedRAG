@@ -22,6 +22,7 @@ if __name__ == "__main__":
 
 from experiments.performance.workspace import GuidedWebTests, prepare, timing
 from test_guided_evidence import NormalApp
+from deploy import release
 from tests.acceptance.release_image import isolated_release
 
 
@@ -162,6 +163,24 @@ def exercise(stack, owners, documents, prefill, rounds, reads):
         return {key: timing(values) for key, values in sorted(total.items())}
 
 
+def web_memory(stack, revision):
+    """Read aggregate cgroup v2 figures only from this test's web container."""
+    name = stack.check_profile() + "-web"
+
+    def read(filename):
+        return release.command("docker", "exec", name, "cat", "/sys/fs/cgroup/" + filename).decode().strip()
+
+    peak = int(read("memory.peak"))
+    events = {key: int(value) for key, value in (row.split() for row in read("memory.events").splitlines())}
+    maximum = read("memory.max")
+    restarts, killed = release.command(
+        "docker", "inspect", "--format", "{{.RestartCount}} {{.State.OOMKilled}}", name).decode().split()
+    if int(restarts) or killed != "false" or events["oom_kill"] or not stack.running(revision) or not stack.healthy():
+        raise RuntimeError("Web process did not complete the workload cleanly")
+    return dict(limit_bytes=None if maximum == "max" else int(maximum), peak_bytes=peak, events=events,
+                restarts=int(restarts), oom_killed=False, healthy=True)
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Assertions must be enabled")
@@ -171,12 +190,17 @@ def main():
     parser.add_argument("--prefill", type=int, default=31)
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--reads", type=int, default=4)
+    parser.add_argument("--web-memory", action="store_true", help="Check web container peak and restarts on cgroup v2")
     args = parser.parse_args()
     if not (2 <= args.prefill <= 60 and 1 <= args.rounds <= 30 and 1 <= args.reads <= 10):
         parser.error("Use 2–60 initial runs, 1–30 rounds and 1–10 reads per round")
+    check_memory = vars(args).pop("web_memory")
     with redirect_stdout(sys.stderr), isolated_release() as (stack, revision):
         measures = exercise(stack, **vars(args))
-    print(json.dumps(dict(server_revision=revision, **vars(args), measurements=measures), indent=2))
+        result = dict(server_revision=revision, **vars(args), measurements=measures)
+        if check_memory:
+            result["web_memory"] = web_memory(stack, revision)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

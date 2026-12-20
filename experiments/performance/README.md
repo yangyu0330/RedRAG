@@ -46,6 +46,8 @@ foreach ($path in @($old, $root)) {
 
 `REDRAG_TEST_DATABASE_URL`에 **별도 일회용** PostgreSQL의 연결 정보를 로컬에서 설정한다. 호스트는 `127.0.0.1` 또는 `::1`, 데이터베이스명은 `redrag_perf`여야 한다. 실행할 때마다 신규 합성 계정, 프로젝트, 승인과 기록을 남긴다. 운영 데이터베이스에는 연결하지 않는다.
 
+이 설정은 아래의 `workspace.py` 전용이다. 저장소 전체 회귀 시험은 다른 셸에서 [CI의 PostgreSQL 설정](../../.github/workflows/ci.yml)을 사용한다. [직접 연동 시험](../m1_validation/run_direct_pair.py)은 `127.0.0.1`에서 사용자와 DB 이름이 모두 `redrag_test`이거나 모두 `redrag_ci`인 경우만 허용한다.
+
 ~~~powershell
 foreach ($path in @($old, $root)) {
     Push-Location -LiteralPath $path
@@ -75,10 +77,12 @@ Docker Desktop의 로컬 엔진과 Git 저장소에서 실행한다. 두 프로�
 ~~~powershell
 & $python -X utf8 "$bench/mixed.py" --documents 32 --owners 4 --prefill 31 --rounds 5 --reads 4
 & $python -X utf8 "$bench/mixed.py" --documents 128 --owners 4 --prefill 31 --rounds 10 --reads 4
+& $python -X utf8 "$bench/mixed.py" --documents 128 --owners 6 --prefill 31 --rounds 12 --reads 4 --web-memory
 & $python -X utf8 "$bench/enrollment.py"
 ~~~
 
 - `mixed.py`는 가입을 순서대로 마치고 각 계정에 검사 기록 31건을 준비한다. 매 회차 모든 읽기·쓰기 작업이 같은 출발점에서 시작한다. 계정마다 읽기 연결은 이력 네 번을 차례로 요청하고, 다른 연결에서는 새 빌드에 검사 하나를 만들고 두 테스트 신분으로 서명한 요청을 보낸 뒤 보고서를 받는다. 생성 중인 최신 검사는 표시될 수 있고, 앞 회차까지 끝난 검사는 반드시 보여야 한다. 완료 후 웹 JSON·기기 JSON·JUnit과 마지막 30건의 순서를 대조한다. SDK는 측정용 체크아웃에서 불러오며 모델은 HTTP 대역이다. 별도 설치 검증은 `python -m tests.acceptance.release_image`에서 한다.
+- `--web-memory`는 Linux cgroup v2의 `memory.peak`, `memory.max`, `memory.events`를 읽을 수 있는 환경에서만 사용한다. 결과는 해당 실행에서 새로 만든 웹 컨테이너 전체의 최대 메모리이며 초기 적재와 검증도 포함한다. DB, 프록시, SDK, 모델 프로세스는 별도다. 재시작이나 메모리 부족으로 인한 강제 종료가 있거나 최종 상태 확인이 실패하면 측정을 중단한다.
 - `enrollment.py`는 가입 화면을 미리 연 뒤 POST 응답 수신까지 측정한다. 가입 한 번으로 예열하고, 순차 20회와 동시 네 건씩 다섯 회를 진행한다. 성공 건은 쿠키로 실제 첫 화면을 확인하고, 429는 성공 시간에 넣지 않고 응답 수와 재시도 안내를 별도로 집계한다. 인증 정보와 복구 코드는 저장하지 않는다.
 - 예전 서버를 재측정할 때는 별도의 임시 Git 체크아웃에서 해당 서버 커밋을 선택한다. 실행기에 필요한 `experiments/performance/`와 `tests/acceptance/release_image.py`만 같은 최신 시험 코드로 맞춘 뒤 그 체크아웃 루트에서 실행한다. 빌드가 사용하는 서버·SDK 코드는 해당 커밋의 Git 아카이브에서 가져온다. `server_revision`으로 서버 버전을 확인한다.
 

@@ -1582,6 +1582,98 @@
           "limited": {}
         }
       }
-    }
+    },
+    "additional_load_during_regressions": [
+      {
+        "server_revision": "7be6d3c4c99db34ecdb43ccc27dc56e40e8123d3",
+        "owners": 6,
+        "documents": 128,
+        "prefill": 31,
+        "rounds": 12,
+        "reads": 4,
+        "measurements": {
+          "create_and_submit": {
+            "n": 72,
+            "p50_ms": 2548.223,
+            "p95_ms": 3640.603
+          },
+          "history": {
+            "n": 288,
+            "p50_ms": 1009.46,
+            "p95_ms": 1638.272
+          },
+          "report": {
+            "n": 72,
+            "p50_ms": 457.795,
+            "p95_ms": 731.094
+          },
+          "through_report": {
+            "n": 72,
+            "p50_ms": 2967.787,
+            "p95_ms": 4046.239
+          }
+        },
+        "web_memory": {
+          "limit_bytes": 201326592,
+          "peak_bytes": 138346496,
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "restarts": 0,
+          "oom_killed": false,
+          "healthy": true
+        }
+      },
+      {
+        "server_revision": "7be6d3c4c99db34ecdb43ccc27dc56e40e8123d3",
+        "owners": 6,
+        "documents": 128,
+        "prefill": 31,
+        "rounds": 12,
+        "reads": 4,
+        "measurements": {
+          "create_and_submit": {
+            "n": 72,
+            "p50_ms": 2606.085,
+            "p95_ms": 3125.015
+          },
+          "history": {
+            "n": 288,
+            "p50_ms": 1043.552,
+            "p95_ms": 1637.772
+          },
+          "report": {
+            "n": 72,
+            "p50_ms": 408.459,
+            "p95_ms": 731.883
+          },
+          "through_report": {
+            "n": 72,
+            "p50_ms": 2966.724,
+            "p95_ms": 3591.79
+          }
+        },
+        "web_memory": {
+          "limit_bytes": 201326592,
+          "peak_bytes": 140578816,
+          "events": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "restarts": 0,
+          "oom_killed": false,
+          "healthy": true
+        }
+      }
+    ]
   }
 }
