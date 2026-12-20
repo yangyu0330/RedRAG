@@ -104,11 +104,50 @@ def review_batch(book):
                 p95_ms=round(times[ceil(len(times)*.95)-1], 4))
 
 
+def column_rules(book):
+    return sdk.DisclosureReview(book, FIELDS, subject="buyer", conditions="approved",
+                                rules=(sdk.DisclosureRule("base", "count", "shareable"),
+                                       sdk.DisclosureRule("regional", "count", "restricted")))
+
+
+def stock_answer(i, revision):
+    run = sdk.Run("shop", "sales", revision, "r"+str(i), "a", "build", "p"+str(i), DATES[2],
+                  subject="buyer", conditions="approved")
+    return sdk.Answer(run, "최대 주문량은?", f"최대 주문량은 {1+i % 20}개입니다.")
+
+
+def disclosure_batch(book, previous):
+    # The same quantity repeats across many different products and both groups.
+    require(previous.review(stock_answer(120, 2)).state == "stale")
+    current = column_rules(book)
+    held = flagged = 0
+    for i in range(TOTAL+20):
+        record = current.review(stock_answer(i, 2))
+        if 100 <= i < 120:
+            require(record.state == "partial" and record.items[0].coverage == "missing")
+            held += 1
+            continue
+        item, = record.items
+        require(record.state == "compared")
+        expected = (("d"+str(i), "v3" if i < 100 else "v2", "count"),)
+        if 120 <= i < 140:
+            require(item.restricted == expected and not item.shareable)
+            flagged += 1
+        else:
+            require(item.shareable == expected and not item.restricted)
+    current.revoke()
+    require(current.review(stock_answer(120, 2)).state == "revoked")
+    return dict(rules=2, registered_values=0, current=TOTAL, restricted_matches=flagged,
+                deleted_held=held, prior_revision_blocked=True, revoked_blocked=True)
+
+
 def run():
     with new_book() as book, new_book() as fresh:
         start = perf_counter()
         book.sync(INITIAL, full(False))
         loaded = perf_counter()-start
+        approved = column_rules(book)
+        require(approved.review(stock_answer(120, 1)).items[0].shareable)
         try:
             book.sync(UPDATED, delta(interrupt=True))
         except LocalError:
@@ -128,7 +167,7 @@ def run():
                     updated=dict(documents=UPDATED.documents, versions=UPDATED.versions, chunks=UPDATED.chunks,
                                  pages=UPDATED.pages, seconds=round(changed, 4), new_version=100, removed=20,
                                  added=20, regrouped=20, interruption_blocked=True, equality_checks=checks),
-                    structured_review=review_batch(book))
+                    structured_review=review_batch(book), disclosure_review=disclosure_batch(book, approved))
 
 
 if __name__ == "__main__":

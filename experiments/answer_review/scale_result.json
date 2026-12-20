@@ -8,14 +8,14 @@
     "versions": 20000,
     "chunks": 60000,
     "pages": 50,
-    "seconds": 1.157
+    "seconds": 0.7987
   },
   "updated": {
     "documents": 10000,
     "versions": 20100,
     "chunks": 60300,
     "pages": 2,
-    "seconds": 0.0381,
+    "seconds": 0.0229,
     "new_version": 100,
     "removed": 20,
     "added": 20,
@@ -27,7 +27,16 @@
     "templates": 1000,
     "injected": 500,
     "observed": 500,
-    "p50_ms": 0.1757,
-    "p95_ms": 0.851
+    "p50_ms": 0.1038,
+    "p95_ms": 0.2062
+  },
+  "disclosure_review": {
+    "rules": 2,
+    "registered_values": 0,
+    "current": 10000,
+    "restricted_matches": 20,
+    "deleted_held": 20,
+    "prior_revision_blocked": true,
+    "revoked_blocked": true
   }
 }

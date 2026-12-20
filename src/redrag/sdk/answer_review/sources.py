@@ -240,18 +240,22 @@ class ReferenceBook:
         if not self.available:
             raise LocalError("reference_sync_failed")
 
+    def _active_parts(self, entity, field, effective):
+        """Callers must first bind an available revision and known scope."""
+        day = effective.toordinal()
+        return self._db.execute("""
+            SELECT doc,version,chunk,amount,priority,group_id FROM parts JOIN docs USING(doc)
+            WHERE entity=? AND field=? AND since<=? AND (until_day IS NULL OR ?<until_day)
+            ORDER BY priority,doc,version,chunk LIMIT 33
+        """, (identifier(entity), identifier(field), day, day)).fetchall()
+
     def lookup(self, *, revision, entity, field, effective):
         """Look up the applicable field without conditioning on the answer's value."""
         if not self.available or type(revision) is not int or revision != self._revision:
             return Selection("stale")
         if entity is None or type(effective) is not date:
             return Selection("scope_missing")
-        day = effective.toordinal()
-        matches = self._db.execute("""
-            SELECT doc,version,chunk,amount,priority,group_id FROM parts JOIN docs USING(doc)
-            WHERE entity=? AND field=? AND since<=? AND (until_day IS NULL OR ?<until_day)
-            ORDER BY priority,doc,version,chunk LIMIT 33
-        """, (identifier(entity), identifier(field), day, day)).fetchall()
+        matches = self._active_parts(entity, field, effective)
         if not matches:
             return Selection("missing")
         best = [row for row in matches if row[4] == matches[0][4]]

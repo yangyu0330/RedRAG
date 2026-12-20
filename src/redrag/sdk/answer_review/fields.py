@@ -98,11 +98,15 @@ class Grammar:
 
     def question_covered(self, question):
         text = question.strip()
-        if self._parse(self._yes_no.fullmatch(text), True, 0, len(text), "confirmation"):
+        if self.proposed_value(question):
             return True
         # Require token boundaries for every property. With no spacing after a
         # conjunction the safe default is a possible unrecognized requirement.
         return "\x00" not in text and bool(self._question.fullmatch(self._mention.sub("\x00", text)))
+
+    def proposed_value(self, question):
+        text = question.strip()
+        return self._parse(self._yes_no.fullmatch(text), True, 0, len(text), "confirmation")
 
     def _parse(self, match, affirmative, start, end, basis):
         if not match:
