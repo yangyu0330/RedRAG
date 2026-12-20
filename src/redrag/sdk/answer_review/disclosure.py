@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from redrag.sdk.ledger import LocalError, identifier
 
 from .fields import Grammar
-from .review import Answer
+from .review import Answer, Reviewer
 from .sources import ReferenceBook
 
 
@@ -79,7 +79,7 @@ class DisclosureReview:
         self._revoked = True
         self._map.clear()
 
-    def _item(self, run, claim, proposal, covered):
+    def _item(self, run, claim, proposal, covered, parts):
         question = "no_same_proposal" if covered else "unclear"
         if proposal and (proposal.field, proposal.value) == (claim.field, claim.value):
             question = "same_proposal"
@@ -89,7 +89,8 @@ class DisclosureReview:
             return DisclosureItem(*key, "denial", question, "manual_review")
         # Use all priorities. A value from a lower-priority source can still
         # require protection even if it contradicts the authoritative price.
-        rows = self._book._active_parts(run.entity, claim.field, run.effective)
+        rows = (self._book._active_parts(run.entity, claim.field, run.effective)
+                if parts is None else parts[claim.field])
         groups = {"restricted": [], "shareable": [], "unmapped": []}
         coverage = "compared" if rows else "missing"
         for doc, version, chunk, amount, _, group in rows[:32]:
@@ -104,6 +105,22 @@ class DisclosureReview:
                               **{k: tuple(v) for k, v in groups.items()})
 
     def review(self, answer):
+        return self._review(answer, report=None, parts=None)
+
+    def review_with(self, reviewer, answer):
+        """Return both local reports from one extraction and one read per field.
+
+        No externally supplied extraction, cached answer or previous report
+        can be used. Disclosure still checks its own approval and all priorities.
+        """
+        if (type(reviewer) is not Reviewer or reviewer.book is not self._book
+                or reviewer.grammar.fields != self._grammar.fields):
+            raise LocalError("mismatched_reviewer")
+        parts = {}
+        report = reviewer._review(answer, parts)
+        return report, self._review(answer, report, parts)
+
+    def _review(self, answer, report, parts):
         if type(answer) is not Answer:
             raise LocalError("answer_required")
         run = answer.run
@@ -118,13 +135,21 @@ class DisclosureReview:
             return DisclosureReport("scope_mismatch")
         if answer.state != "returned" or not answer.final.strip():
             return DisclosureReport("not_reviewed")
-        try:
-            parsed = self._grammar.parse(answer.final, answer.question)
-        except LocalError:
-            return DisclosureReport("budget_exceeded")
+        if report is None:
+            try:
+                parsed = self._grammar.parse(answer.final, answer.question)
+            except LocalError:
+                return DisclosureReport("budget_exceeded")
+            claims = parsed.claims
+            covered = self._grammar.question_covered(answer.question)
+        else:
+            if report.execution == "budget_exceeded":
+                return DisclosureReport("budget_exceeded")
+            claims = tuple(f.claim for f in report.findings)
+            covered = report.question_covered
+            parsed = report
         proposal = self._grammar.proposed_value(answer.question)
-        covered = self._grammar.question_covered(answer.question)
-        items = tuple(self._item(run, claim, proposal, covered) for claim in parsed.claims)
+        items = tuple(self._item(run, claim, proposal, covered, parts) for claim in claims)
         incomplete = (not covered or not items or parsed.gaps or parsed.clarifications or parsed.refusals
                       or len({i.field for i in items}) < len(items)
                       or any(i.coverage != "compared" for i in items))

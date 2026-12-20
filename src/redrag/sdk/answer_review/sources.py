@@ -271,11 +271,18 @@ class ReferenceBook:
 
     def lookup(self, *, revision, entity, field, effective):
         """Look up the applicable field without conditioning on the answer's value."""
+        return self._lookup(revision=revision, entity=entity, field=field, effective=effective, parts=None)
+
+    def _lookup(self, *, revision, entity, field, effective, parts):
         if not self.available or type(revision) is not int or revision != self._revision:
             return Selection("stale")
         if entity is None or type(effective) is not date:
             return Selection("scope_missing")
         matches = self._active_parts(entity, field, effective)
+        if parts is not None:
+            # Same-call disclosure review needs every priority, including
+            # the 33rd row indicating truncation. Never store it on the book.
+            parts[field] = matches
         if not matches:
             return Selection("missing")
         best = [row for row in matches if row[4] == matches[0][4]]

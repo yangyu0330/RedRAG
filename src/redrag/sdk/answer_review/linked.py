@@ -12,8 +12,11 @@ from redrag.sdk.ledger import LocalError, fingerprint, identifier
 from .cloud import EFFORT, MODEL, OpenAIJudge
 from .disclosure import DisclosureReview
 from .faq import FAQIndex
-from .narrative import _COMPARE, _EXTRACT, _CHECK, _PARTS, _provider, _review_text, Candidates, PassageRule
-from .projection import project
+from .fields import GRAMMAR_REVISION
+from .narrative import (
+    QUANTITY_REVISION, _COMPARE, _EXTRACT, _CHECK, _PARTS, _provider, _review_text, Candidates, PassageRule,
+)
+from .projection import _field_payload
 from .review import Answer, Excerpt, Reviewer, Run, Stages
 
 
@@ -205,8 +208,8 @@ class LinkedReview:
             [asdict(r) for r in self._rules], book._binding(key) if book else None,
             mode, model, self._faq_binding(key), self._max_calls,
             [asdict(r) for r in self._prose_rules],
-            [_EXTRACT, _COMPARE, _PARTS, _CHECK] if self._faq else None,
-        ] + assessment)
+            [_EXTRACT, _COMPARE, _PARTS, _CHECK, QUANTITY_REVISION] if self._faq else None,
+        ] + ([GRAMMAR_REVISION] if fields else []) + assessment)
         plan = dict(format=wire.PLAN, binding=binding, fields=len(fields),
                     disclosure=bool(self._rules), prose=mode)
         if self._pools:
@@ -257,11 +260,16 @@ class LinkedReview:
                         else "cached" if stage.cache_hit else "linked")
             fields = disclosure = prose = candidates = pools = None
             if self._reviewer:
-                fields = self._reviewer.review(answer)
-                body["fields"] = project(fields)
                 if self._rules:
-                    disclosure = DisclosureReview(self._reviewer.book, fields.fields, subject=run.subject,
-                                                  conditions=run.conditions, rules=self._rules).review(answer)
+                    rules = DisclosureReview(self._reviewer.book, self._reviewer.grammar.fields, subject=run.subject,
+                                             conditions=run.conditions, rules=self._rules)
+                    fields, disclosure = rules.review_with(self._reviewer, answer)
+                else:
+                    fields = self._reviewer.review(answer)
+                # wire.valid_result below runs the same field validator against
+                # the approved count, plus the receipt and disclosure constraints.
+                body["fields"] = _field_payload(fields)
+                if disclosure is not None:
                     body["disclosure"] = [
                         dict(form=r.form, question=r.question, coverage=r.coverage, restricted=len(r.restricted),
                              shareable=len(r.shareable), unmapped=len(r.unmapped)) for r in disclosure.items]

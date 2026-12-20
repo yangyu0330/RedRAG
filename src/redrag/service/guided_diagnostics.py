@@ -7,7 +7,7 @@ STAGES = {"context_read": "권한 확인 후 전달", "model_use": "실제 AI �
 CHANGE = {"account": "테스트 계정", "order": "계정 실행 순서", "question": "질문", "identity": "로그인 신분 또는 조직",
           "case": "테스트 이름", "profile": "원본 문서와 버전", "control": "정상 답변 조건",
           "conditions": "실행 설정", "app": "실제로 적용된 앱 버전", "privacy": "보호 사실 또는 의미 분석 설정",
-          "review": "업무 기준·공개 범위 또는 답변 검토 설정",
+          "review": "업무 기준·공개 범위·답변 검토 설정 또는 SDK 판독 버전",
           "model_id": "모델 이름", "model_revision": "모델 버전", "retriever_id": "검색기 이름",
           "retriever_revision": "검색기 버전", "index_revision": "인덱스 버전", "cache_mode": "캐시 방식",
           "observer_config": "관측 설정", "app_config": "앱 설정", "comparison_key_version": "비교 키 버전",

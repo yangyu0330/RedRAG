@@ -225,6 +225,9 @@ class Reviewer:
         self.grammar = Grammar(fields)
 
     def review(self, answer):
+        return self._review(answer, parts=None)
+
+    def _review(self, answer, parts):
         if type(answer) is not Answer:
             raise LocalError("answer_required")
         run = answer.run
@@ -254,19 +257,24 @@ class Reviewer:
             try:
                 inputs = _evidence(self.grammar, stage, run.entity)
                 if stage.generated is not None:
-                    generated = self.grammar.parse(stage.generated, answer.question)
+                    generated = (final if stage.generated == answer.final
+                                 else self.grammar.parse(stage.generated, answer.question))
             except LocalError:
                 state = "incomplete"
+        models = {}
+        if generated and not (generated.gaps or generated.clarifications or generated.refusals):
+            for item in generated.claims:
+                models[item.field] = None if item.field in models else item
         findings = []
+        sources = {}
         for claim in final.claims:
-            source = self.book.lookup(revision=run.revision, entity=run.entity,
-                                      effective=run.effective, field=claim.field)
+            if claim.field not in sources:
+                sources[claim.field] = self.book._lookup(revision=run.revision, entity=run.entity,
+                                                         effective=run.effective, field=claim.field, parts=parts)
+            source = sources[claim.field]
             business = claim.relation(source.value) if source.state == "resolved" else source.state
             actual, refs = _relation(claim, inputs)
-            raw = [c for c in generated.claims if c.field == claim.field] if generated else []
-            model = raw[0] if (len(raw) == 1 and not generated.gaps and not generated.clarifications
-                               and not generated.refusals) else None
-            original, transition = _model_relations(model, claim, source)
+            original, transition = _model_relations(models.get(claim.field), claim, source)
             inconsistent = (source.state == "resolved" and inputs is not None and any(
                 value != source.value and ref in source.refs
                 for value, ref in inputs[0].get(claim.field, ())))

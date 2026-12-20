@@ -15,6 +15,7 @@ from redrag.core import grounding
 from redrag.sdk.answer_privacy import LocalModel, _local_json
 from redrag.sdk.ledger import LocalError
 from .cloud import OpenAIJudge
+from .fields import _number
 from .review import Answer, Excerpt, Run
 
 
@@ -56,10 +57,13 @@ _CHECK = _object(
         source=dict(type="integer", minimum=1, maximum=5), quote=_QUOTE)),
 )
 _UNIVERSAL = re.compile(r"모든|모두|누구나|무조건|항상|예외\s*없이|전체|전\s*(상품|고객|요금제|강좌|체험)")
-_MARKS = re.compile(r"[0-9]+(?:[.,][0-9]+)*|아니|없[습다어으]|않[습다아으]|제외|이상|이하|초과|미만")
+QUANTITY_REVISION = "korean-measures-2"
+_MEASURE = re.compile(
+    r"(?<!\d)([+-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[ \t]*[십백천만억조](?:[ \t]*\d+(?:,\d{3})*)?){0,4})"
+    r"\s*(영업일|개월|시간|일|주|년|분|회|건|명|개|%[pP]|%|원|달러)")
+_MARKS = re.compile(_MEASURE.pattern + r"|[0-9]+(?:[.,][0-9]+)*|아니|없[습다어으]|않[습다아으]|제외|이상|이하|초과|미만")
 _BUSINESS_LIMIT = re.compile(
     r"없[습다어으]|않[습다아으]|제외|이상|이하|초과|미만|금지|면제|예외|한정|이내|넘[는게어]|오직|반드시|만\s*(?:가능|허용)")
-_MEASURE = re.compile(r"([+-]?\d+(?:,\d{3})*(?:\.\d+)?)\s*(개월|시간|일|주|년|분|회|건|명|개|%|원|달러)")
 _MAX_DATA = 3000
 
 
@@ -331,6 +335,40 @@ def _measures(text):
     return {(n.replace(",", ""), unit) for n, unit in _MEASURE.findall(unicodedata.normalize("NFKC", text))}
 
 
+def _quantities(text):
+    """Exact unit equivalents for checking a proposed source quote, never an entailment test."""
+    values = set()
+    for raw, unit in _measures(text):
+        value = _number(raw, unit)
+        if unit == "주" and value is not None:
+            value, unit = value * 7, "일"
+        if value is None:
+            value = re.sub(r"[ \t]", "", raw)
+        values.add((value, unit.casefold()))
+    return values
+
+
+def _check_quantities(answer, item, source, reference):
+    # Limit this veto to a proposed support quote with explicit measurements
+    # on both sides. Never invent a contradiction or borrow a different quote.
+    claimed = _quantities(answer.final[item.span.start:item.span.end])
+    if not claimed:
+        return item
+
+    def checked(relation, rows):
+        if relation.label == "support":
+            quote, = relation.evidence
+            row = next(s for s in rows if s.ref == quote.ref)
+            cited = _quantities(row.text[quote.span.start:quote.span.end])
+            # One common measurement must not hide a second, changed one.
+            # A shorter quote with only a subset isn't evidence of a change.
+            if claimed - cited and cited - claimed:
+                return Relation("scope_review", relation.evidence)
+        return relation
+
+    return Statement(item.span, checked(item.actual_input, source), checked(item.business_candidates, reference))
+
+
 def _countercheck(budget, answer, items, source, reference):
     """Review the whole answer against the sole source of the initial warnings.
 
@@ -395,6 +433,9 @@ def _review_text(answer, candidates, max_calls, ask_json, *, pools=None, active=
     disclosure = _visibility(budget, answer, items, pools, reference)
     if budget.closed:
         return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
+    # Keep the original visibility candidate even if the separate correctness
+    # review needs a human to reconcile a number or unit.
+    items = [_check_quantities(answer, item, source, reference) for item in items]
     more = None if type(reference) is str else candidates.more
     selection = "unavailable" if type(reference) is str else candidates.selection
     needs_review = (not needs or not items or untouched or more or missing_needs or missing_claims

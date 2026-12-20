@@ -31,6 +31,31 @@ def review(outputs, answer=TURN, candidates=SOURCES, budget=9):
 
 
 class NarrativeTests(unittest.TestCase):
+    def test_one_shared_measurement_cannot_clear_a_second_changed_value(self):
+        current = "기준은 5만 원, 유효 기간은 14일입니다."
+        final = "기준은 3만 원, 유효 기간은 2주입니다."
+        answer = replace(TURN, final=final, stages=replace(STAGE, sent=(replace(PAST, text=final),)))
+        sources = replace(SOURCES, passages=(replace(CURRENT, text=current),))
+        first = dict(label="support", evidence=[dict(source=1, quote=final)])
+        second = dict(label="support", evidence=[dict(source=1, quote=current)])
+        report, calls = review([dict(PARTS, claims=[final]), first, second], answer, sources)
+        claim, = report.claims
+        self.assertEqual((report.state, len(calls)), ("partial", 3))
+        self.assertEqual(claim.actual_input.label, "support")
+        self.assertEqual(claim.business_candidates.label, "scope_review")
+        self.assertEqual(claim.business_candidates.evidence[0].ref, CURRENT.ref)
+
+    def test_number_only_highlight_does_not_cover_the_unit_and_wrapped_units_still_count(self):
+        current = "기준은 5\n원입니다."
+        final = "기준은 3\n원입니다."
+        answer = replace(TURN, final=final, stages=None)
+        sources = replace(SOURCES, passages=(replace(CURRENT, text=current),))
+        support = dict(label="support", evidence=[dict(source=1, quote=current)])
+        report, _ = review([dict(PARTS, claims=[final]), support], answer, sources)
+        self.assertEqual(report.claims[0].business_candidates.label, "scope_review")
+        result, _ = review([dict(PARTS, claims=["3"]), support], answer, sources)
+        self.assertEqual(result.uncovered_markers, 1)
+
     def test_no_keyword_hit_for_an_exception_still_leaves_partial_coverage(self):
         records = replace(SOURCES, snapshot_count=2)
         result, _ = review([PARTS, YES, NO], candidates=records)

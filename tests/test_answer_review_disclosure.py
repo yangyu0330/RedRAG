@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import date
 import json
 import unittest
+from unittest.mock import patch
 
 from redrag.sdk.answer_review import (
     Answer, DisclosureReview, DisclosureRule, Document, Field, Manifest, Page, Part, ReferenceBook, Reviewer,
@@ -42,6 +43,40 @@ class DisclosureTests(unittest.TestCase):
         versions = sum(len({p.version for p in doc.parts}) for doc in docs)
         chunks = sum(len(doc.parts) for doc in docs)
         self.book.sync(Manifest(revision, None, 1, len(docs), len(docs), versions, chunks), [Page(1, docs)])
+
+    def test_same_call_reads_each_field_once_preserves_priorities_and_revocation(self):
+        self.load(MAIN, OPEN)
+        reviewer, policy = Reviewer(self.book, FIELDS), self.approve()
+        turn = replace(TURN, run=replace(RUN, revision=8), final="원가는 1만 원입니다. 원가는 1만원입니다.")
+        expected = reviewer.review(turn), policy.review(turn)
+        with patch.object(self.book, "_active_parts", wraps=self.book._active_parts) as reads:
+            one, both = policy.review_with(reviewer, turn)
+            self.assertEqual((one, both), expected)
+            self.assertEqual(reads.call_count, 1)
+            self.assertEqual(one.findings[0].reference.refs, (("wholesale", "v1", "cost"),))
+            self.assertEqual(both.items[0].shareable, (("offer", "v1", "item"),))
+            self.assertEqual(both.items[0].restricted, one.findings[0].reference.refs)
+            policy.review_with(reviewer, turn)
+            self.assertEqual(reads.call_count, 2)
+        policy.revoke()
+        self.assertEqual(policy.review_with(reviewer, turn)[1].state, "revoked")
+
+    def test_joint_review_keeps_independent_scope_budget_and_binding_checks(self):
+        reviewer = Reviewer(self.book, FIELDS)
+        for answer in (TURN, replace(TURN, run=replace(RUN, subject="other")),
+                       replace(TURN, run=replace(RUN, revision=5)),
+                       replace(TURN, run=replace(RUN, entity=None)),
+                       replace(TURN, state="missing", final=None),
+                       replace(TURN, final="원가는 1만원입니다. " * 65),
+                       replace(TURN, question="원가는 1만원인가요?", final="아니요.")):
+            self.assertEqual(self.policy.review_with(reviewer, answer),
+                             (reviewer.review(answer), self.policy.review(answer)))
+        with ReferenceBook(project="shop", collection="prices", groups=("ledger", "public")) as other:
+            for mismatch in (Reviewer(other, FIELDS), Reviewer(self.book, FIELDS[::-1]), object()):
+                with self.assertRaisesRegex(LocalError, "mismatched_reviewer"):
+                    self.policy.review_with(mismatch, TURN)
+        self.load(MAIN)
+        self.assertEqual(self.policy.review_with(reviewer, TURN)[1].state, "stale")
 
     def test_correct_value_can_be_restricted_and_equal_price_is_separate(self):
         result = self.policy.review(TURN)

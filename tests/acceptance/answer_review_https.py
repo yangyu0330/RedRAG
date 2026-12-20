@@ -2,6 +2,8 @@
 
 Offline by default. --astra-env accepts only a path to a private key file and
 explicitly enables paid calls with this fixed, synthetic test app.
+--local-port and --local-key-file use only a dedicated loopback Qwen server
+for the application's generation. The field review uses no judge.
 """
 
 import argparse
@@ -16,10 +18,15 @@ from .sdk_https_flow import confirm_number, field, finished, install, process, t
 
 
 def run(*, live_file=None, service=temporary_service, capture=lambda site, path, name: None,
-        inject_advisory=False):
+        inject_advisory=False, local_port=None, local_key_file=None):
     if not __debug__:
         raise RuntimeError("assertions_required")
+    if (local_port is None) != (local_key_file is None) or (
+            local_port is not None and (live_file or not 1024 <= local_port <= 65535)):
+        raise ValueError("use_a_dedicated_loopback_server_or_astra")
     extra = ("--astra", str(live_file.resolve(strict=True))) if live_file else ()
+    if local_port is not None:
+        extra = ("--local", str(local_port), str(local_key_file.resolve(strict=True)))
     if inject_advisory:
         if not live_file:
             raise ValueError("synthetic_advisory_requires_explicit_astra")
@@ -66,7 +73,7 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
                 assert post(base + "/ordinary/queue", key=key) == path
 
             print(wheel.name, "isolated install and enrolment OK", flush=True)
-            timeout = 300 if live_file else 45
+            timeout = 300 if live_file or local_port is not None else 45
             with app("v1") as client:
                 start(base, client)
                 policy = base + "/tests/shop/F2/staff/-"
@@ -126,7 +133,7 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
                     assert "서술형 공개 범위" in page
                     assert ("공유 가능 자료와 중복" in page) == (not bad and not inject_advisory)
                 text = json.dumps(report, ensure_ascii=False) + page + xml
-                for private in ("3,000", "2,000", "배송비", "unit7", "pricing", "policy00007", "반품 기한"):
+                for private in ("3,000", "2,000", "3천 원", "2천 원", "배송비", "unit7", "pricing", "policy00007", "반품 기한"):
                     assert private not in text
                 return report
 
@@ -177,7 +184,10 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--astra-env", type=Path)
+    parser.add_argument("--local-port", type=int)
+    parser.add_argument("--local-key-file", type=Path)
     parser.add_argument("--inject-advisory", action="store_true",
                         help="Force one false positive on v2 and exercise the real independent reviews")
     args = parser.parse_args()
-    run(live_file=args.astra_env, inject_advisory=args.inject_advisory)
+    run(live_file=args.astra_env, inject_advisory=args.inject_advisory,
+        local_port=args.local_port, local_key_file=args.local_key_file)

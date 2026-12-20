@@ -40,8 +40,9 @@ def example():
             run = Run("demo", "ledger", 1, "r"+str(i), "first", "app1", product, date(2026, 4, 1),
                       subject="buyer", conditions="approval1")
             answer = Answer(run, question, final)
-            out.append(dict(business_conflicts=reviewer.review(answer).counts()["business_conflicts"],
-                            disclosure=policy.review(answer).counts()))
+            accuracy, disclosure = policy.review_with(reviewer, answer)
+            out.append(dict(business_conflicts=accuracy.counts()["business_conflicts"],
+                            disclosure=disclosure.counts()))
         policy.revoke()
         return out
 

@@ -131,6 +131,38 @@ class BoundReviewTests(TestCase):
             del record["cases"][0]["observations"]["answer_review"]
             validate_report(record)
 
+    def test_field_grammar_revision_and_normal_control_are_independent(self):
+        from redrag.core import answer_review
+        final = "배송비는 **2천 원**이고 반품 기한은 **14일**입니다."
+        with patch.object(answer_review, "valid_fields", wraps=answer_review.valid_fields) as validate:
+            sample, _, packet = self.capture(final, plan=self.plan)
+        self.assertEqual(validate.call_count, 1)
+        info = packet["review"]
+        self.assertEqual(info["fields"]["claims"][0]["inspect"], ["postprocessing"])
+        self.assertEqual(info["disclosure"][1]["restricted"], 1)
+        self.assertNotIn("2천 원", json.dumps(packet, ensure_ascii=False))
+        before = self.report(self.plan, final)
+        self.assertEqual(before["gate"]["exit_code"], 0)
+        equivalent = self.report(recheck(self.plan, "v2"), "배송비는 3천 원이고 반품 기한은 2주입니다.", prior=before)
+        self.assertEqual(equivalent["gate"]["exit_code"], 2)
+        self.assertEqual(equivalent["comparison"]["state"], "held")
+        self.assertEqual(wire.counts(equivalent)["business"], 0)
+        with patch("redrag.sdk.answer_review.linked.GRAMMAR_REVISION", "changed"):
+            other = self.start().sample
+        self.assertNotEqual(sample["review"]["binding"], other["review"]["binding"])
+        self.assertEqual(match_sample(self.plan, other), ["review"])
+
+    def test_reject_invalid_field_payload_before_local_callback_or_signing(self):
+        from redrag.sdk.answer_review.projection import _field_payload
+        with patch("redrag.sdk.answer_review.linked._field_payload",
+                   side_effect=lambda value: dict(_field_payload(value), original="never exported")):
+            record = self.report(self.plan, CHANGED, scenario="violation")
+        self.assertFalse(self.saved)
+        self.assertEqual(record["gate"]["exit_code"], 1)
+        info = record["cases"][0]["observations"]["answer_review"]
+        self.assertEqual(info["status"], "unavailable")
+        self.assertNotIn("never exported", json.dumps(record))
+
     def test_preview_signature_scope_and_unknown_body(self):
         sample, request, packet = self.capture()
         result = self.app.evaluate(sample, request, packet)
@@ -191,6 +223,16 @@ class BoundReviewTests(TestCase):
         unauthorized = self.report(self.plan, None, scenario="violation")
         self.assertEqual(unauthorized["gate"]["exit_code"], 1)
 
+    def test_measure_revision_changes_only_a_plan_that_uses_prose(self):
+        options = dict(model=MODEL, passages=[FEE, DAYS], expected_count=2)
+        first = self.start(review=self.make(**options)).sample
+        plan = freeze("p1", "app", 1, "F2", [first], {"staff": ["read", "allow"]}, ("terms", "v1"))
+        with patch("redrag.sdk.answer_review.linked.QUANTITY_REVISION", "next"):
+            other = self.start(review=self.make(**options)).sample
+            same = self.start(review=self.make()).sample
+        self.assertEqual(match_sample(plan, other), ["review"])
+        self.assertEqual(match_sample(self.plan, same), [])
+
     def test_prose_local_anchors_and_outage_stay_advisory(self):
         review = self.make(model=MODEL, passages=[FEE, DAYS], expected_count=2)
         parts = dict(kind="answer", needs=[dict(quote="배송비", status="answered")], claims=["2,000원"])
@@ -206,6 +248,26 @@ class BoundReviewTests(TestCase):
         self.assertNotIn("sensitive", str(packet))
         with self.assertRaises(LocalError):
             OpenAIJudge(api_key="sk-"+"x"*64, allow_external_processing=False)
+
+    def test_mismatched_measures_in_signed_prose_keep_their_original_visibility_candidate(self):
+        from redrag.service.answer_review_views import _prose
+        review = self.make(model=MODEL, passages=[replace(FEE, group="private")], expected_count=1,
+                           prose_rules=(PassageRule("private", "restricted"),))
+        parts = dict(kind="answer", needs=[dict(quote="배송비", status="answered")], claims=["2,000원"])
+        hit = dict(label="support", evidence=[dict(source=1, quote="3,000원")])
+        with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=[parts, hit, hit]) as judge:
+            sample, request, packet = self.capture(CHANGED, review=review)
+        self.app.evaluate(sample, request, packet)
+        data = packet["review"]
+        self.assertEqual(judge.call_count, 3)
+        self.assertEqual(data["prose"]["state"], "partial")
+        self.assertEqual(data["prose"]["claims"], [dict(input="scope_review", business="scope_review")])
+        self.assertEqual(data["prose_disclosure"][0]["restricted"], "support")
+        self.assertNotIn("countercheck", data["prose"])
+        markup = _prose(data, sample["review"], lambda *args: "")
+        self.assertIn("수치·적용 범위 확인", markup)
+        for word in ("2,000", "3,000", "배송비"):
+            self.assertNotIn(word, markup + json.dumps(packet, ensure_ascii=False))
 
     def test_separate_authorized_visibility_pools_and_exhaustion(self):
         rules = (PassageRule("private", "restricted"), PassageRule("common", "shareable"))

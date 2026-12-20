@@ -21,7 +21,7 @@ RELATION = {
     "supported": "일치", "contradicted": "불일치", "support": "지지 후보", "contradict": "모순 후보",
     "conflict": "자료 충돌 후보", "source_conflict": "자료 충돌", "unobserved": "미확인",
     "insufficient": "근거 부족", "scope_missing": "대상·시점 미확인", "missing": "기준 자료 없음",
-    "unresolved": "기준 미확정", "stale": "자료 개정 변경", "scope_review": "적용 범위 확인",
+    "unresolved": "기준 미확정", "stale": "자료 개정 변경", "scope_review": "수치·적용 범위 확인",
     "incomplete_input": "일부 입력 해석 불가", "too_many_sources": "적용 자료 한도 초과",
     "not_configured": "미설정", "unanchored_evidence": "인용 확인 불가", "no_candidates": "후보 없음",
     "too_many_passages": "입력 구절 한도 초과", "scope_mismatch": "검토 대상 다름", "mismatched": "연결 불일치",

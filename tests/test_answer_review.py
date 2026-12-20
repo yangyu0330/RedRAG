@@ -50,6 +50,78 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(result.counts()["input_conflicts"], 1)
         self.assertEqual(self.check(VALID).counts()["business_conflicts"], 0)
 
+    def test_compound_and_markdown_preserve_original_spans_and_stage_attribution(self):
+        first = "**배송 요금**은 **1만 2천 500원**"
+        second = "반품 기한은 **2주**입니다."
+        final = f"  - {first}이며,  {second}  "
+        report = self.check(final)
+        self.assertEqual(report.execution, "compared")
+        fee, days = report.findings
+        self.assertEqual([final[f.claim.start:f.claim.end] for f in report.findings], [first, second])
+        self.assertEqual((fee.claim.value, days.claim.value), (12500, 14))
+        self.assertEqual((fee.inspect, days.inspect), (("postprocessing",), ()))
+        corrected = "1. **반품 기한:** 14일\r\n  2) 배송비: 3천원"
+        self.assertEqual(self.check(corrected).execution, "compared")
+        self.assertEqual(self.check(corrected).counts()["business_conflicts"], 0)
+        emphasized = "**배송비는 3천 원입니다.**\n**반품 기한은 2주입니다!**"
+        observed = self.check(emphasized)
+        self.assertEqual(observed.execution, "compared")
+        self.assertEqual([emphasized[i.claim.start:i.claim.end] for i in observed.findings], emphasized.splitlines())
+        self.assertFalse(self.check("**배송비는 3천 원인가요?**").findings)
+        together = replace(FEE, text="배송비: 3,000원,반품 기한: 2주")
+        evidence = self.check(final, stages=replace(STAGES, sent=(together,), generated=final))
+        self.assertEqual(evidence.findings[0].inspect, ("generation",))
+        self.assertEqual(evidence.findings[1].input_refs, (FEE.ref,))
+
+    def test_explicit_pairs_require_all_labels_values_and_units(self):
+        for final in ("배송비,4000원 반품 기한,14일", "배송비, 4,000원, 반품 기한, 2주",
+                      "반품기한=14일 배송 요금=4천 원", "배송비,4000원 반품 기한,14일입니다."):
+            report = self.check(final, "배송비와 반품 기한을 알려 주세요.")
+            self.assertEqual(report.execution, "compared")
+            self.assertEqual({x.claim.field: x.claim.value for x in report.findings},
+                             {"fee": 4000, "return_days": 14})
+        for final in ("배송비,4,00원 반품 기한,14일", "배송비,4000원 반품 기한,14일 내외",
+                      "배송비,4000원 반품 기한", "배송비,4000원,14일", "배송비,반품기한,4000원,14일",
+                      "배송비,4000원,,반품 기한,14일", "배송비,4천 원, 단 회원 한정"):
+            self.assertFalse(self.check(final).findings, final)
+        self.assertFalse(self.check(VALID, "배송비와 환불 조건을 알려 주세요.").question_covered)
+
+    def test_integer_amounts_are_strict_and_do_not_change_other_units(self):
+        for text, value in (("0원", 0), ("2천500원", 2500), ("1만 원", 10000), ("3만 700원", 30700),
+                            ("1만 9,999원", 19999), ("10,000만 원", 100000000),
+                            ("999,999,999,999,999원", 10**15 - 1)):
+            with self.subTest(amount=text):
+                item, = self.check("배송비: " + text, "배송비는?").findings
+                self.assertEqual(item.claim.value, value)
+        for text in ("1만 1만 원", "1만 20,000원", "1만 2 00원", "1만 00원", "1천 1,000원",
+                     "3,0**00**원", "**3,0**00원", "100,000,000,000만 원", "0만 100원", "1천 0원",
+                     "1억 원", "3천 원대", "1,234,567,890,123,456원", "만 원", "-3천원", "4.5천 원"):
+            self.assertFalse(self.check("배송비: " + text).findings, text)
+        for text in ("반품기한: 1만 일", "반품기한: 1천 주", "반품기한: 14영업일"):
+            self.assertFalse(self.check(text).findings)
+        self.assertEqual(self.check("네.", "배송비가 3천 원인가요?").findings[0].business, "supported")
+
+    def test_compound_condition_question_and_negation_withhold_the_whole_sentence(self):
+        for text in ("배송비: 2천 원, 반품 기한: 1주인가요?", "배송비는 2천 원이고 반품기한은 3주가 아닙니다.",
+                     "배송비는 4천 원이며, 회원만 가능합니다.", "배송비 4천원, 반품기한 3주 이내",
+                     "배송비는 4,000원이고", "배송비: 4,000원, 수입품만", "배송비는 4,000원,",
+                     "배송비: 4,000원, 반품기한: 3주 또는 1개월", "배송비: **4,000원, 반품기한:** 3주",
+                     "배송비는 4,000원입니다이고 반품 기한은 14일입니다."):
+            with self.subTest(text=text):
+                result = self.check(text)
+                self.assertFalse(result.findings)
+                self.assertEqual(result.execution, "partial")
+        partial = self.check("배송비는 2천 원입니다. 반품 기한은 1주 또는 2주입니다.")
+        self.assertEqual((partial.execution, partial.counts()["business_conflicts"]), ("partial", 1))
+
+    def test_all_clause_kinds_respect_one_budget_and_ambiguous_generation_stays_unknown(self):
+        self.assertEqual(len(self.check(", ".join(["배송비: 3천 원"] * 64)).findings), 64)
+        for text in (", ".join(["배송비: 3천 원"] * 65), "알 수 없습니다.\n" * 65,
+                     "배송비: 3천원, 반품 기한: 14일\n" * 33):
+            self.assertEqual(self.check(text).execution, "budget_exceeded")
+        report = self.check(stages=replace(STAGES, generated="배송비: 3천 원, 배송비: 4천 원, 반품기한: 2주"))
+        self.assertEqual([f.model_business for f in report.findings], ["unobserved", "supported"])
+
     def test_reference_and_sent_evidence_are_independent(self):
         for retrieved, expected in [((OLD.ref,), "retrieval_or_index"), ((FEE.ref,), "context_assembly")]:
             stages = replace(STAGES, sent=(OLD, DAYS), retrieved=retrieved, generated=BAD)

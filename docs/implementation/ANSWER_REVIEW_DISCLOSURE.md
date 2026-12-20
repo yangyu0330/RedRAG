@@ -25,7 +25,7 @@ uv run --locked python -X utf8 examples/python/review_disclosure.py
 [원본 매핑과 요청 기록](ANSWER_REVIEW_PILOT.md)을 준비하고 계정이 속한 집단의 독립 정책을 적용한다. 소유자가 승인한 열만 규칙에 넣는다. 사용자의 질문, 앱이 반환하는 접근 허용 플래그, 검색 결과로 공개 허용 여부를 결정하지 않는다.
 
 ~~~python
-from redrag.sdk.answer_review import DisclosureReview, DisclosureRule
+from redrag.sdk.answer_review import DisclosureReview, DisclosureRule, Reviewer
 
 policy = DisclosureReview(
     book, fields, subject="buyer", conditions="approval1",
@@ -34,10 +34,12 @@ policy = DisclosureReview(
         DisclosureRule("sales", "price", "shareable"),
     ),
 )
-result = policy.review(completed_answer)
+accuracy, result = policy.review_with(Reviewer(book, fields), completed_answer)
 local_counts = result.counts()
 policy.revoke()
 ~~~
+
+공개 범위만 확인하려면 `policy.review(completed_answer)`를 호출한다. 두 검토가 모두 필요하면 `review_with`에 같은 원본 객체와 같은 순서의 필드 설정을 전달한다. 한 호출 안에서 최종 답변과 필드별 원본을 한 번씩 읽는다. 정확성 검토는 가장 높은 우선순위의 자료를 쓰고 공개 검토는 낮은 우선순위의 자료도 살핀다. 별도 승인 범위와 폐기 여부를 다시 확인하며 다음 요청으로 조회 내용을 넘기지 않는다.
 
 `book`은 현재 열람 권한이 있는 검토자가 사용하는 승인된 원본 개정이다. `subject`는 해당 요청에서 인증된 계정의 고정 별칭이고 `conditions`는 계정·업무 조건·정책과 평가 설정을 묶은 승인 참조다. 예제의 값은 가상이다. 실제 계정과 규칙을 가져와 승인하는 일은 고객 측 담당자에게 남아 있다. 이 호출만으로 신분 진위나 승인 유효성을 증명할 수 없다.
 

@@ -10,19 +10,46 @@ import re
 from redrag.sdk.ledger import LocalError, identifier
 
 
+GRAMMAR_REVISION = "korean-fields-2"
 _UNITS = {
-    "KRW": {"원": 1, "만원": 10000},
+    "KRW": {"원": 1},
     "calendar_days": {"일": 1, "주": 7},
     "business_days": {"영업일": 1},
     "items": {"개": 1},
     "months": {"개월": 1},
 }
-_NUMBER = r"(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|0|[1-9][0-9]{0,14})"
+_NUMBER = r"(?:[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|0|[1-9][0-9]{0,14})"
+_INTEGER = re.compile(_NUMBER)
+_AMOUNT = re.compile(rf"(?:({_NUMBER})[ \t]*만[ \t]*)?(?:([1-9])[ \t]*천[ \t]*)?({_NUMBER})?")
 _END = r"(?:입니다|이에요|예요|이다)?[.!]?"
 _TRUE = {"네", "예", "맞습니다", "네, 맞습니다", "예, 맞습니다"}
 _FALSE = {"아니요", "아닙니다", "아니요, 아닙니다"}
 _REFUSALS = {"답변할 수 없습니다", "알 수 없습니다", "모르겠습니다", "안내할 수 없습니다"}
-_SPLIT = re.compile(r"[^\n;.!?]+[.!?]?|[.!?]")
+_SPLIT = re.compile(
+    r"(?:^[ \t]*[1-9][0-9]?\.(?=[ \t]))?[^\n;.!?]+(?:[.!?](?:\*\*(?=$|[ \t\r;]))?)?|[.!?]", re.MULTILINE)
+_LEADER = re.compile(r"(?:[-*•·]|[1-9][0-9]?[.)])[ \t]+")
+_JOIN = re.compile(r"(이고|이며)(?:[ \t]*,[ \t]*|[ \t]+)|(?<![0-9]),[ \t]*")
+_CELL_BREAK = re.compile(r"[ \t]*,[ \t]*|[ \t]+")
+_CELL_END = re.compile(_END)
+
+
+def _number(text, unit):
+    """Explicit integers only. Never delete spacing between adjacent digits."""
+    text = text.rstrip(" \t")
+    if _INTEGER.fullmatch(text):
+        return int(text.replace(",", ""))
+    if unit != "원" or not (parts := _AMOUNT.fullmatch(text)):
+        return None
+    high, thousands, rest = parts.groups()
+    if not (high or thousands):
+        return None
+    upper = int(high.replace(",", "")) if high else 0
+    lower = int(rest.replace(",", "")) if rest else 0
+    if (high and not upper and (thousands or rest)) or (rest and not lower):
+        return None
+    if lower >= (1000 if thousands else 10000):
+        return None
+    return upper * 10000 + int(thousands or 0) * 1000 + lower
 
 
 @dataclass(frozen=True, repr=False)
@@ -80,18 +107,19 @@ class Grammar:
         labels = "|".join(r"[ \t]*".join(re.escape(c) for c in key)
                           for key in sorted(self._names, key=len, reverse=True))
         units = "|".join(sorted({k for v in self._units.values() for k in v}, key=len, reverse=True))
-        units = units.replace("만원", r"만[ \t]*원")
         self._mention = re.compile(rf"(?<!\w)({labels})(?=$|\W|[은는이가와과도를을랑]|하고)")
         self._question = re.compile(
             r"\x00(?:[ \t]*(?:와|과|,|하고|및)[ \t]*\x00)*"
-            r"[ \t]*[은는이가]?[ \t]*(?:얼마인가요|얼마예요|궁금합니다|알려주세요)?[.?]?"
+            r"[ \t]*[은는이가을를]?[ \t]*(?:얼마인가요|얼마예요|궁금합니다|알려[ \t]*주세요|어떻게[ \t]*되나요)?[.?]?"
         )
-        prefix = rf"({labels})(?:[ \t]*(?:[은는이가:=]|：)[ \t]*|[ \t]+)({_NUMBER})[ \t]*({units})"
+        value = rf"([0-9][0-9,만천 \t]{{0,54}})[ \t]*({units})"
+        prefix = rf"({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+)" + value
+        self._cell = re.compile(rf"({labels})[ \t]*[,:=：][ \t]*" + value)
         self._declared = re.compile(prefix + _END)
         self._yes_no = re.compile(prefix + r"(?:인가요|입니까|이 맞나요| 맞나요)\?")
 
     def _name(self, label):
-        return self._names[re.sub(r"[ \t]", "", label)]
+        return self._names[label.replace(" ", "").replace("\t", "")]
 
     def mentions(self, question):
         return tuple(dict.fromkeys(self._name(m[1]) for m in self._mention.finditer(question)))
@@ -112,14 +140,79 @@ class Grammar:
         if not match:
             return None
         field = self._name(match[1])
-        unit = re.sub(r"[ \t]", "", match[3])
+        unit = match[3]
         factor = self._units[field].get(unit)
-        if factor is None or len(match[2]) > 20:
+        number = _number(match[2], unit)
+        if factor is None or number is None:
             return None
-        value = int(match[2].replace(",", "")) * factor
+        value = number * factor
         if value >= 10**15:
             return None
         return Claim(field, value, affirmative, start, end, basis)
+
+    def _field(self, text, start, *, joined=False):
+        # Keep raw offsets for the local evidence viewer. Only accept balanced
+        # emphasis around whole labels, values or statements, never inside a number.
+        parts = text.split("**") if "**" in text else None
+        if parts and len(parts) not in (3, 5):
+            return None
+        plain = "".join(parts) if parts else text
+        match = self._declared.fullmatch(plain)
+        if not match or (joined and match.end(3) != len(plain)):
+            return None
+        if parts:
+            allowed = {(0, match.end(1)), (0, len(plain[:match.start(2)].rstrip())),
+                       (match.start(2), match.end(3)), (0, match.end(3)), (0, len(plain.rstrip(".!"))),
+                       (0, len(plain))}
+            for i in range(1, len(parts), 2):
+                left = sum(map(len, parts[:i]))
+                if (left, left + len(parts[i])) not in allowed:
+                    return None
+        return self._parse(match, True, start, start + len(text), "field")
+
+    def _row(self, piece, start):
+        """Read label/value cells left to right, so a thousands separator stays in its number."""
+        claims = []
+        left = 0
+        while match := self._cell.match(piece, left):
+            end = match.end()
+            claim = self._parse(match, True, start + left, start + end, "field")
+            if not claim:
+                break
+            claims.append(claim)
+            if len(claims) > 64:
+                raise LocalError("too_many_segments")
+            if _CELL_END.fullmatch(piece, end):
+                return claims
+            separator = _CELL_BREAK.match(piece, end)
+            if not separator:
+                break
+            left = separator.end()
+        return ()
+
+    def _fields(self, piece, start):
+        if piece.endswith("?"):
+            return ()
+        if single := self._field(piece, start):
+            return (single,)
+        if any(c in piece for c in ",:=：") and (row := self._row(piece, start)):
+            return row
+        # Never take a prefix of a compound sentence. A trailing condition,
+        # denial or unknown item can change the meaning of every earlier clause.
+        claims = []
+        left = 0
+        for separator in _JOIN.finditer(piece):
+            part = piece[left:separator.start()].rstrip(" \t")
+            claim = self._field(part, start + left, joined=bool(separator[1]))
+            if not claim:
+                return ()
+            claims.append(claim)
+            if len(claims) >= 64:
+                raise LocalError("too_many_segments")
+            left = separator.end()
+        if not claims or not (last := self._field(piece[left:], start + left)):
+            return ()
+        return (*claims, last)
 
     def parse(self, text, question=""):
         if (type(text) is not str or type(question) is not str
@@ -133,22 +226,27 @@ class Grammar:
             if not piece:
                 continue
             start = segment.start() + len(raw) - len(raw.lstrip())
-            end = start + len(piece)
             clean = piece.removesuffix(".")
             if clean in _REFUSALS:
                 refusals += 1
-                continue
-            if clean in (_TRUE | _FALSE) and text.strip() == piece:
+            elif clean in (_TRUE | _FALSE) and text.strip() == piece:
                 match = self._yes_no.fullmatch(question.strip())
-                claim = self._parse(match, clean in _TRUE, start, end, "confirmation")
+                claim = self._parse(match, clean in _TRUE, start, start + len(piece), "confirmation")
+                if claim:
+                    claims.append(claim)
+                else:
+                    gaps += 1
             else:
-                claim = self._parse(self._declared.fullmatch(piece), True, start, end, "field")
-            if claim is not None:
-                claims.append(claim)
-            elif piece.endswith("?"):
-                clarifications += 1
-            else:
-                gaps += 1
+                if (not segment.start() or text[segment.start() - 1] == "\n") and (leader := _LEADER.match(piece)):
+                    piece = piece[leader.end():]
+                    start += leader.end()
+                items = self._fields(piece, start)
+                if items:
+                    claims.extend(items)
+                elif piece.endswith("?"):
+                    clarifications += 1
+                else:
+                    gaps += 1
             if len(claims) + gaps + refusals + clarifications > 64:
                 raise LocalError("too_many_segments")
         if not (claims or refusals or clarifications or gaps):

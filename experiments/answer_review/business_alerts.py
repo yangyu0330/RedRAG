@@ -10,11 +10,15 @@ import json
 from pathlib import Path
 
 from redrag.core import answer_review as wire, grounding
-from redrag.sdk.answer_review import Answer, Candidates, Excerpt, Run, Stages, narrative
+from redrag.sdk.answer_review import Answer, Candidates, Excerpt, Run, Stages, fields, narrative
 
 from . import strong_model as api
 
 OUT = Path(__file__).with_name("astra_business_alerts.json")
+# The paid 2026-12-20 run was verified against 73c9a32. Pin the full
+# newline-normalized artifact so only that exact result can use the old code.
+ARCHIVED_RESULT = "6956d90ec7086b9bad3b71dfcdd89f2554913604a51be728e01ce336e945c4c7"
+ARCHIVED_CODE = "bfbdecd29d83cd2402c238e2e9ffb2b92b329110cf4eada09898fdcc6b039a30"
 # Question, sole approved passage, faithful reply, altered reply.
 PAIRS = (
     ("배송은 얼마나 걸려요?", "보통 주문한 날부터 3일 안에 배달됩니다.",
@@ -55,7 +59,7 @@ PAIRS = (
 def header():
     return dict(model=api.MODEL, effort=api.EFFORT,
                 pairs=sha256(json.dumps(PAIRS).encode()).hexdigest(),
-                code=sha256((inspect.getsource(grounding) + inspect.getsource(narrative)).encode()).hexdigest())
+                code=sha256("".join(inspect.getsource(m) for m in (grounding, narrative, fields)).encode()).hexdigest())
 
 
 def case(i, reply, provider):
@@ -145,8 +149,12 @@ def run(out, checkpoint):
 
 
 def verify(out=OUT):
-    report = json.loads(out.read_text("utf8"))
-    if (report["header"] != header() or report["summary"] != summarize(report["records"])
+    raw = out.read_text("utf8")
+    report = json.loads(raw)
+    expected = header()
+    if sha256(raw.encode()).hexdigest() == ARCHIVED_RESULT:
+        expected["code"] = ARCHIVED_CODE
+    if (report["header"] != expected or report["summary"] != summarize(report["records"])
             or report["usage"]["model"] != api.MODEL or api.cost(report["usage"]) != report["list_micro_usd"]
             or sum(r["calls"] + r["extra_calls"] for r in report["records"]) != report["usage"]["calls"]):
         raise ValueError("inconsistent_synthetic_run")

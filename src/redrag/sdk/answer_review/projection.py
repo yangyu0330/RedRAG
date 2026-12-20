@@ -4,8 +4,8 @@ from redrag.core.field_result import valid
 from .review import Report
 
 
-def project(report):
-    """Only ordinal references into an authorized local record, no exported business text."""
+def _field_payload(report):
+    """Build the allowlisted fields. The enclosing result must be validated before use."""
     if type(report) is not Report:
         raise ValueError("invalid_local_record")
     slots = {f.name: i for i, f in enumerate(report.fields, 1)}
@@ -22,6 +22,12 @@ def project(report):
                              model_to_final=f.model_to_final, input_count=len(f.input_refs),
                              reference_count=len(f.reference.refs), inspect=list(f.inspect))
                         for i, f in enumerate(report.findings, 1)])
-    if not valid(body, len(slots)):
+    return body
+
+
+def project(report):
+    """Only ordinal references into an authorized local record, no exported business text."""
+    body = _field_payload(report)
+    if not valid(body, len(report.fields)):
         raise ValueError("invalid_field_summary")
     return body

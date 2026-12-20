@@ -156,6 +156,14 @@ class AdjudicationTests(TestCase):
 
     def test_business_examples_distinguish_actual_from_simulated_warnings(self):
         scores = business_alerts.verify()
+        with TemporaryDirectory() as folder:
+            altered = Path(folder) / "other.json"
+            old = json.loads(business_alerts.OUT.read_text("utf8"))
+            self.assertNotEqual(old["header"]["code"], business_alerts.header()["code"])
+            old["records"][0]["not_in_original"] = 1
+            altered.write_text(json.dumps(old), encoding="utf8")
+            with self.assertRaises(ValueError):
+                business_alerts.verify(altered)
         self.assertEqual(scores["faithful"]["initial_support"], 16)
         self.assertEqual(scores["faithful"]["if_alert_lowered"], 13)
         self.assertEqual(scores["altered"]["initial_alert"], 11)
