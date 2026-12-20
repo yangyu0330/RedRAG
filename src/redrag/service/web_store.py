@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import hmac
 import re
@@ -82,6 +83,17 @@ class WebStore:
 
     def enroll(self, username: str, password: str, *, recovery: str | None = None) -> str:
         """Create or recover a workspace user. Return a new single-use recovery value once."""
+        with self._enrollment(username, password, recovery) as (_, _, code):
+            return code
+
+    def enroll_session(self, username: str, password: str, *, recovery: str | None = None,
+                       previous: str | None = None) -> tuple[str, str]:
+        """Commit enrollment, revocation and a fresh browser session together."""
+        with self._enrollment(username, password, recovery) as (db, user, code):
+            return code, self._new_session(db, user, previous)
+
+    @contextmanager
+    def _enrollment(self, username, password, recovery):
         username = _username(username)
         salt = secrets.token_bytes(16)
         encoded = _password_hash(_password(password), salt)
@@ -92,6 +104,9 @@ class WebStore:
                     db.execute("INSERT INTO redrag.web_users VALUES (%s,%s,%s)", (username, salt, encoded))
                     db.execute("INSERT INTO redrag.web_user_recovery VALUES (%s,%s)", (username, _token_hash(code)))
                 else:
+                    # Take the account lock before the recovery row, in the
+                    # same order as an administrative password reset.
+                    db.execute("SELECT 1 FROM redrag.web_users WHERE username=%s FOR UPDATE", (username,))
                     row = db.execute("""
                         UPDATE redrag.web_user_recovery SET recovery_hash=%s
                         WHERE username=%s AND recovery_hash=%s RETURNING 1
@@ -102,11 +117,25 @@ class WebStore:
                                (salt, encoded, username))
                     db.execute("DELETE FROM redrag.web_sessions WHERE username=%s", (username,))
                     self._revoke_devices(db, username)
+                yield db, username, code
         except errors.UniqueViolation:
             raise StoreError("user_exists") from None
-        return code
 
-    def login(self, username: str, password: str) -> str | None:
+    @staticmethod
+    def _new_session(db, username, previous=None):
+        try:
+            old = _token_hash(previous) if previous is not None else None
+        except StoreError:
+            old = None
+        token = secrets.token_urlsafe(32)
+        db.execute("DELETE FROM redrag.web_sessions WHERE expires_at<=clock_timestamp() OR token_hash=%s", (old,))
+        db.execute(
+            "INSERT INTO redrag.web_sessions(token_hash,username,expires_at) VALUES (%s,%s,clock_timestamp()+(%s*interval '1 second'))",
+            (_token_hash(token), username, SESSION_SECONDS),
+        )
+        return token
+
+    def login(self, username: str, password: str, previous: str | None = None) -> str | None:
         try:
             username = _username(username)
             encoded = _password(password)
@@ -117,14 +146,16 @@ class WebStore:
         salt, expected = (row["password_salt"], row["password_hash"]) if row else (bytes(16), bytes(32))
         if not hmac.compare_digest(_password_hash(encoded, salt), expected) or row is None:
             return None
-        token = secrets.token_urlsafe(32)
         with self._store._connect() as db:
-            db.execute("DELETE FROM redrag.web_sessions WHERE expires_at<=clock_timestamp()")
-            db.execute(
-                "INSERT INTO redrag.web_sessions(token_hash,username,expires_at) VALUES (%s,%s,clock_timestamp()+(%s*interval '1 second'))",
-                (_token_hash(token), username, SESSION_SECONDS),
-            )
-        return token
+            # Password computation stays outside the lock. If recovery changed
+            # the credentials meanwhile, the old check cannot open a session.
+            current = db.execute("""
+                SELECT password_salt,password_hash FROM redrag.web_users WHERE username=%s FOR SHARE
+            """, (username,)).fetchone()
+            if (current is None or current["password_salt"] != salt
+                    or not hmac.compare_digest(current["password_hash"], expected)):
+                return None
+            return self._new_session(db, username, previous)
 
     def session_user(self, token: str | None) -> str | None:
         try:

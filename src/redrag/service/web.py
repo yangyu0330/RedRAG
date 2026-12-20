@@ -214,7 +214,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     if linked:
         from redrag.service.web_linked import install_linked
-        guided = install_linked(app, store, workspace, require_user, cookie_name, ingress, linked_bundle)
+        guided = install_linked(app, store, workspace, require_user, cookie_name, ingress, linked_bundle, public_login)
 
     def identity_workspace(project_id: str, request: Request, user: str = Depends(require_user)) -> WebIdentity:
         workspace.project(user, project_id)
@@ -252,14 +252,14 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
     @app.post("/login")
     async def login(request: Request):
         fields = await _form(request, {"username", "password"})
+        previous = request.cookies.get(cookie_name)
         if public_login is not None:
-            admitted,token=await run_in_threadpool(public_login.login,fields['username'],fields['password'])
+            admitted,token=await run_in_threadpool(public_login.login,fields['username'],fields['password'],previous)
             if not admitted:
                 return PlainTextResponse('Login rate limit; try again in one minute',status_code=429,headers={'Retry-After':'60'})
-        else:token = await run_in_threadpool(workspace.login, fields["username"], fields["password"])
+        else:token = await run_in_threadpool(workspace.login, fields["username"], fields["password"], previous)
         if token is None:
             return login_page(error=True, linked=linked)
-        await run_in_threadpool(workspace.logout, request.cookies.get(cookie_name))
         response = RedirectResponse("/", status_code=303)
         response.set_cookie(cookie_name, token, max_age=SESSION_SECONDS, httponly=True,
                             secure=ingress is not None, samesite="strict", path="/")

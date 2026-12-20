@@ -1,5 +1,6 @@
 """Durable bounded public login work; forwarded addresses grant no privilege."""
 
+from contextlib import contextmanager
 import hashlib
 from threading import BoundedSemaphore
 
@@ -13,12 +14,36 @@ class PublicLogin:
     def __init__(self,store,workspace):
         self.store,self.workspace=store,workspace
         self.slots=BoundedSemaphore(2)
+        self._waiting = BoundedSemaphore(2)
 
-    def login(self,username,password):
+    def _admit_enrollment(self):
+        if self.slots.acquire(blocking=False):
+            return True
+        # Allow a single short wave of signups to wait for another signup
+        # or login. Waiting does not increase the number of password jobs.
+        if not self._waiting.acquire(blocking=False):
+            return False
+        try:
+            return self.slots.acquire(timeout=1)
+        finally:
+            self._waiting.release()
+
+    @contextmanager
+    def enrollment(self, username):
+        """Yield a retry delay in seconds or None for one admitted registration."""
+        if not self._admit_enrollment():
+            yield 1
+            return
+        try:
+            yield None if reserve_login(self.store, username.lower()) else 60
+        finally:
+            self.slots.release()
+
+    def login(self,username,password,previous=None):
         if not self.slots.acquire(blocking=False):return False,None
         try:
-            if not reserve_login(self.store,username):return False,None
-            return True,self.workspace.login(username,password)
+            if not reserve_login(self.store,username.lower()):return False,None
+            return True,self.workspace.login(username,password,previous)
         finally:self.slots.release()
 
 

@@ -10,15 +10,13 @@ from importlib.resources import files
 import json
 from pathlib import Path
 import re
-from threading import BoundedSemaphore
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from redrag.service.guided_store import GuidedStore
-from redrag.service.login_limits import reserve_login
 from redrag.service.store import StoreError
 from redrag.service.web_forms import read_form
 from redrag.service.web_layout import page
@@ -135,13 +133,13 @@ def linked_guide():
         <a href="/signup">처음이라면 가입하기</a></div></section></div>""")
 
 
-def _registration(recover, error=""):
+def _registration(recover, error="", *, retry_after=None):
     heading = "계정 복구" if recover else "RedRAG 가입"
     target = "/recover" if recover else "/signup"
     notice = f'<p class="error" role="alert">{escape(error)}</p>' if error else ""
     extra = ('<label>가입할 때 보관한 복구 코드<input name="recovery" type="password" autocomplete="off" required></label>'
              '<p>이전 로그인과 앱 연결을 해제합니다. 진행 중인 검사는 취소되며 기존 결과는 보관됩니다.</p>') if recover else ""
-    return page(heading, f"""<section class="panel linked-entry">
+    response = page(heading, f"""<section class="panel linked-entry">
         <p>RedRAG 사이트에서 사용할 계정입니다. 챗봇의 테스트 계정은 앱에서 확인합니다.</p>
         {notice}<form action="{target}" method="post">
         <label>사용자 이름<input name="username" required autocomplete="username" maxlength="64"
@@ -150,7 +148,10 @@ def _registration(recover, error=""):
         autocomplete="new-password" placeholder="12자 이상"></label>
         <label>비밀번호 확인<input name="confirm" type="password" required autocomplete="new-password"></label>
         <button class="button-primary">{heading}</button></form>
-        <a href="/login">로그인으로 돌아가기</a></section>""", status=400 if error else 200)
+        <a href="/login">로그인으로 돌아가기</a></section>""", status=429 if retry_after else 400 if error else 200)
+    if retry_after:
+        response.headers["Retry-After"] = str(retry_after)
+    return response
 
 
 def _json_unique(pairs):
@@ -204,10 +205,9 @@ def _app_request(guided, action, project, token, payload):
     raise StoreError("invalid_request")
 
 
-def install_linked(app, store, workspace, require_user, cookie_name, ingress, bundle):
+def install_linked(app, store, workspace, require_user, cookie_name, ingress, bundle, public_login):
     from redrag.service.web_guided import install_guided
     guided = GuidedStore(store)
-    slots = BoundedSemaphore(2)
     router = APIRouter()
 
     @router.get("/signup")
@@ -219,31 +219,27 @@ def install_linked(app, store, workspace, require_user, cookie_name, ingress, bu
         return _registration(True)
 
     def enroll(fields, recover, previous):
-        if not slots.acquire(blocking=False):
-            return PlainTextResponse("잠시 뒤 다시 시도하세요.", status_code=429)
-        try:
-            if not reserve_login(store, fields["username"].lower()):
-                return PlainTextResponse("1분 뒤 다시 시도하세요.", status_code=429)
+        with public_login.enrollment(fields["username"]) as retry_after:
+            if retry_after:
+                message = ("다른 요청을 처리하고 있습니다. 잠시 뒤 다시 시도하세요." if retry_after == 1
+                           else "요청 한도에 도달했습니다. 1분 뒤 다시 시도하세요.")
+                return _registration(recover, message, retry_after=retry_after)
             if fields["password"] != fields["confirm"] or len(fields["password"]) < 12:
                 return _registration(recover, "12자 이상의 비밀번호를 두 칸에 똑같이 입력하세요.")
             try:
-                code = workspace.enroll(fields["username"], fields["password"], recovery=fields.get("recovery"))
+                code, token = workspace.enroll_session(fields["username"], fields["password"],
+                                                      recovery=fields.get("recovery"), previous=previous)
             except StoreError:
                 return _registration(recover, "사용자 이름과 복구 코드를 확인하세요." if recover else
                                      "사용할 수 없는 이름입니다. 영문·숫자로 시작하는 다른 별칭을 입력하세요.")
-            workspace.logout(previous)
-            token = workspace.login(fields["username"], fields["password"])
-        finally:
-            slots.release()
         response = page("복구 코드를 보관하세요", f"""<section class="panel linked-entry">
             <p>비밀번호를 잊었을 때 한 번 쓸 수 있습니다. 이 화면을 나가면 다시 표시되지 않습니다.</p>
             <details class="linked-backup"><summary>복구 코드 보기 · 화면 공유를 멈춘 뒤 열어 주세요</summary>
             <code class="linked-recovery">{escape(code)}</code>
             <p>개인 암호 관리자에 보관하세요. 챗봇 코드나 공유할 검사 기록에는 넣지 마세요.</p></details>
             <a class="button button-primary" href="/">프로젝트로 이동 →</a></section>""")
-        if token:
-            response.set_cookie(cookie_name, token, httponly=True, secure=True, samesite="strict",
-                                path="/", max_age=SESSION_SECONDS)
+        response.set_cookie(cookie_name, token, httponly=True, secure=True, samesite="strict",
+                            path="/", max_age=SESSION_SECONDS)
         return response
 
     @router.post("/signup")
