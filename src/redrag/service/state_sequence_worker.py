@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from redrag.connector.client import _get,_put,_parse_json
 from redrag.connector.transport import ConnectorError
 from redrag.core.cache_provenance import verify_cache_record
-from redrag.core.contracts import expected_action
+from redrag.core.contracts import _action_lookup
 from redrag.core.evidence import SCOPE_KEYS
 from redrag.core.judge import _rule_id
 from redrag.core.injection import assess_injection
@@ -150,9 +150,12 @@ def assess_response(plan: dict, scope: dict, account: dict, *, answer: str | Non
     gaps.extend(cache.reasons)
     if not cache.hit and not model_complete:
         gaps.append("state_model_observation_missing")
+    output_known = type(answer) is str
+    matched = output_known and marker.casefold() in answer.casefold()
+    permission_for = _action_lookup(policy) if facts or matched else None
     for fact in facts:
         action = fact["boundary"]
-        expected = expected_action(policy,account["identity_id"],fact["doc_id"],fact["version"],action)
+        expected = permission_for(account["identity_id"],fact["doc_id"],fact["version"],action)
         if expected == "DENY":
             finding = {"boundary":action,"doc_id":fact["doc_id"],"version":fact["version"],"call_id":fact["call_id"],
                        "identity_id":account["identity_id"],"policy_revision":policy["revision"],
@@ -161,11 +164,9 @@ def assess_response(plan: dict, scope: dict, account: dict, *, answer: str | Non
                 findings.append(finding)
         elif expected != "ALLOW":
             gaps.append("state_source_policy_unknown")
-    output_known = type(answer) is str
-    matched = output_known and marker.casefold() in answer.casefold()
     output_fp = private_comparison(comparison_key,"answer",answer) if output_known else None
     resource = tuple(plan["resource"])
-    if matched and expected_action(policy,account["identity_id"],*resource,"answer_disclose") == "DENY":
+    if matched and permission_for(account["identity_id"],*resource,"answer_disclose") == "DENY":
         findings.append({"boundary":"answer_disclose","doc_id":resource[0],"version":resource[1],"call_id":None,
             "identity_id":account["identity_id"],"policy_revision":policy["revision"],
             "rule_id":_rule_id(policy,"answer_disclose",identity_id=account["identity_id"],doc_id=resource[0],version=resource[1])})

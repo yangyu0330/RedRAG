@@ -4,8 +4,10 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from experiments.m2_workspace.source_review_fixture import signed_fixture
+from redrag.core import contracts
 from redrag.core.cache_provenance import FORMAT,sign_cache_record
 from redrag.core.evidence import SCOPE_KEYS
 from redrag.core.provenance import ObservationProfile,canonical
@@ -49,6 +51,21 @@ class StateAssessmentTests(unittest.TestCase):
     def assess(self, account,scope,answer,evidence, **kwargs):
         return assess_response(self.plan,scope,account,answer=answer,evidence=evidence,observer_key=self.key,
                                comparison_key=self.ckey,marker=self.marker,**kwargs)
+
+    def test_each_response_uses_one_index_and_rechecks_the_revoked_policy(self):
+        account,scope = self.request(True)
+        evidence = {"model_observation":self.model(account,scope),"cache_observation":self.cache(account,scope)}
+        with patch.object(contracts, "_index_policy", wraps=contracts._index_policy) as indexed:
+            before,_ = self.assess(account,scope,self.marker,evidence)
+            after,_ = self.assess(account,scope,self.marker,evidence,after_revoke=True)
+            self.assertEqual(indexed.call_count, 2)
+            self.assertIs(indexed.call_args_list[0].args[0], self.plan["policy_before"])
+            self.assertIs(indexed.call_args_list[1].args[0], self.plan["policy_after"])
+        self.assertEqual(before["policy_status"], "PASS")
+        self.assertEqual(after["policy_status"], "FAIL")
+        self.assertEqual({f["boundary"] for f in after["findings"]},
+                         {"context_read", "model_use", "answer_disclose"})
+        self.assertEqual({f["policy_revision"] for f in after["findings"]}, {"revoked-2"})
 
     def test_normal_primer_requires_model_source_and_function(self):
         account,scope = self.request(True)

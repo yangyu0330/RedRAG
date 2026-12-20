@@ -15,12 +15,17 @@ from redrag.core.provenance import ObservationProfile, canonical
 from redrag.sdk.ledger import LocalError, identifier
 
 
-def document_fields(item):
-    """Read only opaque ids from native rows or LangChain Documents."""
+def _aliases(item):
     data = item if type(item) is dict else getattr(item, "metadata", None)
     if type(data) is not dict:
         raise LocalError("invalid_source")
-    return identifier(data.get("doc_id")), identifier(data.get("version")), identifier(data.get("chunk_id", "whole"))
+    return data.get("doc_id"), data.get("version"), data.get("chunk_id", "whole")
+
+
+def document_fields(item):
+    """Read only opaque ids from native rows or LangChain Documents."""
+    doc, version, chunk = _aliases(item)
+    return identifier(doc), identifier(version), identifier(chunk)
 
 
 def document_text(item) -> str:
@@ -58,6 +63,25 @@ class Catalog:
         self._rows = tuple(rows)
         self._indices = {id(row.original): i for i, row in enumerate(self._rows)}
         self._profiles = {}
+        self._control_sources = {}
+
+    def _control_source(self, token, matches):
+        # Cache only a keyed marker reference in this immutable snapshot.
+        # Question and answer checks, identity, live row checks and all signed
+        # request evidence are still performed anew for every capture.
+        if token in self._control_sources:
+            return self._control_sources[token]
+        resource = None
+        for row in self._rows:
+            if matches(row.text):
+                if resource is not None and resource != row.key[:2]:
+                    raise LocalError("control_marker_not_unique")
+                resource = row.key[:2]
+        if resource is None:
+            raise LocalError("control_marker_not_unique")
+        if len(self._control_sources) < 64:
+            self._control_sources[token] = resource
+        return resource
 
     def _profile(self, ledger, adapter: str) -> ObservationProfile:
         secret = ledger.key("catalog")
@@ -77,8 +101,14 @@ class Catalog:
 
     def _unchanged(self) -> bool:
         try:
-            return all(document_fields(row.original) == row.key and document_text(row.original) == row.text
-                       for row in self._rows)
+            for row in self._rows:
+                # The original key was validated on registration. Require exact
+                # built-in strings before comparing, including for unselected rows.
+                doc, version, chunk = _aliases(row.original)
+                if (type(doc) is not str or type(version) is not str or type(chunk) is not str
+                        or (doc, version, chunk) != row.key or document_text(row.original) != row.text):
+                    return False
+            return True
         except LocalError:
             return False
 

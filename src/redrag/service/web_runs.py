@@ -254,7 +254,7 @@ def _policy_scope_changes(before: dict, after: dict, prior_plans: dict) -> list[
         for doc_id, version in sorted(documents & common_docs):
             for action in ACTIONS:
                 args = (identity, doc_id, version, action)
-                if _expected(before, old_docs, old_rules, *args) == "DENY" and _expected(after, new_docs, new_rules, *args) == "ALLOW":
+                if _expected(before, old_identities, old_docs, old_rules, *args) == "DENY" and _expected(after, new_identities, new_docs, new_rules, *args) == "ALLOW":
                     changes.append(("기대 정책 완화", f"{doc_id} · {version}", f"{identity} · {action} · DENY → ALLOW"))
     return changes
 

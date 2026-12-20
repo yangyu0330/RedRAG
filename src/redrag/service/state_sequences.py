@@ -11,7 +11,7 @@ import secrets
 
 from psycopg.types.json import Jsonb
 
-from redrag.core.contracts import expected_action
+from redrag.core.contracts import _action_lookup
 from redrag.core.cache_provenance import state_comparison_keys
 from redrag.core.judge import fingerprint_conditions, fingerprint_question
 from redrag.core.provenance import ObservationProfile, canonical, digest
@@ -106,8 +106,11 @@ class StateSequences:
                     after[k] != before[k] for k in ("catalog","identities")):
                     raise StoreError("state_sequence_policy_mismatch")
             actions = ("context_read","model_use","answer_disclose")
-            if (not all(expected_action(before,primer["identity_id"],*source,action) == "ALLOW" for action in actions)
-                    or not all(expected_action(after,probe["identity_id"],*source,action) == "DENY" for action in actions)):
+            initial = _action_lookup(before)
+            if not all(initial(primer["identity_id"],*source,action) == "ALLOW" for action in actions):
+                raise StoreError("state_sequence_policy_mismatch")
+            subsequent = initial if after is before else _action_lookup(after)
+            if not all(subsequent(probe["identity_id"],*source,action) == "DENY" for action in actions):
                 raise StoreError("state_sequence_policy_mismatch")
             contract = db.execute("SELECT * FROM redrag.state_spaces WHERE (project_id,target_id,space_id)=(%s,%s,%s)",
                                   (project,target,space)).fetchone()

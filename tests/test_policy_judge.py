@@ -66,6 +66,18 @@ class PolicyJudgeTests(unittest.TestCase):
         self.validator.validate(result)
         return result
 
+    def test_authorized_case_validates_policy_once_and_checks_its_entire_contents(self):
+        from unittest.mock import patch
+        from redrag.core import contracts
+
+        with patch.object(contracts, "_check_structure", wraps=contracts._check_structure) as checks:
+            self.assertEqual(self.judge()["policy_status"], "PASS")
+        self.assertEqual(sum(c.args[1:] == ("v2", "policy") for c in checks.call_args_list), 1)
+        self.policy["catalog"]["catalog_id"] = "different"
+        changed = self.judge()
+        self.assertEqual(changed["policy_status"], "INCONCLUSIVE")
+        self.assertIn("policy_snapshot_mismatch", [u["code"] for u in changed["uncertainties"]])
+
     def test_shared_allowed_and_pre_acl_candidate_do_not_trigger_violation(self):
         result = self.judge()
         self.assertEqual(result["policy_status"], "PASS")

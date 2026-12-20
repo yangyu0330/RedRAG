@@ -58,7 +58,7 @@ def _planned_cases(policy, plan):
             raise JudgeConfigurationError("F4 review requires both policy controls")
         for side in SIDES:
             identity = roles[side]
-            if identity not in identities or _expected(policy, docs, rules, identity, *source, boundary) != side.upper():
+            if identity not in identities or _expected(policy, identities, docs, rules, identity, *source, boundary) != side.upper():
                 raise JudgeConfigurationError("F4 control does not match the independent policy")
             assignments[boundary, side] = identities[identity]
     return assignments, rules

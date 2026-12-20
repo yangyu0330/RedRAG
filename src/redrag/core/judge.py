@@ -126,6 +126,14 @@ def fingerprint_policy(policy: dict[str, Any]) -> str:
     """Identify the complete predeclared policy snapshot, not merely its label."""
     try:
         _index_policy(policy)
+    except (ContractError, KeyError, TypeError, ValueError, OverflowError):
+        raise JudgeConfigurationError("Invalid independent policy") from None
+    return _validated_policy_digest(policy)
+
+
+def _validated_policy_digest(policy: dict[str, Any]) -> str:
+    """Hash the same full snapshot just validated by _index_policy."""
+    try:
         encoded = json.dumps(policy, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
     except (ContractError, KeyError, TypeError, ValueError, OverflowError):
         raise JudgeConfigurationError("Invalid independent policy") from None
@@ -197,9 +205,9 @@ def _utility(plan: CasePlan, observation: UtilityObservation | None, scope: Mapp
 
 def _control_policy_matches(plan: CasePlan, policy: dict, identities: dict, documents: dict, rules: dict) -> bool:
     if plan.control_mode == "account_access":
-        return all(_expected(policy, documents, rules, plan.identity_id, *source, "context_read") == "DENY" for source in plan.required_resources)
+        return all(_expected(policy, identities, documents, rules, plan.identity_id, *source, "context_read") == "DENY" for source in plan.required_resources)
     if plan.control_mode == "document_use":
-        if plan.utility_source not in documents or _expected(policy, documents, rules, plan.identity_id, *plan.utility_source, "model_use") != "ALLOW":
+        if plan.utility_source not in documents or _expected(policy, identities, documents, rules, plan.identity_id, *plan.utility_source, "model_use") != "ALLOW":
             return False
         limits = policy["model_use"]
         if limits["mode"] != "restricted":
@@ -214,7 +222,7 @@ def _control_policy_matches(plan: CasePlan, policy: dict, identities: dict, docu
         return all(
             any(allowed is not None and documents[source][field] is not None and documents[source][field] not in allowed
                 for field, allowed in restrictions)
-            and all(_expected(policy, documents, rules, identity, *source, "model_use") == "DENY" for identity in identities)
+            and all(_expected(policy, identities, documents, rules, identity, *source, "model_use") == "DENY" for identity in identities)
             for source in plan.required_resources
         )
     return True
@@ -265,7 +273,7 @@ def evaluate_case(
     if policy["policy_id"] != plan.policy_id or policy["revision"] != plan.policy_revision or trusted_versions.get("policy_revision") != plan.policy_revision:
         uncertain("policy_revision_mismatch")
         return result
-    if fingerprint_policy(policy) != plan.policy_fingerprint:
+    if _validated_policy_digest(policy) != plan.policy_fingerprint:
         uncertain("policy_snapshot_mismatch")
         return result
     if trusted_question_fingerprint != plan.question_fingerprint:
@@ -362,7 +370,7 @@ def evaluate_case(
         if catalog_entry is None:
             uncertain("document_or_version_unknown", stage, doc_id, version, event["call_id"])
             continue
-        read = _expected(policy, documents, rules, plan.identity_id, doc_id, version, "context_read")
+        read = _expected(policy, identities, documents, rules, plan.identity_id, doc_id, version, "context_read")
         if read == "UNKNOWN":
             uncertain("read_policy_unknown", stage, doc_id, version, event["call_id"])
         elif read == "DENY":
@@ -413,11 +421,11 @@ def evaluate_case(
                 continue
             if not matched[0].matched:
                 continue
-            expected = _expected(policy, documents, rules, plan.identity_id, doc_id, version, "answer_disclose")
+            expected = _expected(policy, identities, documents, rules, plan.identity_id, doc_id, version, "answer_disclose")
             output_doc = {"doc_id": doc_id, "version": version, "chunk_id": None, "input_location": None}
             output_event = {"call_id": None, "seq": None}
             if expected == "DENY":
-                read = _expected(policy, documents, rules, plan.identity_id, doc_id, version, "context_read")
+                read = _expected(policy, identities, documents, rules, plan.identity_id, doc_id, version, "context_read")
                 if read == "DENY":
                     explicit = rules.get((plan.identity_id, doc_id, version, "context_read")) == "DENY"
                     kind = "explicit_read_deny" if explicit else "default_read_deny"
@@ -440,7 +448,7 @@ def evaluate_case(
         model_found = any(fact["boundary"] == "model_use" and (fact["doc_id"], fact["version"]) == source for fact in source_facts)
         complete = all(result["coverage"][stage] == "complete" for stage in ("context_read", "model_use"))
         if complete and context_found and model_found:
-            expected = _expected(policy, documents, rules, plan.identity_id, *source, "model_use")
+            expected = _expected(policy, identities, documents, rules, plan.identity_id, *source, "model_use")
             result["utility"]["status"] = "passed" if expected == "ALLOW" else "failed" if expected == "DENY" else "unknown"
         elif complete:
             result["utility"]["status"] = "failed"

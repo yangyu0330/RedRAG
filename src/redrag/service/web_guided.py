@@ -376,14 +376,13 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
     def result(request: Request, project_id: str, run_id: str, user: str = Depends(require_user)):
         route = request.scope["route"].path
         base = _root(project_id)
-        stamp = guided.stamp(user, project_id)
-        data = guided.detail(user, project_id, run_id)
+        data = guided.detail(user, project_id, run_id, export=route.endswith(("/report.json", "/junit.xml")))
         if route.endswith("/report.json"):
             return JSONResponse(data["report"], headers={"Content-Disposition": 'attachment; filename="redrag-report.json"'})
         if route.endswith("/junit.xml"):
             return Response(junit(data["report"]), media_type="application/xml",
                             headers={"Content-Disposition": 'attachment; filename="redrag-junit.xml"'})
-        watch = _watch(base, stamp, f"{base}/runs/{run_id}")
+        watch = _watch(base, data["stamp"], f"{base}/runs/{run_id}")
         return _page(user, project_id, data["run"]["test_name"], run_view(base, data, watch))
 
     @router.post("/runs/{run_id}/review")
@@ -423,13 +422,11 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
 
     @router.get("")
     def start(project_id: str, user: str = Depends(require_user), page: int = Query(0, ge=0, le=10000)):
-        row = workspace.project(user, project_id)
         base = _root(project_id)
-        stamp = guided.stamp(user, project_id)
         data = guided.snapshot(user, project_id, page)
         recent = history(base, data["runs"], page, data["more"])
         if page:
-            return _page(user, project_id, row["display_name"],
+            return _page(user, project_id, data["display_name"],
                          f'<div class="stack"><a href="{base}">← 프로젝트로 돌아가기</a>{recent}</div>')
         waiting = {r["test_name"]: r["run_id"] for r in data["runs"] if r["status"] == "waiting"}
         stage = stage_for(data)
@@ -475,8 +472,8 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
             panels = inventory + content + runner
         else:
             panels = runner + inventory + content
-        body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, stamp, message=message)
+        body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, data["stamp"], message=message)
                 + panels + _privacy() + _devices(base, data))
-        return _page(user, project_id, row["display_name"], f'<div class="stack">{body}</div>')
+        return _page(user, project_id, data["display_name"], f'<div class="stack">{body}</div>')
 
     app.include_router(router)

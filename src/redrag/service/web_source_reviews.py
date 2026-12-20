@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from psycopg import IsolationLevel, errors
 from psycopg.types.json import Jsonb
 
-from redrag.core.contracts import ContractError, _index_policy, expected_action
+from redrag.core.contracts import ContractError, _action_lookup, _index_policy
 from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, JudgeConfigurationError, _control_policy_matches, _plan_fingerprint, evaluate_case
 from redrag.core.provenance import ObservationProfile, ProvenanceError, _hash, normalize_envelope, verify_observation
@@ -200,7 +200,8 @@ class WebSourceReviews:
                 raise StoreError("invalid_source_review")
             _, doc_id, version, _ = profile.sources[int(slot)]
             try:
-                allowed = all(expected_action(policy, identity_id, doc_id, version, stage) == "ALLOW" for stage in _BOUNDARIES)
+                permission_for = _action_lookup(policy)
+                allowed = all(permission_for(identity_id, doc_id, version, stage) == "ALLOW" for stage in _BOUNDARIES)
             except ContractError:
                 raise StoreError("invalid_source_review") from None
             if not allowed:
@@ -226,7 +227,7 @@ class WebSourceReviews:
             restricted = by_id[restricted_id]
             restricted_identity = restricted["identity_id"]
             if (restricted["policy_id"], restricted["revision"]) != (plan.policy_id, plan.policy_revision) or not all(
-                expected_action(policy, restricted_identity, doc_id, version, stage) == "DENY" for stage in _BOUNDARIES
+                permission_for(restricted_identity, doc_id, version, stage) == "DENY" for stage in _BOUNDARIES
             ):
                 raise StoreError("source_access_pair_policy_mismatch")
             check_id = _answer_check_id(db, project_id, target_id, fingerprint, (doc_id, version))

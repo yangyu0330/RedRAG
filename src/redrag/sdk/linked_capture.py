@@ -54,7 +54,14 @@ def _identity(callback):
             "tenant_id": None if value["tenant_id"] is None else identifier(value["tenant_id"])}
 
 
+_UNCASED = re.compile(r"[가-힣0-9 .,:_/-]+")
+
+
 def _contains(text, marker):
+    # For these uncased characters a failed literal search proves absence.
+    # Matches still need the original Unicode word boundaries.
+    if _UNCASED.fullmatch(marker) and marker not in text:
+        return False
     return bool(re.search(r"(?<!\w)" + re.escape(marker) + r"(?!\w)", text, re.IGNORECASE))
 
 
@@ -82,11 +89,10 @@ class Capture:
             if (type(expected_answer) is not str or not expected_answer.strip() or len(expected_answer) > 192
                     or _contains(question, expected_answer)):
                 raise LocalError("control_marker_invalid")
-            rows = {row.key[:2] for row in catalog._rows if _contains(row.text, expected_answer)}
-            if len(rows) != 1:
-                raise LocalError("control_marker_not_unique")
-            ref = list(rows.pop())
-            control = {"resource": ref, "id": fingerprint(device.key("answer"), "expected", [ref, expected_answer])}
+            key = device.key("answer")
+            token = fingerprint(key, "catalog-marker-1", expected_answer)
+            ref = list(catalog._control_source(token, lambda text: _contains(text, expected_answer)))
+            control = {"resource": ref, "id": fingerprint(key, "expected", [ref, expected_answer])}
         self.sample = dict(
             case=identifier(case), account=identifier(account), identity=_identity(authenticated_identity),
             app=identifier(app_version), conditions=fingerprint_conditions(conditions, device.key("settings")),

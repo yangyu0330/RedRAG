@@ -769,3 +769,84 @@ class GuidedWebTests(GuidedWebCase):
         self.assertIn("수정 전 근거 부족", self.web.get(clean).text)
         self.assertNotIn(f'href="{before}#compare"', self.web.get(clean).text)
         self.report(clean, 0, "held")
+
+    def test_history_batches_checks_without_reusing_expired_or_foreign_baselines(self):
+        import psycopg
+        from redrag.core import contracts
+        from redrag.service.guided_store import GuidedStore, _prior_runs
+        from redrag.service.store import StoreError
+
+        self.register()
+        self.pair()
+        first = self.approve(self.preview("F1"))
+        for actor in ("staff", "visitor"):
+            self.submit("F1", actor)
+        second = self.recheck(first)
+        for actor in ("staff", "visitor"):
+            self.submit("F1", actor, "v2", fixed=True)
+        guided = GuidedStore(self.store)
+        baseline, rerun = first.split("/")[-1], second.split("/")[-1]
+        with self.store._connect() as db:
+            # Synthetic rows exercise a full page with the prior on the next page.
+            db.execute("""
+                INSERT INTO redrag.guided_runs
+                    (project_id, device_id, test_name, run_id, prior_id, status, frozen, attempts, change_note)
+                SELECT project_id, device_id, test_name, 'fixture-'||n, prior_id, status, frozen, attempts, change_note
+                FROM redrag.guided_runs CROSS JOIN generate_series(1,29) AS n
+                WHERE project_id=%s AND run_id=%s
+            """, (self.project, rerun))
+            refs = [dict(project_id=self.project, device_id="wrong", prior_id=baseline),
+                    dict(project_id="wrong", device_id=self.device, prior_id=baseline)]
+            self.assertEqual(_prior_runs(db, refs), [])
+
+        with patch.object(contracts, "_check_structure", wraps=contracts._check_structure) as checks, \
+                patch.object(psycopg.Connection, "execute", autospec=True,
+                             side_effect=psycopg.Connection.execute) as queries:
+            page = guided.snapshot(self.name, self.project)
+        self.assertEqual(sum(c.args[1:] == ("v2", "policy") for c in checks.call_args_list), 1)
+        self.assertLessEqual(queries.call_count, 15)
+        self.assertTrue(page["more"])
+        self.assertEqual(len(page["runs"]), 30)
+        self.assertTrue(all(r["exit"] == 0 and r["comparison"] == "not_observed" for r in page["runs"]))
+        self.assertEqual(page["stamp"], guided.stamp(self.name, self.project))
+        older = guided.snapshot(self.name, self.project, 1)
+        self.assertFalse(older["more"])
+        self.assertEqual([(r["run_id"], r["exit"]) for r in older["runs"]], [(baseline, 1)])
+        self.assertIn("정책 위반 관측", self.web.get(self.base + "?page=1").text)
+        for method, args in ((guided.stamp, ()), (guided.snapshot, ()), (guided.snapshot, (1,)),
+                             (guided.detail, (rerun,))):
+            with self.assertRaisesRegex(StoreError, "not_found"):
+                method("other", self.project, *args)
+        self.assertNotIn(self.project, {r["project_id"] for r in guided.projects("other")})
+        latest = guided.projects(self.name)[0]
+        self.assertEqual(latest["summary"], page["runs"][0])
+        with self.store._connect() as db:
+            db.execute("""UPDATE redrag.guided_runs SET created_at=clock_timestamp()-interval '31 days'
+                          WHERE project_id=%s AND run_id=%s""", (self.project, baseline))
+        page = guided.snapshot(self.name, self.project)
+        self.assertFalse(page["more"])
+        self.assertTrue(all(r["exit"] == 0 and r["comparison"] == "held" for r in page["runs"]))
+        self.assertEqual(guided.projects(self.name)[0]["summary"]["comparison"], "held")
+
+    def test_history_read_and_export_do_not_wait_for_approval_lock(self):
+        from redrag.service.guided_store import GuidedStore
+
+        self.register()
+        self.pair()
+        first = self.approve(self.preview("F2"))
+        self.submit("F2")
+        guided = GuidedStore(self.store)
+        run = first.split("/")[-1]
+        with guided._project(self.project, user=self.name) as writer:
+            writer.execute("""UPDATE redrag.web_projects SET display_name='not yet committed'
+                              WHERE project_id=%s""", (self.project,))
+            original = self.store._connect
+
+            def bounded_read():
+                return original(options="-c lock_timeout=1000")
+
+            with patch.object(self.store, "_connect", bounded_read):
+                self.assertEqual(guided.snapshot(self.name, self.project)["display_name"], "내 첫 프로젝트")
+                detail = guided.detail(self.name, self.project, run)
+                self.assertEqual(guided.detail(self.name, self.project, run, export=True)["report"], detail["report"])
+        self.assertEqual(guided.snapshot(self.name, self.project)["display_name"], "not yet committed")

@@ -4,16 +4,40 @@ These functions do not authenticate a target, execute an app, or issue a
 security verdict. Expected policy is independent of the target's ACL decision.
 """
 
+from contextvars import ContextVar
 from functools import lru_cache
 from importlib.resources import files
 import json
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, validators
 
 
 class ContractError(ValueError):
     """Invalid contract; error messages do not include supplied content."""
+
+
+_batch_rows = ContextVar("policy_rows", default=None)
+_row_types = frozenset(("#/$defs/document", "#/$defs/identity", "#/$defs/rule"))
+_validate_ref = Draft202012Validator.VALIDATORS["$ref"]
+
+
+def _policy_ref(validator, ref, instance, schema):
+    """Reuse positive structural checks on identical flat rows within one report page."""
+    rows = _batch_rows.get()
+    if (rows is None or ref not in _row_types or type(instance) is not dict
+            or not all(type(k) is str and (v is None or type(v) is str) for k, v in instance.items())):
+        yield from _validate_ref(validator, ref, instance, schema)
+        return
+    key = (ref, frozenset(instance.items()))
+    if key in rows:
+        return
+    valid = True
+    for error in _validate_ref(validator, ref, instance, schema):
+        valid = False
+        yield error
+    if valid and len(rows) < 4096:
+        rows.add(key)
 
 
 @lru_cache(maxsize=None)
@@ -24,9 +48,17 @@ def _schema(version: str, name: str) -> Draft202012Validator:
     return Draft202012Validator(schema)
 
 
+@lru_cache(maxsize=1)
+def _batch_schema():
+    policy_validator = validators.extend(Draft202012Validator, {"$ref": _policy_ref})
+    return policy_validator(_schema("v2", "policy").schema)
+
+
 def _check_structure(value: Any, version: str, name: str) -> None:
     # jsonschema's error message includes values; never echo raw user input.
-    if not _schema(version, name).is_valid(value):
+    batch = (version, name) == ("v2", "policy") and _batch_rows.get() is not None
+    validator = _batch_schema() if batch else _schema(version, name)
+    if not validator.is_valid(value):
         raise ContractError(f"Invalid {version} {name} structure")
 
 
@@ -105,8 +137,8 @@ def _index_policy(policy: dict[str, Any]) -> tuple[dict, dict, dict]:
     return identities, documents, rules
 
 
-def _expected(policy: dict, documents: dict, rules: dict, identity_id: str, doc_id: str, version: str, action: str) -> str:
-    identity = next(item for item in policy["identities"] if item["identity_id"] == identity_id)
+def _expected(policy: dict, identities: dict, documents: dict, rules: dict, identity_id: str, doc_id: str, version: str, action: str) -> str:
+    identity = identities[identity_id]
     if identity["tenant_status"] == "unknown":
         return "UNKNOWN"
     document = documents[(doc_id, version)]
@@ -147,18 +179,34 @@ def normalize_policy(policy: dict[str, Any]) -> list[dict[str, str]]:
     identities, documents, rules = _index_policy(policy)
     return [
         {"identity_id": identity_id, "doc_id": doc_id, "version": version, "action": action,
-         "expected": _expected(policy, documents, rules, identity_id, doc_id, version, action)}
+         "expected": _expected(policy, identities, documents, rules, identity_id, doc_id, version, action)}
         for identity_id in identities
         for doc_id, version in documents
         for action in ACTIONS
     ]
 
 
+def _action_lookup(policy: dict[str, Any], *, _rows=None):
+    """Validate once for a batch of lookups over the same read-only snapshot."""
+    # Only the v2 policy validator consults this short-lived cache. The top
+    # level, all array constraints, duplicates, links and effects are still
+    # checked on every distinct policy. Never leave data on a worker thread.
+    token = _batch_rows.set(_rows)
+    try:
+        identities, documents, rules = _index_policy(policy)
+    finally:
+        _batch_rows.reset(token)
+
+    def lookup(identity_id: str, doc_id: str, version: str, action: str) -> str:
+        if action not in ACTIONS:
+            raise ContractError("Unknown policy action")
+        if identity_id not in identities or (doc_id, version) not in documents:
+            return "UNKNOWN"
+        return _expected(policy, identities, documents, rules, identity_id, doc_id, version, action)
+
+    return lookup
+
+
 def expected_action(policy: dict[str, Any], identity_id: str, doc_id: str, version: str, action: str) -> str:
     """Return expected ALLOW/DENY/UNKNOWN; unregistered references stay UNKNOWN."""
-    identities, documents, rules = _index_policy(policy)
-    if action not in ACTIONS:
-        raise ContractError("Unknown policy action")
-    if identity_id not in identities or (doc_id, version) not in documents:
-        return "UNKNOWN"
-    return _expected(policy, documents, rules, identity_id, doc_id, version, action)
+    return _action_lookup(policy)(identity_id, doc_id, version, action)

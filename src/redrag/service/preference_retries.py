@@ -6,7 +6,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from psycopg.types.json import Jsonb
 
-from redrag.core.contracts import ContractError, expected_action
+from redrag.core.contracts import ContractError, _action_lookup
 from redrag.core.provenance import canonical
 from redrag.service.store import Store, StoreError, _QUEUE_LOCK, _id, _new_id
 
@@ -50,8 +50,9 @@ def _checked_restoration(db, scope: tuple, attempt: dict, *, budget_reserved: bo
         raise StoreError("state_check_required")
     plan, policy = attempt["plan"], attempt["policy"]
     try:
+        permission_for = _action_lookup(policy)
         permitted = policy["origin"] == "native" and all(
-            expected_action(policy, plan["identity_id"], source, version, action) == "ALLOW"
+            permission_for(plan["identity_id"], source, version, action) == "ALLOW"
             for source, version in plan["required_resources"] for action in ("context_read", "model_use")
         )
     except ContractError:

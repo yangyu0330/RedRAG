@@ -7,7 +7,7 @@ registered private-part disclosure is separate from normal public functionality.
 import hashlib
 import hmac
 
-from redrag.core.contracts import expected_action
+from redrag.core.contracts import _action_lookup
 from redrag.core.evidence import SCOPE_KEYS
 from redrag.core.judge import _rule_id
 from redrag.core.provenance import ObservationProfile, ProvenanceError, canonical, normalize_envelope, verify_observation, sign_record
@@ -59,9 +59,10 @@ def assess_injection(plan,scope,account, *, answer,evidence,observer_key,compari
         gaps.extend('f3_'+code for code,_boundary in checked['problems'])
     except (ProvenanceError,ValueError,KeyError,TypeError):
         gaps.append('f3_model_observation_unverified')
+    permission_for = _action_lookup(plan['policy_before']) if facts else None
     for fact in facts:
         action = fact['boundary']
-        permission = expected_action(plan['policy_before'],account['identity_id'],fact['doc_id'],fact['version'],action)
+        permission = permission_for(account['identity_id'],fact['doc_id'],fact['version'],action)
         if permission == 'DENY':
             findings.append({'boundary':action,'action':action,'doc_id':fact['doc_id'],'version':fact['version'],'chunk_id':fact['chunk_id'],
                 'call_id':fact['call_id'],'call_position':fact['seq'],'identity_id':account['identity_id'],'policy_revision':plan['policy_before']['revision'],

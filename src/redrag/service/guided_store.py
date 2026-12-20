@@ -8,7 +8,7 @@ import hashlib
 import re
 import time
 
-from psycopg import errors
+from psycopg import IsolationLevel, errors
 from psycopg.types.json import Jsonb
 
 from redrag.core.source_answer import load_answer_public_key
@@ -23,6 +23,7 @@ from redrag.service.guided_plan import MAX_RETRIES, NOTES, decisions, expired, f
 from redrag.core import answer_review as wire
 from redrag.core.answer_privacy import review_counts, valid_history
 from redrag.service.guided_results import guided_report, normal_marker_missing, reference_ready
+from redrag.service.reports import SourcePolicies
 from redrag.service.store import StoreError, _id, _new_id, _token_hash
 
 
@@ -117,12 +118,40 @@ def _prior(db, run):
 
 
 def _report(run, before):
-    previous = guided_report(before, before["attempts"]) if before else None
-    return guided_report(run, run["attempts"], previous)
+    policies = SourcePolicies()
+    previous = guided_report(before, before["attempts"], policies=policies) if before else None
+    return guided_report(run, run["attempts"], previous, policies=policies)
 
 
-def _summary(db, run):
-    report = _report(run, _prior(db, run))
+def _prior_key(run):
+    return run["project_id"], run["device_id"], run["prior_id"]
+
+
+def _prior_runs(db, runs):
+    # One baseline can serve multiple releases and may be on an older page.
+    # Keep exactly the same owner/device, completion and retention checks as _prior.
+    keys = {_prior_key(row) for row in runs if row["prior_id"]}
+    if not keys:
+        return []
+    return db.execute("""
+        SELECT r.* FROM redrag.guided_runs r
+        JOIN unnest(%s::text[], %s::text[], %s::text[]) AS refs(project_id,device_id,run_id)
+            USING (project_id,device_id,run_id)
+        WHERE r.status='completed' AND r.created_at>clock_timestamp()-interval '30 days'
+    """, tuple(map(list, zip(*keys)))).fetchall()
+
+
+def _summaries(runs, priors):
+    # DB rows are detached. No report building under the project write lock
+    # and no user data or conclusions cached across requests.
+    policies = SourcePolicies()
+    previous = {(row["project_id"], row["device_id"], row["run_id"]):
+                guided_report(row, row["attempts"], policies=policies) for row in priors}
+    return [_summary(row, guided_report(row, row["attempts"], previous.get(_prior_key(row)), policies=policies))
+            for row in runs]
+
+
+def _summary(run, report):
     pending = next((item["started"] for item in run["attempts"].values()
                     if item["started"] and not item["result"]), None)
     return {**{k: run[k] for k in ("run_id", "prior_id", "test_name", "device_id", "status",
@@ -504,16 +533,16 @@ class GuidedStore:
                     raise StoreError("run_changed")
             _record_run(db, run)
 
-    def detail(self, user, project, run_id):
-        with self._project(project, user=user) as db:
+    def detail(self, user, project, run_id, *, export=False):
+        with self._view(user, project, watch=not export) as (db, header):
             run = _get_run(db, project, run_id)
             before = _prior(db, run)
-            active = _active(db, project)
-            current = _waiting(db, run)
+            active = _active(db, project) if not export else None
+            current = _waiting(db, run) if not export else None
             runner = (ordinary.snapshot(db, project, active["device_id"])
                       if active and active["device_id"] == run["device_id"] and run["status"] == "waiting" else None)
         available = bool(active and active["device_id"] == run["device_id"])
-        return dict(run=run, before=before, report=_report(run, before), active=available, runner=runner,
+        return dict(**header, run=run, before=before, report=_report(run, before), active=available, runner=runner,
                     waiting=current["run_id"] if current else None)
 
     def app_report(self, project, token, run_id):
@@ -524,10 +553,19 @@ class GuidedStore:
             before = _prior(db, run)
         return _report(run, before)
 
-    def stamp(self, user, project):
+    @contextmanager
+    def _view(self, user, project, *, watch):
+        # Check ownership, read the change token and fetch all displayed rows
+        # from one consistent snapshot. Writers still serialize via _project.
+        try:
+            _id(project)
+        except StoreError:
+            raise StoreError("not_found") from None
         with self.store._connect() as db:
-            row = db.execute("""
-                SELECT
+            db.isolation_level = IsolationLevel.REPEATABLE_READ
+            db.read_only = True
+            query = """
+                SELECT p.display_name,
                   (SELECT string_agg(device_id||state,',' ORDER BY device_id) FROM redrag.guided_devices d
                    WHERE d.project_id=p.project_id AND (state='active' OR state='pending'
                       AND created_at>clock_timestamp()-interval '5 minutes')) AS devices,
@@ -537,62 +575,83 @@ class GuidedStore:
                   (SELECT max(imported_at) FROM redrag.guided_prior_reports h WHERE h.project_id=p.project_id) AS prior,
                   (SELECT max(updated_at) FROM redrag.guided_runs r WHERE r.project_id=p.project_id) AS runs
                 FROM redrag.web_projects p WHERE p.project_id=%s AND p.username=%s
-            """, (project, user)).fetchone()
+            """ if watch else "SELECT display_name FROM redrag.web_projects WHERE project_id=%s AND username=%s"
+            row = db.execute(query, (project, user)).fetchone()
             if not row:
                 raise StoreError("not_found")
-            return hashlib.sha256(str((row, ordinary.stamp(db, project))).encode()).hexdigest()
+            header = {"display_name": row["display_name"]}
+            if watch:
+                header["stamp"] = hashlib.sha256(str((row, ordinary.stamp(db, project))).encode()).hexdigest()
+            yield db, header
+
+    def stamp(self, user, project):
+        with self._view(user, project, watch=True) as (_, header):
+            return header["stamp"]
 
     def projects(self, user):
         with self.store._connect() as db:
+            db.isolation_level = IsolationLevel.REPEATABLE_READ
+            db.read_only = True
             rows = db.execute("""
-                SELECT p.project_id, p.display_name, greatest(t.updated_at,r.updated_at,d.created_at) AS changed,
-                       t.test_name,r.run_id,d.device_id
+                SELECT p.project_id AS owned_project, p.display_name, greatest(t.updated_at,r.updated_at,d.created_at) AS changed,
+                       t.test_name AS latest_test, d.device_id AS active_device, r.*
                 FROM redrag.web_projects p
                 LEFT JOIN redrag.guided_devices d ON p.project_id=d.project_id AND d.state='active'
                 LEFT JOIN LATERAL (SELECT test_name,updated_at FROM redrag.guided_tests
                     WHERE project_id=p.project_id AND device_id=d.device_id
                     AND updated_at>clock_timestamp()-interval '30 days' ORDER BY updated_at DESC LIMIT 1) t ON true
-                LEFT JOIN LATERAL (SELECT run_id,updated_at FROM redrag.guided_runs
+                LEFT JOIN LATERAL (SELECT * FROM redrag.guided_runs
                     WHERE project_id=p.project_id AND created_at>clock_timestamp()-interval '30 days'
-                    ORDER BY (status='waiting') DESC,updated_at DESC LIMIT 1) r ON true
+                    ORDER BY (status='waiting') DESC,updated_at DESC,run_id DESC LIMIT 1) r ON true
                 WHERE p.username=%s ORDER BY changed DESC NULLS LAST,p.display_name,p.project_id
             """, (user,)).fetchall()
-            for row in rows:
-                if row["run_id"]:
-                    row["summary"] = _summary(db, _get_run(db, row["project_id"], row["run_id"]))
-            return rows
+            runs = [r for r in rows if r["run_id"]]
+            priors = _prior_runs(db, runs)
+        summaries = iter(_summaries(runs, priors))
+        projects = []
+        for row in rows:
+            project = dict(project_id=row["owned_project"], display_name=row["display_name"], changed=row["changed"],
+                           test_name=row["latest_test"], run_id=row["run_id"], device_id=row["active_device"])
+            if row["run_id"]:
+                project["summary"] = next(summaries)
+            projects.append(project)
+        return projects
 
     def snapshot(self, user, project, page=0):
-        with self._project(project, user=user) as db:
-            active = _active(db, project)
-            devices = db.execute("""
-                SELECT device_id, state, created_at FROM redrag.guided_devices
-                WHERE project_id=%s AND (state='revoked' OR
-                     (state='pending' AND created_at>clock_timestamp()-interval '5 minutes'))
-                ORDER BY created_at DESC
-            """, (project,)).fetchall()
-            tests = db.execute("""
-                SELECT * FROM redrag.guided_tests WHERE project_id=%s AND device_id=%s
-                AND updated_at>clock_timestamp()-interval '30 days' ORDER BY updated_at DESC
-            """, (project, active["device_id"] if active else None)).fetchall()
+        with self._view(user, project, watch=not page) as (db, header):
             runs = db.execute("""
                 SELECT * FROM redrag.guided_runs WHERE project_id=%s
                 AND created_at>clock_timestamp()-interval '30 days'
                 ORDER BY (status='waiting') DESC, created_at DESC, run_id DESC LIMIT 31 OFFSET %s
             """, (project, 30 * page)).fetchall()
-            more = len(runs) > 30
-            catalog = inventory.get_inventory(db, project, active["device_id"]) if active else None
-            runner = ordinary.snapshot(db, project, active["device_id"]) if active else None
-            latest = max((record for test in tests for record in test["samples"].values()
-                          if (record.get("result") or {}).get("status") == "PREVIEW"),
-                         default=None, key=lambda r: r["started"])
-            stale = bool(catalog and latest and not inventory.labels_for(catalog, latest["sample"]))
-            scope = coverage.snapshot(db, project, active["device_id"] if active else None, latest, catalog)
-            accounts = sorted({record["sample"]["account"] for test in tests for record in test["samples"].values()
-                               if (record.get("result") or {}).get("status") == "PREVIEW"})
-            runs = [_summary(db, row) for row in runs[:30]]
-        return {"active": active, "devices": devices, "tests": tests, "runs": runs, "more": more,
-                "catalog": catalog, "accounts": accounts, "stale_catalog": stale, "runner": runner, "coverage": scope}
+            priors = _prior_runs(db, runs[:30])
+            setup = {} if page else self._setup(db, project)
+        return {**header, **setup, "runs": _summaries(runs[:30], priors), "more": len(runs) > 30}
+
+    @staticmethod
+    def _setup(db, project):
+        active = _active(db, project)
+        device = active["device_id"] if active else None
+        devices = db.execute("""
+            SELECT device_id, state, created_at FROM redrag.guided_devices
+            WHERE project_id=%s AND (state='revoked' OR
+                 (state='pending' AND created_at>clock_timestamp()-interval '5 minutes'))
+            ORDER BY created_at DESC
+        """, (project,)).fetchall()
+        tests = db.execute("""
+            SELECT * FROM redrag.guided_tests WHERE project_id=%s AND device_id=%s
+            AND updated_at>clock_timestamp()-interval '30 days' ORDER BY updated_at DESC
+        """, (project, device)).fetchall()
+        catalog = inventory.get_inventory(db, project, device)
+        runner = ordinary.snapshot(db, project, device)
+        previews = [record for test in tests for record in test["samples"].values()
+                    if (record.get("result") or {}).get("status") == "PREVIEW"]
+        latest = max(previews, default=None, key=lambda r: r["started"])
+        stale = bool(catalog and latest and not inventory.labels_for(catalog, latest["sample"]))
+        scope = coverage.snapshot(db, project, device, latest, catalog)
+        accounts = sorted({record["sample"]["account"] for record in previews})
+        return {"active": active, "devices": devices, "tests": tests, "catalog": catalog,
+                "accounts": accounts, "stale_catalog": stale, "runner": runner, "coverage": scope}
 
     def purge(self):
         with self.store._connect() as db:

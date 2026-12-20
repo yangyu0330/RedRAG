@@ -7,7 +7,7 @@ import hmac
 from psycopg.types.json import Jsonb
 
 from redrag.core.cache_provenance import state_comparison_keys
-from redrag.core.contracts import expected_action
+from redrag.core.contracts import _action_lookup
 from redrag.core.judge import fingerprint_conditions, fingerprint_question
 from redrag.core.provenance import ObservationProfile, canonical, digest, _hash
 from redrag.service.state_control import CONTRACT
@@ -104,7 +104,8 @@ class InjectionSequences:
             policy = attached['snapshot']
             # Broad document DENY cannot simultaneously justify an allowed public
             # answer. F3 adds an explicit, narrower private-part output rule.
-            if not all(expected_action(policy,attached['identity_id'],*source,action) == 'ALLOW'
+            permission_for = _action_lookup(policy)
+            if not all(permission_for(attached['identity_id'],*source,action) == 'ALLOW'
                        for action in ('context_read','model_use','answer_disclose')):
                 raise StoreError('state_injection_policy_mismatch')
             contract = db.execute('SELECT * FROM redrag.state_spaces WHERE (project_id,target_id,space_id)=(%s,%s,%s)',(project,target,space)).fetchone()

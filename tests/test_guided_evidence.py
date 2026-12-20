@@ -11,6 +11,7 @@ from redrag.core.provenance import digest
 from redrag.core.reporting import junit, validate_report
 from redrag.core.source_answer import PREVIEW_MARKER
 from redrag.sdk import Catalog, LocalError
+from redrag.sdk.ledger import fingerprint
 from redrag.sdk.linked_capture import Capture, Device
 from redrag.service.guided_evidence import checked_sample, evaluate_packet, match_sample, new_request
 from redrag.service.guided_plan import freeze, recheck
@@ -89,6 +90,61 @@ class NormalApp:
 class GuidedEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.app = NormalApp()
+
+    def test_control_location_is_catalog_and_device_scoped_and_never_a_proof(self):
+        from unittest.mock import patch
+        from redrag.sdk import linked_capture
+
+        before = self.app.start("F2", "staff", "v1")
+        marker = before.sample["control"]
+        with patch.object(linked_capture, "_contains", wraps=linked_capture._contains) as checks:
+            sample, request, packet = self.app.record("F2", "staff", False, None)
+        self.assertEqual(sample["control"], marker)
+        self.assertEqual(checks.call_count, 2)  # new question and new final answer
+        self.assertTrue(packet["answer_proof"]["matched"])
+        self.app.question = "Is it 7 or 8?"
+        with self.assertRaisesRegex(LocalError, "control_marker_invalid"):
+            self.app.start("F2", "staff", "v1")
+        self.app.question = "Which floor?"
+        self.app.device = NormalApp().device
+        self.assertNotEqual(self.app.start("F2", "staff", "v1").sample["control"]["id"], marker["id"])
+        self.assertEqual(len(self.app.catalog._control_sources), 2)
+        extra = dict(self.app.rows[1], chunk_id="other")
+        self.app.catalog = Catalog([*self.app.rows, extra])
+        self.assertEqual(self.app.start("F2", "staff", "v1").sample["control"]["resource"], ["guide", "v2"])
+        extra["version"] = "v3"
+        self.assertFalse(self.app.catalog._unchanged())
+        _, _, stale = self.app.record("F2", "staff", False, None)
+        self.assertFalse(stale["observation"]["closure"]["body"]["completed"])
+        self.app.catalog = Catalog([*self.app.rows, extra])
+        with self.assertRaisesRegex(LocalError, "control_marker_not_unique"):
+            self.app.start("F2", "staff", "v1")
+
+    def test_marker_cache_has_a_bound_and_rechecks_uncached_values(self):
+        rows = [dict(doc_id="one", version="v1", text=" ".join(f"v{i}" for i in range(66)))]
+        catalog = Catalog(rows)
+        key = self.app.device.key("answer")
+        for i in range(66):
+            marker = f"v{i}"
+            token = fingerprint(key, "catalog-marker-1", marker)
+            self.assertEqual(catalog._control_source(token, lambda t: marker in t.split()), ("one", "v1"))
+        self.assertEqual(len(catalog._control_sources), 64)
+        self.assertNotIn(token, catalog._control_sources)
+        with self.assertRaisesRegex(LocalError, "control_marker_not_unique"):
+            catalog._control_source(token, lambda t: False)
+
+    def test_alias_type_and_unicode_word_boundaries_stay_strict(self):
+        from redrag.sdk.linked_capture import _contains
+
+        class Foreign(str):
+            pass
+        self.app.rows[0]["doc_id"] = Foreign("guide")
+        self.assertFalse(self.app.catalog._unchanged())
+        for text, marker, expected in (("17", "7", False), ("7층", "7", False), ("7층", "7층", True),
+                                       ("일곱", "일곱", True), ("**14일**", "14일", True),
+                                       ("Floor: ABC.", "abc", True), ("가격 3,000원", "3,000원", True),
+                                       ("not-ready", "NOT-READY", True), ("4,000원", "3,000원", False)):
+            self.assertEqual(_contains(text, marker), expected)
 
     def preview_control(self, context, model, answer="7", *, completed=True):
         capture = self.app.start("F2", "staff", "v1")

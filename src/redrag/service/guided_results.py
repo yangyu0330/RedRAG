@@ -69,7 +69,7 @@ def _comparison(before, report, prior_id):
     return dict(result, state=state)
 
 
-def guided_report(run, attempts, before=None):
+def guided_report(run, attempts, before=None, *, policies=None):
     frozen = run["frozen"]
     policy = frozen["policy"]
     rows = []
@@ -86,7 +86,7 @@ def guided_report(run, attempts, before=None):
     chosen = dict(rows[0], target_id=policy["target_id"], status=status,
                   prior_review_id=run.get("prior_id"), fingerprint=digest(frozen["profile"]))
     report, _ = Reports.source_projection(policy["project_id"], run["run_id"], chosen, rows, policy,
-                                          require_control_proof=True)
+                                          require_control_proof=True, policies=policies)
     for case in report["cases"]:
         result = attempts[case["identity_id"]].get("result") or {}
         case["observations"]["document_usage"] = result.get("observed_sources", [])

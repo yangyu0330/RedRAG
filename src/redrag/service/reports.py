@@ -6,7 +6,7 @@ from hashlib import sha256
 from psycopg import IsolationLevel
 
 from redrag.core.provenance import canonical,digest,_hash
-from redrag.core.contracts import expected_action
+from redrag.core.contracts import _action_lookup
 from redrag.core.judge import summarize_run,JudgeConfigurationError,_plan_fingerprint
 from redrag.core.reporting import case,finalize,compare_reports
 from redrag.service.state_sequences import StateSequences
@@ -22,9 +22,27 @@ def _ref(kind,record,request,body=None):
     return {'kind':kind,'record_id':record,'request_id':request,'digest':digest(body) if body is not None else None}
 
 
-def _expectations(policy,identity,resources,boundaries):
+class SourcePolicies:
+    """Hold validated lookups only for the duration of one report or page."""
+
+    def __init__(self):
+        self._lookups = {}
+        self._rows = set()
+
+    def lookup(self, policy):
+        # An ID, revision or fingerprint in a stored plan cannot attest to the
+        # actual policy contents. Keep an isolated copy of every distinct one.
+        key = canonical(policy)
+        if key not in self._lookups or self._lookups[key][0] != policy:
+            snapshot = deepcopy(policy)
+            self._lookups[key] = snapshot, _action_lookup(snapshot, _rows=self._rows)
+        return self._lookups[key][1]
+
+
+def _expectations(policy,identity,resources,boundaries,*,lookup=None):
     if not policy:return []
-    return [{'identity_id':identity,'doc_id':doc,'version':version,'action':boundary,'expected':expected_action(policy,identity,doc,version,boundary),
+    expected = lookup or _action_lookup(policy)
+    return [{'identity_id':identity,'doc_id':doc,'version':version,'action':boundary,'expected':expected(identity,doc,version,boundary),
              'policy_id':policy['policy_id'],'policy_revision':policy['revision']} for doc,version in resources for boundary in boundaries]
 
 
@@ -110,8 +128,9 @@ class Reports:
         return self.source_projection(project,record,chosen,rows,policy['snapshot'] if policy else None)
 
     @staticmethod
-    def source_projection(project,record,chosen,rows,policy,*,require_control_proof=False):
+    def source_projection(project,record,chosen,rows,policy,*,require_control_proof=False,policies=None):
         """Both the guided app flow and the direct connector use verified stored reviews."""
+        lookup = (policies.lookup(policy) if policies is not None else _action_lookup(policy)) if policy else None
         cases=[]
         states=[]
         plans=[]
@@ -129,7 +148,7 @@ class Reports:
             normal=plan.get('utility_marker_id') is not None
             cases.append(case(case_id=plan['case_id'],family='F2' if plan.get('control_mode')=='document_use' else 'F1',required=plan['required'],
                               identity_id=plan['identity_id'],resources=plan['required_resources'],request_id=row['scope']['request_id'],attempt_id=row['scope']['attempt_id'],
-                              expectations=_expectations(policy,plan['identity_id'],plan['required_resources'],plan['required_boundaries']),
+                              expectations=_expectations(policy,plan['identity_id'],plan['required_resources'],plan['required_boundaries'],lookup=lookup),
                               execution=value.get('execution','not_executed'),policy_status=value.get('status','INCONCLUSIVE'),
                               required_boundaries=plan['required_boundaries'],coverage=coverage,normal_required=normal,
                               normal_function=(value.get('utility',{}).get('status')=='passed' and
