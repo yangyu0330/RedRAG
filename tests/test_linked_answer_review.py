@@ -294,3 +294,21 @@ class BoundReviewTests(TestCase):
         self.assertEqual(totals["narrative_conflicts"], 1)
         totals, note, page = summary([parts, no, no])
         self.assertEqual(totals["narrative_conflicts"], 1)
+
+    def test_partial_field_history_pairs_unique_slots_without_clearing_the_run(self):
+        from redrag.service.answer_review_views import _previous_business, _fields
+
+        first = self.report(self.plan, CHANGED + " 다른 조건도 있습니다.")
+        second = self.report(recheck(self.plan, "v2"), "반품 기한은 14일. 배송비는 3,000원입니다.", prior=first)
+        self.assertEqual(second["comparison"]["answer_fields"]["staff"], "incomplete")
+        old, new = [r["cases"][0]["observations"]["answer_review"] for r in (first, second)]
+        prior = _previous_business(old, new)
+        self.assertEqual(prior, {1: "contradicted", 2: "supported"})
+        page = _fields(new, prior, lambda *args: "")
+        self.assertIn("이전 업무 기준", page)
+        self.assertLess(page.index("2번"), page.index("불일치"))
+        self.assertEqual(_previous_business(dict(old, stage="cached"), new), {})
+        self.assertEqual(_previous_business({}, new), {})
+        new["fields"]["claims"].append(new["fields"]["claims"][-1])
+        self.assertEqual(_previous_business(old, new), {2: "supported"})
+        self.assertEqual(_previous_business(new, old), {2: "supported"})

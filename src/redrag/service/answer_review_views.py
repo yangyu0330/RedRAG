@@ -160,6 +160,22 @@ def _history(link, actor, attempt, axis, number, editable):
     return f"<details><summary>{status}</summary>{log}{form}</details>"
 
 
+def _previous_business(before, after):
+    """Only pair unambiguous field slots within an otherwise comparable run."""
+    def unique(data):
+        fields = data.get("fields", {})
+        if (data.get("stage") != "linked" or fields.get("execution") not in ("partial", "compared")
+                or fields.get("stage") != "linked"):
+            return {}
+        rows = fields["claims"]
+        slots = [r["slot"] for r in rows]
+        return {r["slot"]: r["business"] for r in rows if slots.count(r["slot"]) == 1
+                and r["business"] in ("supported", "contradicted") and "source_binding" not in r["inspect"]}
+
+    first, second = unique(before), unique(after)
+    return {slot: value for slot, value in first.items() if slot in second}
+
+
 def _fields(data, previous, decision):
     fields = data.get("fields")
     if not fields:
@@ -187,8 +203,8 @@ def _fields(data, previous, decision):
                f'<div>{_label(r["model_business"])}<small>{stage[r["model_to_final"]]}</small></div>',
                " · ".join(HINT[h] for h in r["inspect"]) or "—", decision("fields", n)]
         if previous:
-            old = [item for item in previous["claims"] if item["slot"] == r["slot"]]
-            row.insert(2, _label(old[0]["business"]) if len(old) == 1 else "비교 보류")
+            old = previous.get(r["slot"])
+            row.insert(2, _label(old) if old else "비교 보류")
         rows.append(row)
     markup = table(headers, rows) if rows else "<p>이 답변에서 대조할 정형 주장을 찾지 못했습니다.</p>"
     disclosures = []
@@ -271,8 +287,12 @@ def review_panel(run, before, report, link):
         verdict = comparison.get("answer_fields", {}).get(actor)
         compare = f'<p class="review-compare">{CHANGE[verdict]}</p>' if verdict else ""
         prior = None
-        if before and verdict and verdict not in ("incomplete", "not_comparable"):
-            prior = before["attempts"][actor]["result"]["review"]["fields"]
+        if (before and verdict and verdict != "not_comparable"
+                and before["frozen"].get("review", {}).get(actor) == plans[actor]):
+            earlier = before["attempts"][actor].get("result") or {}
+            prior = _previous_business(earlier.get("review", {}), data)
+            if prior and verdict == "incomplete":
+                compare += "<p>두 답변에서 한 번씩 확인한 같은 열의 업무 기준만 나란히 표시합니다. 전체 수정 여부는 보류합니다.</p>"
 
         def decision(axis, number):
             return _history(link, actor, attempt, axis, number, editable)

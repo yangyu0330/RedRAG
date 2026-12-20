@@ -78,3 +78,5 @@ python -X utf8 -m experiments.answer_review.strong_public .cache/ko-faithbench e
 새로운 과금 실행은 앱 비밀 관리 경로로 `OPENAI_API_KEY`를 제공하고 새로운 출력 경로를 지정해야 한다. 합성 짝비교에는 `--run-synthetic 체크포인트경로`, 공개 범위에는 `--run-synthetic`, 공개 지문 전체에는 `--full --run-public 체크포인트경로`를 사용한다. 재사용할 표본이 없으면 `--reuse-sample`을 생략한다. 저장된 결과를 덮어쓰지 않는다.
 
 웹 시험은 개발 의존성과 폐기 가능한 테스트 PostgreSQL, 설치 의존성이 준비된 uv 캐시를 사용한다. 일반 실행은 외부 모델을 호출하지 않는다. 실제 모델 시험은 `python -X utf8 -m tests.acceptance.answer_review_https --astra-env 개인파일경로`로 명시적으로 선택한다. 전용 비밀 파일은 저장소 바깥에 두며 키를 명령 인자나 결과 파일에 쓰지 않는다.
+
+자동 연결 경로는 `python -X utf8 -m tests.acceptance.answer_review_watch`로 따로 검사한다. 여기서는 HTTPX 시험 응답을 사용한다. 웹이 만든 계정별 설정을 받아 표를 연결하고, 수정 앱에서 같은 열의 차이가 사라져도 질문 전체를 해석할 수 없으면 전체 비교를 보류하는지 확인한다.

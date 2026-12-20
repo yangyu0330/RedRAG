@@ -48,3 +48,6 @@ jobs:
       - name: Verify signed answer review and correction with the downloaded SDK
         timeout-minutes: 5
         run: uv run --locked python -m tests.acceptance.answer_review_https
+      - name: Verify automatic watch with the web template and a partial answer
+        timeout-minutes: 5
+        run: uv run --locked python -m tests.acceptance.answer_review_watch
