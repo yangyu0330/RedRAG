@@ -4,7 +4,7 @@ Only run over approved material in the customer's process. No blanket
 correctness or disclosure verdict is available through this interface.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import re
 
@@ -57,6 +57,11 @@ _MARKS = re.compile(r"[0-9]+(?:[.,][0-9]+)*|아니|없[습다어으]|않[습다�
 _MAX_DATA = 3000
 
 
+class _IndexState:
+    """Shared with already selected rows, without retaining the whole index."""
+    closed = False
+
+
 @dataclass(frozen=True, repr=False)
 class Candidates:
     """The owning application's independent, authorized, time-filtered search output.
@@ -67,9 +72,11 @@ class Candidates:
     passages: tuple[Excerpt, ...]
     more: bool
     snapshot_count: int | None = None
+    _index: _IndexState | None = field(default=None, compare=False)
 
     def __post_init__(self):
         if (type(self.run) is not Run or type(self.passages) is not tuple or len(self.passages) > 5
+                or (self._index is not None and type(self._index) is not _IndexState)
                 or type(self.more) is not bool or any(type(p) is not Excerpt for p in self.passages)
                 or (self.snapshot_count is not None and
                     (type(self.snapshot_count) is not int or self.snapshot_count < len(self.passages)
@@ -136,12 +143,19 @@ def _anchor(text, piece):
 
 
 class _Budget:
-    def __init__(self, model, limit):
+    def __init__(self, model, limit, index):
         self.model = model
         self.limit = limit
         self.used = 0
+        self.index = index
+
+    @property
+    def closed(self):
+        return self.index is not None and self.index.closed
 
     def ask(self, instruction, name, body, schema):
+        if self.closed:
+            return "source_closed", None
         if self.used >= self.limit:
             return "budget_exceeded", None
         try:
@@ -260,8 +274,10 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
         raise LocalError("invalid_text_review")
     if answer.state != "returned" or not answer.final.strip():
         return NarrativeReport("not_reviewed", "unknown", (), (), 0, 0, None)
-    budget = _Budget(model, max_calls)
+    budget = _Budget(model, max_calls, candidates._index if type(candidates) is Candidates else None)
     state, extracted = _extract(budget, answer)
+    if budget.closed:
+        return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
     if extracted is None:
         return NarrativeReport(state, "unknown", (), (), 0, budget.used, None)
     kind, needs, claims, missing_needs, missing_claims = extracted
@@ -273,14 +289,16 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
     for span in claims:
         actual = _compare(budget, answer, span, source)
         control = _compare(budget, answer, span, reference)
+        if budget.closed:
+            return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
         items.append(Statement(span, actual, control))
     more = None if type(reference) is str else candidates.more
+    selection = "unavailable" if type(reference) is str else candidates.selection
     needs_review = (not needs or not items or untouched or more or missing_needs or missing_claims
-                    or kind != "answer"
+                    or kind != "answer" or selection == "search_subset"
                     or any(n[1] != "answered" for n in needs)
                     or any(r.label not in ("support", "contradict") for item in items
                            for r in (item.actual_input, item.business_candidates)))
-    selection = "unavailable" if type(reference) is str else candidates.selection
     state = "partial" if needs_review else "candidates"
     if missing_claims and not claims:
         state = "unanchored_extraction"

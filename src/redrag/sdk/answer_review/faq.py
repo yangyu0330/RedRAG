@@ -9,7 +9,7 @@ import sqlite3
 from unicodedata import normalize
 
 from redrag.sdk.ledger import LocalError
-from .narrative import Candidates
+from .narrative import Candidates, _IndexState
 from .review import Answer, Excerpt, Run
 
 
@@ -33,6 +33,7 @@ class FAQIndex:
                 or type(expected_count) is not int or expected_count < 1):
             raise LocalError("invalid_faq_snapshot")
         self._scope = _scope(run)
+        self._state = _IndexState()
         self._items = []
         self._db = sqlite3.connect(":memory:")
         self._ready = False
@@ -69,7 +70,7 @@ class FAQIndex:
         self._check(answer)
         if len(self._items) > 5:
             raise LocalError("narrow_faq_scope_required")
-        return Candidates(answer.run, tuple(self._items), False, len(self._items))
+        return Candidates(answer.run, tuple(self._items), False, len(self._items), self._state)
 
     def search(self, answer, *, limit=5):
         """Search using the question alone. Return exact source records, never inferred IDs."""
@@ -84,9 +85,10 @@ class FAQIndex:
             "SELECT rowid FROM faq WHERE faq MATCH ? ORDER BY rank,rowid LIMIT ?",
             (expression, limit+1)).fetchall()
         return Candidates(answer.run, tuple(self._items[i-1] for i, in indices[:limit]),
-                          len(indices) > limit, len(self._items))
+                          len(indices) > limit, len(self._items), self._state)
 
     def close(self):
+        self._state.closed = True
         self._ready = False
         self._items.clear()
         self._db.close()

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from redrag.sdk.answer_privacy import LocalModel
-from redrag.sdk.answer_review import Answer, Candidates, Excerpt, Stages, review_text
+from redrag.sdk.answer_review import Answer, Candidates, Excerpt, FAQIndex, Stages, review_text
 from redrag.sdk.ledger import LocalError
 from test_answer_review import RUN
 
@@ -31,6 +31,36 @@ def review(outputs, answer=TURN, candidates=SOURCES, budget=9):
 
 
 class NarrativeTests(unittest.TestCase):
+    def test_no_keyword_hit_for_an_exception_still_leaves_partial_coverage(self):
+        records = replace(SOURCES, snapshot_count=2)
+        result, _ = review([PARTS, YES, NO], candidates=records)
+        self.assertEqual(result.reference_selection, "search_subset")
+        self.assertFalse(result.more_candidates)
+        self.assertEqual(result.state, "partial")
+        self.assertEqual(result.claims[0].business_candidates.label, "contradict")
+
+    def test_closed_index_blocks_previously_selected_rows_even_during_review(self):
+        with FAQIndex(run=RUN, passages=(CURRENT,), expected_count=1) as index:
+            full = index.entire_snapshot(TURN)
+            subset = index.search(TURN)
+        for rows in (full, subset):
+            result, calls = review([], candidates=rows)
+            self.assertEqual((result.state, result.claims, calls), ("source_closed", (), []))
+
+        def outputs(index, last):
+            for i, value in enumerate((PARTS, YES, NO)):
+                if i == last:
+                    index.close()
+                yield value
+
+        for last in range(3):
+            with FAQIndex(run=RUN, passages=(CURRENT,), expected_count=1) as index:
+                rows = index.entire_snapshot(TURN)
+                result, calls = review(outputs(index, last), candidates=rows)
+                self.assertEqual((result.state, result.claims), ("source_closed", ()))
+                self.assertEqual(result.calls, last+1)
+                self.assertEqual(len(calls), last+1)
+
     def test_no_registered_fact_and_two_independent_bodies(self):
         report, calls = review([PARTS, YES, NO])
         self.assertEqual(report.state, "candidates")
