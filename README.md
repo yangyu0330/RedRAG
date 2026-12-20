@@ -17,6 +17,8 @@
 ## 먼저 읽기
 
 - [상용 서비스 P0 설계와 출시 판단](docs/P0_COMMERCIAL_READINESS.md)에서 우선순위, 현재 근거, 출시 전 남은 조건을 확인한다. [정형 답변 검토 시제품](docs/implementation/ANSWER_REVIEW_PILOT.md)은 자료의 열을 한 번 연결해 한국어 수치 답변과 현행 원본을 비교한다. 고객 프로세스에서만 실행하며 기존 웹 검사와 분리돼 있다.
+- [FAQ 문장 검토 시제품](docs/implementation/ANSWER_REVIEW_NARRATIVE.md)은 보호 문장이나 열 매핑 없이 승인한 FAQ 구절을 찾는다. 선택한 기기 내 모델로 질문과 실제 답변을 분해하고, 확인한 원문 위치와 미확인 항목을 함께 남긴다.
+- [공개 제한 값 검토 시제품](docs/implementation/ANSWER_REVIEW_DISCLOSURE.md)은 소유자가 승인한 자료 그룹과 열별 규칙을 적용한다. 최종 답변에서 해당 계정의 제한 값과 일치하는 주장, 질문과의 중복, 공유 가능한 다른 원본을 함께 확인한다.
 - [대량 문서와 자동 답변 검토 설계안](docs/ANSWER_REVIEW_DESIGN.md)은 보호 문장을 직접 입력하지 않고 실제 답변을 업무 기준과 대조하는 제안이다. 설계 실험과 현재 지원 기능을 구분한다.
 - [최종 답변에서 보호 사실 검토하기](docs/implementation/ANSWER_PRIVACY.md)에서 앱이 최종 반환한 문장과 등록한 사실을 대조한다. 문구 대조와 선택한 로컬 모델의 의미 분류, 직접 검토 이력을 문서 권한 판정과 구분한다.
 - [배포 이미지를 내 PC에서 실행하기](docs/implementation/RELEASE_LOCAL.md)에서 실제 웹서비스와 SDK 패키지를 함께 시작한다. 새 계정으로 가입하고 자신의 앱을 연결한다.

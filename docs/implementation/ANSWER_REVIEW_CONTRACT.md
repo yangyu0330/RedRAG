@@ -2,7 +2,7 @@
 
 2026-12-20 · [상용 서비스 P0](../P0_COMMERCIAL_READINESS.md)의 웹 연동 제안. 기존 [연결 SDK](SDK_HTTPS.md)와 [최종 답변 검토](ANSWER_PRIVACY.md)의 제품 동작은 그대로다.
 
-[고객 측 시제품](ANSWER_REVIEW_PILOT.md)은 구조화 자료의 메모리 동기화, 제한된 필드 비교와 재검사를 제공한다. 아래의 웹 연동, 서술형 처리와 운영 계약을 모두 충족한 상태는 아니다. [설계 검증 근거](../research/2026-12-20-commercial-p0.md)에서 실험 범위를 확인한다.
+[고객 측 시제품](ANSWER_REVIEW_PILOT.md)은 구조화 자료의 메모리 동기화, 제한된 필드 비교와 재검사를 제공한다. [서술형 검토 경로](ANSWER_REVIEW_NARRATIVE.md)는 승인한 FAQ 구절과 실제 입력을 구분해 해석 후보를 제시한다. 웹 연동과 운영을 포함한 아래 계약은 추가 구현이 필요하다. [설계 검증 근거](../research/2026-12-20-commercial-p0.md)에서 실험 범위를 확인한다.
 
 [사용자 흐름과 예시](../ANSWER_REVIEW_DESIGN.md) · [설계에 사용한 실험](../research/2026-12-20-answer-evaluation.md) · [보고서 v1](REPORTS_CI.md)
 
