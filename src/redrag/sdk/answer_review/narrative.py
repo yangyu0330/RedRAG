@@ -7,9 +7,11 @@ correctness or disclosure verdict is available through this interface.
 from dataclasses import dataclass, field
 import json
 import re
+import unicodedata
 
 from jsonschema import Draft202012Validator
 
+from redrag.core import grounding
 from redrag.sdk.answer_privacy import LocalModel, _local_json
 from redrag.sdk.ledger import LocalError
 from .cloud import OpenAIJudge
@@ -55,6 +57,9 @@ _CHECK = _object(
 )
 _UNIVERSAL = re.compile(r"모든|모두|누구나|무조건|항상|예외\s*없이|전체|전\s*(상품|고객|요금제|강좌|체험)")
 _MARKS = re.compile(r"[0-9]+(?:[.,][0-9]+)*|아니|없[습다어으]|않[습다아으]|제외|이상|이하|초과|미만")
+_BUSINESS_LIMIT = re.compile(
+    r"없[습다어으]|않[습다아으]|제외|이상|이하|초과|미만|금지|면제|예외|한정|이내|넘[는게어]|오직|반드시|만\s*(?:가능|허용)")
+_MEASURE = re.compile(r"([+-]?\d+(?:,\d{3})*(?:\.\d+)?)\s*(개월|시간|일|주|년|분|회|건|명|개|%|원|달러)")
 _MAX_DATA = 3000
 
 
@@ -148,6 +153,7 @@ class NarrativeReport:
     unresolved_needs: int = 0
     unresolved_claims: int = 0
     disclosure: tuple[ProseDisclosure, ...] = ()
+    countercheck: grounding.Check | None = None
 
 
 def _anchor(text, piece):
@@ -288,7 +294,7 @@ def review_text(answer, *, model, candidates=None, max_calls=9):
     The caller approves all material for this model before invoking this.
     There is no automatic cloud fallback, service upload or change to the app.
     """
-    return _review_text(answer, candidates, max_calls, _provider(model))
+    return _review_text(answer, candidates, max_calls, _provider(model), countercheck=type(model) is OpenAIJudge)
 
 
 def _provider(model):
@@ -321,7 +327,48 @@ def _visibility(budget, answer, items, pools, reference):
     return tuple(results)
 
 
-def _review_text(answer, candidates, max_calls, ask_json, *, pools=None, active=None):
+def _measures(text):
+    return {(n.replace(",", ""), unit) for n, unit in _MEASURE.findall(unicodedata.normalize("NFKC", text))}
+
+
+def _countercheck(budget, answer, items, source, reference):
+    """Review the whole answer against the sole source of the initial warnings.
+
+    Never concatenate two sources or infer that two documents are the same from
+    matching text. If both axes warn, require exactly the same source and text.
+    """
+    targets = []
+    if any(c.actual_input.label == "contradict" for c in items):
+        targets.append(source)
+    if any(c.business_candidates.label == "contradict" for c in items):
+        targets.append(reference)
+    if not targets:
+        return None
+
+    def keep(reason):
+        return grounding.Check("retain", reason, None, None)
+
+    if any(len(t) != 1 or t[0].ref != targets[0][0].ref or
+           t[0].text != targets[0][0].text for t in targets):
+        return keep("multiple_passages")
+    # The new opinions do not see the question. Preserve context-dependent
+    # replies and explicit policy exceptions for direct inspection.
+    passage = targets[0][0].text
+    if (_UNIVERSAL.search(answer.question) or _UNIVERSAL.search(answer.final)
+            or re.search(r"^(?:네|예|아니요|아뇨|맞습니다|그렇습니다)(?:[,.!\s]|$)", answer.final.strip())
+            or _BUSINESS_LIMIT.search("\n".join((answer.question, answer.final, passage)))
+            or _measures(answer.final) - _measures(passage)):
+        return keep("context_required")
+    if budget.limit - budget.used < 2:
+        return keep("budget_exceeded")
+
+    def ask(prompt, name, payload, schema):
+        return budget.ask(prompt, name, json.loads(payload), schema)
+
+    return grounding.check(passage, answer.final, ask)
+
+
+def _review_text(answer, candidates, max_calls, ask_json, *, pools=None, active=None, countercheck=False):
     """Shared extraction, evidence validation and scoring for controlled experiments."""
     if type(answer) is not Answer or type(max_calls) is not int or not 1 <= max_calls <= 9:
         raise LocalError("invalid_text_review")
@@ -358,5 +405,12 @@ def _review_text(answer, candidates, max_calls, ask_json, *, pools=None, active=
     state = "partial" if needs_review else "candidates"
     if missing_claims and not claims:
         state = "unanchored_extraction"
+    # The optional verification can only spend the remaining budget, after
+    # both evidence axes and all disclosure checks have been processed.
+    check = None
+    if countercheck and state == "candidates" and selection == "all_supplied":
+        check = _countercheck(budget, answer, items, source, reference)
+        if budget.closed:
+            return NarrativeReport("source_closed", "unknown", (), (), 0, budget.used, None)
     return NarrativeReport(state, kind, needs, tuple(items), untouched, budget.used, more,
-                           selection, missing_needs, missing_claims, disclosure)
+                           selection, missing_needs, missing_claims, disclosure, check)

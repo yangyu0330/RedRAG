@@ -60,7 +60,8 @@ class OpenAIJudge:
         raise TypeError("private_judge")
 
     def _ask(self, data, *, instruction, name, schema):
-        if name not in ("extract", "compare") or len(data.encode("utf8")) > 3000:
+        if (name not in ("extract", "compare", "grounding_review", "grounding_challenge")
+                or len(data.encode("utf8")) > 3000):
             raise LocalError("invalid_judge_input")
         try:
             import httpx

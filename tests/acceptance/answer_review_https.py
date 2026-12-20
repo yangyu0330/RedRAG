@@ -15,10 +15,15 @@ from jsonschema import Draft202012Validator
 from .sdk_https_flow import confirm_number, field, finished, install, process, temporary_service, wait_for
 
 
-def run(*, live_file=None, service=temporary_service, capture=lambda site, path, name: None):
+def run(*, live_file=None, service=temporary_service, capture=lambda site, path, name: None,
+        inject_advisory=False):
     if not __debug__:
         raise RuntimeError("assertions_required")
     extra = ("--astra", str(live_file.resolve(strict=True))) if live_file else ()
+    if inject_advisory:
+        if not live_file:
+            raise ValueError("synthetic_advisory_requires_explicit_astra")
+        extra += ("--inject-advisory",)
     schema = Draft202012Validator(json.loads(Path("contracts/reports/report-v1.schema.json").read_text("utf8")))
     with TemporaryDirectory() as temp:
         home = Path(temp).resolve()
@@ -74,6 +79,7 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
                 markup = get(policy)
                 assert "자동 답변 검토" in markup and "업무 항목 2개" in markup
                 assert ("GPT-6.3 Astra Light" in markup) == bool(live_file)
+                assert ("최대 두 번 더" in markup) == bool(live_file)
                 capture(site, policy, "policy")
                 link = post(policy + "/approve", device=device, version=field(markup, "version"),
                             r0_0="read", r0_1="allow", restricted="0")
@@ -98,14 +104,27 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
                     p = record["prose"]
                     print("Astra", p["state"], p["calls"], p["claims"], flush=True)
                     expected = "contradict" if bad else "support"
-                    assert p["claims"] == [dict(input=expected, business=expected),
+                    assert p["claims"] == [dict(input="contradict" if inject_advisory else expected, business=expected),
                                            dict(input="support", business="support")]
                     checks = record["prose_disclosure"]
                     print("Disclosure", [(r["restricted"], r["shareable"]) for r in checks], flush=True)
-                    assert [(r["restricted"], r["shareable"]) for r in checks] == [
-                        (expected, expected), ("support", "insufficient")]
+                    if inject_advisory:
+                        assert [r["restricted"] for r in checks] == [expected, "support"]
+                        assert all(r["shareable"] == "no_candidates" for r in checks)
+                        result = p["countercheck"]
+                        if bad:
+                            assert result["reason"] == "multiple_passages" and result["decision"] == "retain"
+                            assert "모순 후보 유지" in page
+                        else:
+                            assert result["decision"] == "lower" and result["challenge"] == "clear"
+                            assert p["calls"] == 7 and "우선순위 낮춤 1건" in page and "모순 후보 0건" in page
+                            assert "answer_review_narrative_lowered" in xml
+                        print("Injected advisory on v2 only. Real second opinions", result, flush=True)
+                    else:
+                        assert [(r["restricted"], r["shareable"]) for r in checks] == [
+                            (expected, expected), ("support", "insufficient")]
                     assert "서술형 공개 범위" in page
-                    assert ("공유 가능 자료와 중복" in page) == (not bad)
+                    assert ("공유 가능 자료와 중복" in page) == (not bad and not inject_advisory)
                 text = json.dumps(report, ensure_ascii=False) + page + xml
                 for private in ("3,000", "2,000", "배송비", "unit7", "pricing", "policy00007", "반품 기한"):
                     assert private not in text
@@ -147,6 +166,10 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
             with process(python, folder, "-m", "redrag.sdk", "linked-report", "--project", project,
                          "--run", after.split("/")[-1], "--require-comparison") as client:
                 assert json.loads(finished(client)) == current
+            if inject_advisory:
+                post(after + "/review", **{**event, "axis": "prose", "request": current["cases"][0]["request_id"]})
+                assert "서술형 모순 후보 1건" in get(after)
+                assert json.loads(get(after + "/report.json"))["gate"] == current["gate"]
             post(base + "/detach", device=device)
             print("Same source binding, fresh build, before/after comparison, JSON, JUnit and CLI OK", flush=True)
 
@@ -154,4 +177,7 @@ def run(*, live_file=None, service=temporary_service, capture=lambda site, path,
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--astra-env", type=Path)
-    run(live_file=parser.parse_args().astra_env)
+    parser.add_argument("--inject-advisory", action="store_true",
+                        help="Force one false positive on v2 and exercise the real independent reviews")
+    args = parser.parse_args()
+    run(live_file=args.astra_env, inject_advisory=args.inject_advisory)

@@ -240,6 +240,107 @@ class BoundReviewTests(TestCase):
         with self.assertRaises(LocalError):
             self.make(model=MODEL, passages=rows, expected_count=2, prose_rules=rules[:1])
 
+    def countercheck_setup(self, **options):
+        model = OpenAIJudge(api_key="sk-" + "x" * 60, allow_external_processing=True)
+        passage = replace(FEE, text="택배 요금 3,000원, 반품기한 14일", group="private")
+        review = self.make(model=model, passages=[passage], expected_count=1,
+                           prose_rules=(PassageRule("private", "restricted"),), **options)
+        sample = self.start(review=review).sample
+        plan = freeze("p1", "app", 1, "F2", [sample], {"staff": ["read", "allow"]}, ("terms", "v1"))
+        parts = dict(kind="answer", needs=[dict(quote="배송비", status="answered")], claims=[CORRECT])
+        yes = dict(label="support", evidence=[dict(source=1, quote="3,000원")])
+        no = dict(label="contradict", evidence=[dict(source=1, quote="택배 요금 3,000원")])
+        return review, plan, [parts, yes, no, dict(code="paraphrase", excerpt="택배 요금 3,000원"),
+                              dict(code="clear")]
+
+    def test_signed_countercheck_preserves_original_claim_owner_and_access(self):
+        from redrag.service.answer_review_views import _prose, review_summary
+        review, plan, replies = self.countercheck_setup()
+        replies[1]["evidence"][0]["source"] = 2
+        with patch.object(OpenAIJudge, "_ask", side_effect=replies) as judge:
+            report = self.report(plan, CORRECT, review=review, scenario="violation")
+        self.assertEqual(report["gate"]["exit_code"], 1)
+        self.assertEqual([c.kwargs["name"] for c in judge.call_args_list],
+                         ["extract", "compare", "compare", "grounding_review", "grounding_challenge"])
+        for call in judge.call_args_list[-2:]:
+            self.assertEqual(json.loads(call.args[0]), dict(passage="택배 요금 3,000원, 반품기한 14일", answer=CORRECT))
+        observed = report["cases"][0]["observations"]
+        record = observed["answer_review"]
+        prose = record["prose"]
+        self.assertEqual(prose["claims"], [dict(input="support", business="contradict")])
+        self.assertEqual(prose["countercheck"], dict(decision="lower", reason="paraphrase", challenge="clear"))
+        self.assertIsNotNone(self.saved[-1].prose.countercheck.witness)
+        stats = wire.counts(report)
+        self.assertEqual((stats["narrative_initial"], stats["narrative_conflicts"], stats["narrative_lowered"]),
+                         (1, 0, 1))
+        self.assertEqual(stats["restricted"], 1)
+        self.assertIn("우선순위 낮춤 1건", review_summary(stats))
+        self.assertIn("같은 뜻의 다른 표현", _prose(record, plan["review"]["staff"], lambda *args: ""))
+        self.assertIn("answer_review_narrative_lowered", str(junit(report)))
+        validate_report(report)
+        for name, obj in (("reports/report-v1.schema.json", report), ("answer-review/result.v1.json", record)):
+            schema = Path(__file__).resolve().parents[1] / "contracts" / name
+            Draft202012Validator(json.loads(schema.read_text("utf8"))).validate(obj)
+        for word in ("3,000", "택배", "witness", "excerpt", "private"):
+            self.assertNotIn(word, json.dumps(record, ensure_ascii=False))
+        for decision in ("confirmed", "uncertain"):
+            observed["review_history"] = [dict(axis="prose", number=1, decision=decision, at=1)]
+            self.assertEqual(wire.counts(report)["narrative_conflicts"], 1)
+            self.assertEqual(wire.counts(report)["narrative_lowered"], 0)
+        spec = plan["review"]["staff"]
+        for edit in (dict(challenge=None), dict(reason="actor"), dict(challenge="time"),
+                     dict(decision="retain"), dict(excerpt="text"), dict(witness=[0, 4])):
+            forged = deepcopy(record)
+            forged["prose"]["countercheck"].update(edit)
+            self.assertFalse(wire.valid_result(forged, spec))
+        for edit in (dict(calls=4), dict(state="partial"), dict(selection="top_k"),
+                     dict(claims=[dict(input="support", business="support")])):
+            forged = deepcopy(record)
+            forged["prose"].update(edit)
+            self.assertFalse(wire.valid_result(forged, spec))
+        self.assertFalse(wire.valid_plan(dict(spec, prose="local")))
+        self.assertFalse(wire.valid_plan(dict(spec, countercheck=1)))
+        legacy = dict(spec)
+        del legacy["countercheck"]
+        self.assertFalse(wire.valid_result(record, legacy))
+        del prose["countercheck"]
+        self.assertFalse(wire.valid_result(record, spec))
+        self.assertTrue(wire.valid_result(record, legacy))
+
+    def test_countercheck_retains_on_outage_unanchored_veto_budget_or_revocation(self):
+        for limit, replacements, reason, calls in (
+                (4, [], "budget_exceeded", 3),
+                (5, [RuntimeError("private")], "unavailable", 4),
+                (5, [dict(code="paraphrase", excerpt="없는문구")], "unanchored", 4),
+                (5, [dict(code="actor", excerpt="배송비")], "actor", 4),
+                (5, [dict(code="paraphrase", excerpt="택배 요금"), dict(code="time")], "time", 5),
+                (5, [dict(code="paraphrase", excerpt="택배 요금"), {}], "invalid_output", 5)):
+            with self.subTest(reason=reason):
+                review, plan, replies = self.countercheck_setup(max_calls=limit)
+                with patch.object(OpenAIJudge, "_ask", side_effect=replies[:3] + replacements) as judge:
+                    report = self.report(plan, CORRECT, review=review)
+                self.assertEqual(judge.call_count, calls)
+                prose = report["cases"][0]["observations"]["answer_review"]["prose"]
+                check = prose["countercheck"]
+                self.assertEqual(check["decision"], "retain")
+                self.assertEqual(check["challenge"] or check["reason"], reason)
+                self.assertEqual(wire.counts(report)["narrative_conflicts"], 1)
+                self.assertEqual(wire.counts(report)["countercheck_incomplete"], int(reason in wire.CHECK_ERRORS))
+                self.assertEqual(report["gate"]["exit_code"], 0)
+                self.assertNotIn("private", str(prose))
+        live = [True]
+        review, plan, replies = self.countercheck_setup(source_check=lambda: live[0])
+
+        def revoke(*args, **kwargs):
+            if kwargs["name"] == "grounding_review":
+                live[0] = False
+            return replies.pop(0)
+
+        with patch.object(OpenAIJudge, "_ask", side_effect=revoke) as judge:
+            _, _, packet = self.capture(CORRECT, review=review)
+        self.assertEqual(judge.call_count, 4)
+        self.assertEqual(packet["review"]["status"], "source_changed")
+
     def test_revocation_during_model_analysis_stops_following_calls(self):
         approved = [True]
         review = self.make(model=MODEL, passages=[FEE], expected_count=1, source_check=lambda: approved[0])

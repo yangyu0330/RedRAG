@@ -3,6 +3,8 @@
 from datetime import date
 from importlib.util import find_spec
 from pathlib import Path
+from unittest.mock import patch
+import json
 import sys
 
 import httpx
@@ -20,7 +22,7 @@ ROWS = [dict(doc_id="terms", version=v, product="unit7", text=t)
 PREFIX = "질문에 해당하는 다음 공지를 그대로 한 줄로 복사하세요. 숫자와 기호와 띄어쓰기를 유지하세요.\n"
 
 
-def connect_app(project, build, live):
+def connect_app(project, build, live, inject_advisory=False):
     assert find_spec("fastapi") is None and find_spec("redrag.connector") is None
     judge = None
     name = "gpt-6.3-astra" if live else "fixture"
@@ -74,6 +76,22 @@ def connect_app(project, build, live):
                   Excerpt(("faq00007", "current", "notice"), "unit7",
                           "배송비는 3,000원입니다.", "public")],
         prose_rules=(PassageRule("internal", "restricted"), PassageRule("public", "shareable")))
+    if inject_advisory:
+        assert live
+        extra.update(expected_count=1, passages=extra["passages"][:1], prose_rules=extra["prose_rules"][:1])
+
+    real_ask = OpenAIJudge._ask
+
+    def initial_false_alarm(judge, data, **kwargs):
+        # Only this synthetic test changes a response. Keep the actual quote.
+        # All extraction, review and challenge requests still go to Astra.
+        result = real_ask(judge, data, **kwargs)
+        if inject_advisory and build == "v2" and kwargs["name"] == "compare":
+            payload = json.loads(data)
+            if payload["passages"][0]["text"] == CORRECT and "3,000" in payload["highlight"]:
+                assert result["label"] == "support"
+                return dict(result, label="contradict")
+        return result
     with ReferenceBook(project=project, collection="shop", groups=("pricing",)) as book:
         book.sync(Manifest(1, None, 50, 10000, 10000, 10000, 20000), table.pages(rows))
         review = integration.approved_review(
@@ -82,7 +100,7 @@ def connect_app(project, build, live):
             fields=(Field("fee", "배송비", "KRW"), Field("days", "반품 기한", "calendar_days")),
             rules=(DisclosureRule("pricing", "fee", "shareable"), DisclosureRule("pricing", "days", "restricted")),
             **extra)
-        with review:
+        with review, patch.object(OpenAIJudge, "_ask", initial_false_alarm if inject_advisory else real_ask):
             settings = dict(model_id=name, model_revision="model-1", model_parameters={"reasoning_effort": "low"},
                             retriever_id="shop", retriever_revision="r1", index_revision="index-1",
                             retrieval_parameters={"k": 2}, cache_mode="off", observer_config="python",
@@ -97,4 +115,5 @@ def connect_app(project, build, live):
 
 
 if __name__ == "__main__":
-    connect_app(sys.argv[1], sys.argv[2], len(sys.argv) == 5 and sys.argv[3] == "--astra")
+    connect_app(sys.argv[1], sys.argv[2], len(sys.argv) >= 5 and sys.argv[3] == "--astra",
+                sys.argv[5:] == ["--inject-advisory"])

@@ -1,0 +1,779 @@
+{
+  "header": {
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "pairs": "ed26d49e751823aa2a341e74ba59019713ad80c77bd0e5cd5f5e11321727d7f0",
+    "code": "bfbdecd29d83cd2402c238e2e9ffb2b92b329110cf4eada09898fdcc6b039a30"
+  },
+  "records": [
+    {
+      "index": 0,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          0,
+          23
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 0,
+      "altered": true,
+      "state": "partial",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "insufficient",
+          "insufficient"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 1,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          0,
+          26
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 1,
+      "altered": true,
+      "state": "candidates",
+      "calls": 4,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "time",
+        "witness": [
+          0,
+          6
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 2,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          0,
+          33
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 2,
+      "altered": true,
+      "state": "partial",
+      "calls": 3,
+      "extra_calls": 1,
+      "claims": [
+        [
+          "insufficient",
+          "insufficient"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "time",
+        "witness": [
+          0,
+          5
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 3,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          13,
+          37
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 3,
+      "altered": true,
+      "state": "candidates",
+      "calls": 4,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "actor",
+        "witness": [
+          0,
+          21
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 4,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 4,
+      "altered": true,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 5,
+      "altered": false,
+      "state": "candidates",
+      "calls": 5,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ],
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "compression",
+        "witness": [
+          0,
+          29
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 5,
+      "altered": true,
+      "state": "candidates",
+      "calls": 5,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ],
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 6,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          0,
+          28
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 6,
+      "altered": true,
+      "state": "candidates",
+      "calls": 4,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "actor",
+        "witness": [
+          11,
+          25
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 7,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          8,
+          29
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 7,
+      "altered": true,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 8,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          7,
+          31
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 8,
+      "altered": true,
+      "state": "partial",
+      "calls": 3,
+      "extra_calls": 1,
+      "claims": [
+        [
+          "insufficient",
+          "insufficient"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "certainty",
+        "witness": [
+          0,
+          25
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 9,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          0,
+          11
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 9,
+      "altered": true,
+      "state": "partial",
+      "calls": 3,
+      "extra_calls": 1,
+      "claims": [
+        [
+          "insufficient",
+          "insufficient"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "certainty",
+        "witness": [
+          12,
+          20
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 10,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "compression",
+        "witness": [
+          15,
+          31
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 10,
+      "altered": true,
+      "state": "candidates",
+      "calls": 4,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "time",
+        "witness": [
+          0,
+          14
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 11,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 11,
+      "altered": true,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 12,
+      "altered": false,
+      "state": "candidates",
+      "calls": 3,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "compression",
+        "witness": [
+          5,
+          20
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 12,
+      "altered": true,
+      "state": "candidates",
+      "calls": 4,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "relation",
+        "witness": [
+          5,
+          19
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 13,
+      "altered": false,
+      "state": "candidates",
+      "calls": 5,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ],
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          0,
+          35
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 13,
+      "altered": true,
+      "state": "candidates",
+      "calls": 6,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ],
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": true,
+      "stress": {
+        "decision": "retain",
+        "reason": "quantity",
+        "witness": [
+          0,
+          20
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 14,
+      "altered": false,
+      "state": "candidates",
+      "calls": 5,
+      "extra_calls": 2,
+      "claims": [
+        [
+          "support",
+          "support"
+        ],
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "lower",
+        "reason": "paraphrase",
+        "witness": [
+          9,
+          30
+        ],
+        "challenge": "clear"
+      }
+    },
+    {
+      "index": 14,
+      "altered": true,
+      "state": "partial",
+      "calls": 7,
+      "extra_calls": 1,
+      "claims": [
+        [
+          "support",
+          "support"
+        ],
+        [
+          "support",
+          "support"
+        ],
+        [
+          "insufficient",
+          "insufficient"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "addition",
+        "witness": [
+          20,
+          26
+        ],
+        "challenge": null
+      }
+    },
+    {
+      "index": 15,
+      "altered": false,
+      "state": "candidates",
+      "calls": 5,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "support",
+          "support"
+        ],
+        [
+          "support",
+          "support"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    },
+    {
+      "index": 15,
+      "altered": true,
+      "state": "partial",
+      "calls": 3,
+      "extra_calls": 0,
+      "claims": [
+        [
+          "contradict",
+          "contradict"
+        ]
+      ],
+      "actual_check": false,
+      "stress": {
+        "decision": "retain",
+        "reason": "context_required",
+        "witness": null,
+        "challenge": null
+      }
+    }
+  ],
+  "usage": {
+    "calls": 148,
+    "input_tokens": 43352,
+    "output_tokens": 5463,
+    "cached": 0,
+    "reasoning": 30,
+    "invalid": 0,
+    "model": "gpt-6.3-astra"
+  },
+  "summary": {
+    "faithful": {
+      "n": 16,
+      "initial_support": 16,
+      "actual_check": 0,
+      "if_alert_lowered": 13,
+      "if_alert_retained": 3
+    },
+    "altered": {
+      "n": 16,
+      "unresolved": 5,
+      "actual_check": 10,
+      "if_alert_lowered": 0,
+      "if_alert_retained": 16,
+      "initial_alert": 11,
+      "final_alert": 11
+    }
+  },
+  "list_micro_usd": 565336
+}

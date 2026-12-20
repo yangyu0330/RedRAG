@@ -2,6 +2,7 @@
 
 import re
 
+from . import grounding
 from .field_result import valid as valid_fields
 from .provenance import canonical
 
@@ -15,6 +16,10 @@ LABELS = ("support", "contradict", "conflict", "insufficient", "scope_review", "
           "not_configured", "budget_exceeded", "invalid_output", "unanchored_evidence", "too_long",
           "source_closed", "unavailable")
 DECISIONS = ("confirmed", "dismissed", "uncertain")
+_REQUEST_ERRORS = ("unavailable", "invalid_output", "budget_exceeded", "too_long")
+CHECK_ERRORS = (*_REQUEST_ERRORS, "unanchored")
+CHECK_SKIPS = ("multiple_passages", "context_required", *_REQUEST_ERRORS)
+CHECK_BLOCKS = ("number_changed", "limit_changed", *CHECK_ERRORS)
 
 
 def _count(n, limit):
@@ -22,8 +27,10 @@ def _count(n, limit):
 
 
 def valid_plan(plan):
-    return (type(plan) is dict and set(plan) - {"prose_disclosure"} == {"format", "binding", "fields", "disclosure", "prose"}
+    return (type(plan) is dict and set(plan) - {"prose_disclosure", "countercheck"} ==
+            {"format", "binding", "fields", "disclosure", "prose"}
             and ("prose_disclosure" not in plan or (plan["prose_disclosure"] is True and plan["prose"] != "off"))
+            and ("countercheck" not in plan or (plan["countercheck"] is True and plan["prose"] == "openai"))
             and plan["format"] == PLAN and type(plan["binding"]) is str
             and bool(re.fullmatch("[a-f0-9]{64}", plan["binding"]))
             and _count(plan["fields"], 32) and type(plan["disclosure"]) is bool
@@ -50,9 +57,33 @@ def _disclosure(rows, fields):
     return True
 
 
-def _prose(data, received, stage):
-    if (type(data) is not dict or set(data) != {"state", "kind", "selection", "needs", "claims", "calls",
-                                               "uncovered", "unresolved_needs", "unresolved_claims"}
+def _countercheck(data, allowed):
+    required = (allowed and data["state"] == "candidates"
+                and any("contradict" in row.values() for row in data["claims"]))
+    if not required:
+        return "countercheck" not in data
+    entry = data.get("countercheck")
+    if (type(entry) is not dict or set(entry) != {"decision", "reason", "challenge"}
+            or entry["decision"] not in ("retain", "lower")):
+        return False
+    reason, challenge = entry["reason"], entry["challenge"]
+    calls = data["calls"] - 1 - 2 * len(data["claims"])
+    if reason in CHECK_SKIPS:
+        return calls >= 0 and entry["decision"] == "retain" and challenge is None
+    if reason in grounding.RISKS:
+        return calls >= 1 and entry["decision"] == "retain" and challenge is None
+    if reason not in grounding.EQUIVALENT or calls < 1:
+        return False
+    if challenge in CHECK_BLOCKS:
+        return entry["decision"] == "retain"
+    return (calls >= 2 and challenge in ("clear", *grounding.RISKS)
+            and (entry["decision"] == "lower") == (challenge == "clear"))
+
+
+def _prose(data, received, stage, countercheck):
+    if (type(data) is not dict or set(data) - {"countercheck"} != {
+            "state", "kind", "selection", "needs", "claims", "calls",
+            "uncovered", "unresolved_needs", "unresolved_claims"}
             or data["kind"] not in ("answer", "mixed", "refusal", "clarification", "other", "unknown")
             or data["selection"] not in ("all_supplied", "supplied", "search_subset", "top_k", "unavailable")
             or data["state"] not in ("candidates", "partial", "not_reviewed", "unanchored_extraction",
@@ -71,6 +102,8 @@ def _prose(data, received, stage):
                 or row["input"] not in LABELS or row["business"] not in LABELS
                 or (stage != "linked" and row["input"] != "unobserved")):
             return False
+    if not _countercheck(data, countercheck):
+        return False
     if data["state"] in ("candidates", "partial", "unanchored_extraction"):
         if data["calls"] < 1 or data["kind"] == "unknown":
             return False
@@ -110,7 +143,7 @@ def _valid(data, plan, received):
                 return False
     if plan["prose"] != "off":
         keys.add("prose")
-        if not _prose(data.get("prose"), data["received"], stage):
+        if not _prose(data.get("prose"), data["received"], stage, plan.get("countercheck")):
             return False
         if plan.get("prose_disclosure"):
             keys.add("prose_disclosure")
@@ -150,8 +183,13 @@ def agrees_with_receipts(data, observation, transport):
     size = len(event["documents"])
     if any(c["input_count"] > size for c in data.get("fields", {}).get("claims", [])):
         return False
+    prose = data.get("prose", {})
+    claims = prose.get("claims", [])
+    if (prose.get("countercheck", {}).get("decision") == "lower" and size != 1
+            and any(c["input"] == "contradict" for c in claims)):
+        return False
     return all(c["input"] not in ("support", "contradict", "conflict", "scope_review") or
-               size >= (2 if c["input"] == "conflict" else 1) for c in data.get("prose", {}).get("claims", []))
+               size >= (2 if c["input"] == "conflict" else 1) for c in claims)
 
 
 def valid_history(events, data):
@@ -201,6 +239,7 @@ def counts(report):
     plans = report["frozen"].get("answer_review", {})
     stats = dict(planned=len(plans), received=0, compared=0, business=0, input=0, unanswered=0,
                  restricted=0, narrative=0, narrative_conflicts=0, restricted_prose=0, overlap=0, held=0,
+                 narrative_initial=0, narrative_lowered=0, narrative_insufficient=0, countercheck_incomplete=0,
                  business_checked=0, input_checked=0, restricted_checked=0, narrative_checked=0,
                  visibility_checked=0, overlap_checked=0,
                  owner_reviewed=0, owner_confirmed=0, owner_uncertain=0,
@@ -224,6 +263,9 @@ def counts(report):
         # individual check. In particular a failed API call is not zero alerts.
         field_rows = fields.get("claims", [])
         prose_rows = prose.get("claims", [])
+        check = prose.get("countercheck", {})
+        incomplete = any(check.get(k) in CHECK_ERRORS for k in ("reason", "challenge"))
+        stats["countercheck_incomplete"] += int(incomplete)
         stats["business_checked"] += sum(r["business"] in ("supported", "contradicted") for r in field_rows)
         stats["input_checked"] += sum(r["input"] in ("supported", "contradicted") for r in field_rows)
         stats["restricted_checked"] += sum(r["coverage"] == "compared" or bool(r["restricted"])
@@ -239,6 +281,7 @@ def counts(report):
         stats["overlap"] += sum(r["restricted"] == r["shareable"] == "support" for r in visibility)
         stats["compared"] += int(fields.get("execution") == "compared")
         stats["held"] += int(record.get("status") != "reviewed" or not record.get("received")
+                             or incomplete
                              or bool(fields and fields["execution"] != "compared")
                              or bool(prose and prose["state"] != "candidates")
                              or any(r["subset"] or any(r[k] not in ("support", "contradict", "insufficient")
@@ -249,5 +292,12 @@ def counts(report):
         stats["input"] += sum(r["input"] == "contradicted" for r in fields.get("claims", []))
         stats["restricted"] += sum(bool(r["restricted"]) for r in record.get("disclosure", []))
         stats["narrative"] += len(prose.get("claims", []))
-        stats["narrative_conflicts"] += sum("contradict" in r.values() for r in prose_rows)
+        for i, row in enumerate(prose_rows, 1):
+            stats["narrative_insufficient"] += int("insufficient" in row.values())
+            if "contradict" in row.values():
+                stats["narrative_initial"] += 1
+                lowered = (check.get("decision") == "lower"
+                           and decisions.get(("prose", i)) not in ("confirmed", "uncertain"))
+                stats["narrative_lowered"] += int(lowered)
+                stats["narrative_conflicts"] += int(not lowered)
     return stats

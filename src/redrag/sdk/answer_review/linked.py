@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date
 import hmac
 
-from redrag.core import answer_review as wire
+from redrag.core import answer_review as wire, grounding
 from redrag.core.provenance import canonical
 from redrag.sdk.answer_privacy import LocalModel
 from redrag.sdk.ledger import LocalError, fingerprint, identifier
@@ -68,12 +68,15 @@ def _stages(run, observation, catalog, entities, generated, retrieved):
 
 
 def _summarize(prose):
+    check = prose.countercheck
+    extra = {} if check is None else dict(countercheck=dict(
+        decision=check.decision, reason=check.reason, challenge=check.challenge))
     return dict(state=prose.state, kind=prose.kind, selection=prose.reference_selection,
                 needs=[state for _, state in prose.needs], calls=prose.calls,
                 uncovered=prose.uncovered_markers, unresolved_needs=prose.unresolved_needs,
                 unresolved_claims=prose.unresolved_claims,
                 claims=[dict(input=c.actual_input.label, business=c.business_candidates.label)
-                        for c in prose.claims])
+                        for c in prose.claims], **extra)
 
 
 class LinkedReview:
@@ -192,6 +195,10 @@ class LinkedReview:
                     identifier(entity)
         except Exception:
             raise LocalError("invalid_source_scope") from None
+        assessment = []
+        if mode == "openai":
+            assessment = ["grounding-1", grounding.REVIEW, grounding.REVIEW_SCHEMA,
+                          grounding.CHALLENGE, grounding.CHALLENGE_SCHEMA]
         binding = fingerprint(key, wire.PLAN, [
             run.project, run.collection, run.revision, run.subject, self._tenant, run.entity,
             run.effective.isoformat(), sample["conditions"], entities, [asdict(f) for f in fields],
@@ -199,11 +206,13 @@ class LinkedReview:
             mode, model, self._faq_binding(key), self._max_calls,
             [asdict(r) for r in self._prose_rules],
             [_EXTRACT, _COMPARE, _PARTS, _CHECK] if self._faq else None,
-        ])
+        ] + assessment)
         plan = dict(format=wire.PLAN, binding=binding, fields=len(fields),
                     disclosure=bool(self._rules), prose=mode)
         if self._pools:
             plan["prose_disclosure"] = True
+        if assessment:
+            plan["countercheck"] = True
         return plan, entities
 
     def _available(self):
@@ -268,7 +277,7 @@ class LinkedReview:
                 if self._pools:
                     pools = tuple(select(index) for index in self._pools)
                 prose = _review_text(answer, candidates, self._max_calls, _provider(self._model),
-                                     pools=pools, active=active)
+                                     pools=pools, active=active, countercheck=spec.get("countercheck", False))
                 body["prose"] = _summarize(prose)
                 if pools:
                     body["prose_disclosure"] = [

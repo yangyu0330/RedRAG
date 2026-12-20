@@ -389,6 +389,117 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 4
+            },
+            "countercheck": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "decision",
+                "reason",
+                "challenge"
+              ],
+              "properties": {
+                "decision": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "challenge": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "oneOf": [
+                {
+                  "properties": {
+                    "decision": {
+                      "const": "retain"
+                    },
+                    "reason": {
+                      "enum": [
+                        "actor",
+                        "relation",
+                        "quantity",
+                        "time",
+                        "scope",
+                        "polarity",
+                        "certainty",
+                        "cause",
+                        "addition",
+                        "ambiguous",
+                        "multiple_passages",
+                        "context_required",
+                        "unavailable",
+                        "invalid_output",
+                        "budget_exceeded",
+                        "too_long"
+                      ]
+                    },
+                    "challenge": {
+                      "type": "null"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "decision": {
+                      "const": "retain"
+                    },
+                    "reason": {
+                      "enum": [
+                        "direct",
+                        "paraphrase",
+                        "compression",
+                        "context",
+                        "normalization"
+                      ]
+                    },
+                    "challenge": {
+                      "enum": [
+                        "actor",
+                        "relation",
+                        "quantity",
+                        "time",
+                        "scope",
+                        "polarity",
+                        "certainty",
+                        "cause",
+                        "addition",
+                        "ambiguous",
+                        "number_changed",
+                        "limit_changed",
+                        "unavailable",
+                        "invalid_output",
+                        "budget_exceeded",
+                        "too_long",
+                        "unanchored"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "decision": {
+                      "const": "lower"
+                    },
+                    "reason": {
+                      "enum": [
+                        "direct",
+                        "paraphrase",
+                        "compression",
+                        "context",
+                        "normalization"
+                      ]
+                    },
+                    "challenge": {
+                      "const": "clear"
+                    }
+                  }
+                }
+              ]
             }
           },
           "required": [
@@ -599,6 +710,9 @@
               },
               "prose_disclosure": {
                 "const": true
+              },
+              "countercheck": {
+                "const": true
               }
             },
             "required": [
@@ -608,7 +722,19 @@
               "disclosure",
               "prose"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {
+              "required": [
+                "countercheck"
+              ]
+            },
+            "then": {
+              "properties": {
+                "prose": {
+                  "const": "openai"
+                }
+              }
+            }
           }
         },
         "answer_privacy": {

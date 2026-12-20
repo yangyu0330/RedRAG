@@ -26,6 +26,17 @@ RELATION = {
     "not_configured": "미설정", "unanchored_evidence": "인용 확인 불가", "no_candidates": "후보 없음",
     "too_many_passages": "입력 구절 한도 초과", "scope_mismatch": "검토 대상 다름", "mismatched": "연결 불일치",
 }
+CHECK_DETAIL = {
+    "direct": "원문과 같은 진술", "paraphrase": "같은 뜻의 다른 표현", "compression": "요약·생략",
+    "context": "문맥상 같은 대상", "normalization": "표기·단위 차이",
+    "actor": "주체·대상", "relation": "역할·관계", "quantity": "수치·단위", "time": "시점·기간",
+    "scope": "범위·조건", "polarity": "긍정·부정", "certainty": "단정의 강도", "cause": "인과관계",
+    "addition": "근거에 없는 내용", "ambiguous": "해석 불명확", "multiple_passages": "여러 근거 구절",
+    "context_required": "질문 또는 적용 조건 확인 필요", "unanchored": "원문 인용 위치 미확인",
+    "number_changed": "원문과 다른 수치", "limit_changed": "원문과 다른 한정 표현",
+    "unavailable": "검토 모델 응답 없음", "invalid_output": "응답 형식 오류",
+    "budget_exceeded": "재검토에 필요한 호출 한도 부족", "too_long": "검토 길이 한도 초과",
+}
 HINT = {
     "postprocessing": "앱의 최종 답변 가공", "model_output": "모델 원답", "generation": "모델 생성",
     "generation_or_postprocessing": "모델 생성과 답변 가공", "reference_owner": "원본 간 충돌",
@@ -93,6 +104,9 @@ def review_setup(sample, status):
     sharing = "·".join([k for k, v in (("열", spec["disclosure"]), ("서술형", spec.get("prose_disclosure"))) if v]) or "미설정"
     external = ("<p>이 앱은 질문, 답변, 선택한 자료 구절을 OpenAI에 전송합니다. 앱에서 승인한 테스트에만 사용하세요.</p>"
                 if spec["prose"] == "openai" else "")
+    if spec.get("countercheck"):
+        external += ("<p>단일 구절과 모순되는 답변은 남은 호출 한도에서 같은 구절과 답변을 최대 두 번 더 "
+                     "대조합니다. 총한도는 답변당 최대 9회입니다.</p>")
     return f"""<div class="review-setup"><strong>자동 답변 검토 · {note}</strong>
         <p>업무 항목 {spec["fields"]}개 · 공개 범위 {sharing} · 서술형 {PROVIDER[spec["prose"]]}</p>
         <p>승인 시 계정별 자료와 검토 설정을 고정합니다. 설정 지문 <code>{show(spec["binding"][:12])}</code></p>
@@ -116,6 +130,10 @@ def review_summary(c):
             parts.append(f'{label} {_metric(c, key)}')
     if c["held"]:
         parts.append(f'대조 미완료 {c["held"]}건')
+    if c.get("narrative_lowered"):
+        parts.append(f'재검토로 우선순위 낮춤 {c["narrative_lowered"]}건')
+    if c.get("narrative_insufficient"):
+        parts.append(f'서술형 근거 부족 {c["narrative_insufficient"]}건')
     if c["owner_reviewed"]:
         parts.append(f'직접 검토 {c["owner_reviewed"]}건 중 문제 확인 {c["owner_confirmed"]}건')
     return " · ".join(parts)
@@ -223,6 +241,21 @@ def _fields(data, previous, decision):
             + "".join(f'<p class="review-warning">{f}</p>' for f in flags) + markup)
 
 
+def _check_note(prose, plan):
+    item = prose.get("countercheck")
+    if not item:
+        if plan.get("countercheck") and any("contradict" in c.values() for c in prose["claims"]):
+            return '<p>모순 후보 유지 · 대조 범위가 불완전하여 자동 재검토를 건너뛰었습니다.</p>'
+        return ""
+    reason = CHECK_DETAIL[item["reason"]]
+    if item["decision"] == "lower":
+        return (f'<p class="review-compare"><strong>재검토로 우선순위 낮춤 · {reason}</strong><br>'
+                '원문 근거를 찾았고 추가 대조에서도 의미 차이를 찾지 못했습니다. 아래 표에 최초 판정을 남겼습니다. '
+                '직접 검토에서 문제를 확인하거나 판단을 보류하면 다시 집계합니다.</p>')
+    detail = CHECK_DETAIL[item["challenge"]] if item["challenge"] else reason
+    return f'<p class="review-warning">모순 후보 유지 · {detail}</p>'
+
+
 def _prose(data, plan, decision):
     p = data.get("prose")
     if not p:
@@ -263,7 +296,7 @@ def _prose(data, plan, decision):
         <p>{PROVIDER[plan["prose"]]} · {p["calls"]}회 호출 · {kinds[p["kind"]]} · 업무 자료 {scope[p["selection"]]}</p>
         <p>요청 항목 {len(p["needs"])}개 중 응답 확인 {p["needs"].count("answered")}개 ·
         위치 미확인 {p["unresolved_needs"] + p["unresolved_claims"]}개 · 해석되지 않은 수치·부정 표현 {p["uncovered"]}개</p>
-        {''.join(notes)}{claims}<p class="muted">문장별 후보입니다. 답변 속 대상·시점·예외와 승인한 원문을 앱에서 직접 확인하세요.</p>"""
+        {''.join(notes)}{_check_note(p, plan)}{claims}<p class="muted">문장별 후보입니다. 답변 속 대상·시점·예외와 승인한 원문을 앱에서 직접 확인하세요.</p>"""
 
 
 def review_panel(run, before, report, link):
@@ -311,13 +344,22 @@ def review_panel(run, before, report, link):
         value = _metric(totals, key) if totals[configured] else "미설정"
         tiles += f'<div><dt>{name}</dt><dd>{value}</dd></div>'
     visibility = ""
+    checks = ""
+    if totals["narrative_checked"] and any(p.get("countercheck") for p in plans.values()):
+        checks = (f'<p>서술형 모순 최초 {totals["narrative_initial"]}건 중 우선순위 낮춤 '
+                  f'{totals["narrative_lowered"]}건 · 추가 대조 미완료 답변 {totals["countercheck_incomplete"]}건. '
+                  '재검토는 문서 사용과 공개 범위 판정에 영향을 주지 않습니다.</p>')
+    if totals["narrative_insufficient"]:
+        checks += (f'<p class="review-warning">서술형 근거 부족 {totals["narrative_insufficient"]}건 · '
+                   '모델 입력 또는 업무 자료에 판단 근거가 부족합니다. 조건과 누락된 출처를 확인하세요. '
+                   '다른 쪽에서 모순이 발견되면 두 집계에 모두 포함됩니다.</p>')
     if any(p.get("prose_disclosure") for p in plans.values()):
         duplicates = (f' · 이 중 공유 가능 자료와의 중복 후보 {_metric(totals, "overlap")}'
                       if totals["restricted_prose"] else "")
         visibility = f'<p><strong>서술형 제한 내용 후보 {_metric(totals, "restricted_prose")}</strong>{duplicates}</p>'
     return f"""<section id="answer-review" class="panel linked-plan answer-review">
         <p class="sdk-overline">최종 답변 수신 {totals["received"]}/{totals["planned"]}건 · 대조 미완료 {totals["held"]}건</p>
-        <h2>답변 검토</h2><dl class="review-metrics">{tiles}</dl>{visibility}
+        <h2>답변 검토</h2><dl class="review-metrics">{tiles}</dl>{checks}{visibility}
         <p>수치는 확인한 주장만 집계합니다. 대조하지 못한 항목은 0건이어도 판단할 수 없습니다.
         문서 사용 위반과 실제 유출 여부는 별도로 확인하세요.
         점검 위치는 원인을 좁히기 위한 제안입니다.</p>
