@@ -6,6 +6,21 @@ from experiments.performance import access, korean, model_fields, quantities
 
 
 class PerformanceTargets(unittest.TestCase):
+    def test_mixed_history_accepts_the_inflight_head_only_in_its_own_round(self):
+        from experiments.performance.mixed import Owner
+
+        case = Owner()
+        case.prefill = 31
+        case.runs = [f"run-{n}" for n in range(33)]
+        p0, p1, p2 = [list(reversed(case.runs[n:n + 30])) for n in (1, 2, 3)]
+        case.history = [p0, p1, p1, p2]
+        case.check_history(2, 2)
+        for index, invalid in ((2, p0), (0, p2), (1, p1[1:]), (3, ["another-owner", *p2[1:]])):
+            case.history = [p0, p1, p1, p2]
+            case.history[index] = invalid
+            with self.assertRaises(AssertionError):
+                case.check_history(2, 2)
+
     def test_paired_access_and_control_matrix(self):
         for family, count in (("F1", 36), ("F2", 18)):
             result = access.exercise(family, 1)

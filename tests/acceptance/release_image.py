@@ -25,7 +25,8 @@ def wheel_in_image(stack, home):
 
 
 @contextmanager
-def deployment(home):
+def isolated_release():
+    """Run the current commit with its own loopback TLS port and disposable volumes."""
     loopback.require_local_engine()
     revision = release.current_revision()
     with socket.socket() as probe:
@@ -40,18 +41,24 @@ def deployment(home):
         try:
             stack.up(revision)
             assert release.command("docker", "port", project + "-db", "8443/tcp").decode().strip() == f"127.0.0.1:{port}"
-            wheel = wheel_in_image(stack, home)
-            with stack.client() as site:
-                site.headers["Origin"] = stack.origin
-                yield site, wheel
-                verify_quickstart(site, home)
-                stack.stop(revision)
-                stack.up(revision)
-                assert site.get("/").status_code == 200
-                print("Authenticated workspace preserved after container restart", flush=True)
+            yield stack, revision
         finally:
             if stack.check_profile() == project:
                 stack.compose(revision, "down", "--volumes")
+
+
+@contextmanager
+def deployment(home):
+    with isolated_release() as (stack, revision):
+        wheel = wheel_in_image(stack, home)
+        with stack.client() as site:
+            site.headers["Origin"] = stack.origin
+            yield site, wheel
+            verify_quickstart(site, home)
+            stack.stop(revision)
+            stack.up(revision)
+            assert site.get("/").status_code == 200
+            print("Authenticated workspace preserved after container restart", flush=True)
 
 
 if __name__ == "__main__":

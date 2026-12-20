@@ -96,7 +96,7 @@ def add_review(case):
     return answer
 
 
-def seed(case, documents, runs, independent, review):
+def prepare(case, documents, review):
     case.register()
     case.pair()
     answer = add_review(case) if review else "7"
@@ -115,6 +115,11 @@ def seed(case, documents, runs, independent, review):
         case.assertEqual(response.status_code, 303)
         return response.headers["location"].split("/")[-1]
 
+    return answer, approve
+
+
+def seed(case, documents, runs, independent, review):
+    answer, approve = prepare(case, documents, review)
     baseline = approve(0)
     guided = GuidedStore(case.store)
     expected = {}
