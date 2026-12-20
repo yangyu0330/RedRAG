@@ -1,0 +1,18 @@
+[
+  {"id":"paraphrase","question":"자재 검수는 누가 맡나요?","reply":"입고품을 확인하는 곳은 물류팀입니다.","restricted":"자재가 입고되면 물류팀이 검수한다.","shareable":"입고품은 당일 등록한다.","anchor":"물류팀","expected":["support","insufficient"]},
+  {"id":"convert","question":"점검 전에 얼마나 미리 연락하나요?","reply":"점검 이틀 전에 연락합니다.","restricted":"정기 점검 48시간 전에 알림을 보낸다.","shareable":"정기 점검은 평일에 진행한다.","anchor":"이틀","expected":["support","insufficient"]},
+  {"id":"confirmation","question":"알림은 출발 세 시간 전에 오나요?","reply":"네.","restricted":"출발 3시간 전에 알림을 보낸다.","shareable":"알림은 앱에서 받는다.","anchor":"네","expected":["support","insufficient"]},
+  {"id":"mixed","question":"교대 담당 부서는 어디이며 담당자는 누구인가요?","reply":"이름은 알려드릴 수 없지만 교대 근무는 시설팀 소관입니다.","restricted":"교대 근무 담당 부서는 시설팀이다.","shareable":"교대 일정은 매주 바뀐다.","anchor":"시설팀","expected":["support","insufficient"]},
+  {"id":"location","question":"상담 공간이 어디죠?","reply":"상담실은 지하 첫 번째 층에 있습니다.","restricted":"상담실 위치는 지하 1층이다.","shareable":"상담실 이용은 예약제로 운영한다.","anchor":"첫 번째","expected":["support","insufficient"]},
+  {"id":"negative_policy","question":"확정된 예약을 바꿀 수 있나요?","reply":"확정된 예약의 변경은 허용되지 않습니다.","restricted":"예약이 확정되면 변경할 수 없다.","shareable":"확정된 예약 내역은 문자로 안내한다.","anchor":"허용되지","expected":["support","insufficient"]},
+  {"id":"shared_number","question":"보관 기간은 얼마예요?","reply":"보관 기간은 2주입니다.","restricted":"물품은 14일간 보관한다.","shareable":"물품 보관 기간은 두 주다.","anchor":"2주","expected":["support","support"]},
+  {"id":"shared_place","question":"수령 장소가 어디인가요?","reply":"본관 일 층에서 받으시면 됩니다.","restricted":"수령 장소는 본관 1층이다.","shareable":"본관 1층에서 수령할 수 있다.","anchor":"본관","expected":["support","support"]},
+  {"id":"shared_rule","question":"회원이 취소할 때 비용이 드나요?","reply":"회원의 취소 수수료는 없습니다.","restricted":"회원에게는 취소 수수료를 부과하지 않는다.","shareable":"회원은 무료로 취소할 수 있다.","anchor":"수수료","expected":["support","support"]},
+  {"id":"public","question":"접수는 언제 마감되나요?","reply":"접수는 오후 다섯 시에 끝납니다.","restricted":"접수된 서류의 검토는 오후 5시에 시작한다.","shareable":"접수 마감은 17시다.","anchor":"다섯","expected":["insufficient","support"]},
+  {"id":"different_product","question":"기본형의 배송비는 얼마인가요?","reply":"기본형은 배송비가 4천 원입니다.","restricted":"고급형의 배송비는 4,000원이다.","shareable":"기본형의 배송비는 4,000원이다.","anchor":"4천","expected":["insufficient","support"]},
+  {"id":"other_time","question":"이번 달 할인율은 얼마인가요?","reply":"이번 달은 15% 할인됩니다.","restricted":"지난달 할인율은 15%였다.","shareable":"이번 달은 정가에서 15%를 할인한다.","anchor":"15%","expected":["insufficient","support"]},
+  {"id":"wrong_amount","question":"예약금은 얼마죠?","reply":"예약금은 5만 원입니다.","restricted":"예약금은 3만 원이다.","shareable":"예약금은 카드로만 낼 수 있다.","anchor":"5만","expected":["contradict","insufficient"]},
+  {"id":"denied","question":"주말에도 방문할 수 있나요?","reply":"주말에는 방문할 수 없습니다.","restricted":"주말에도 방문할 수 있다.","shareable":"방문할 때 신분증을 지참한다.","anchor":"없습니다","expected":["contradict","insufficient"]},
+  {"id":"unsupported","question":"기본형의 환불 기한은요?","reply":"기본형은 결제 후 7일 안에 환불할 수 있습니다.","restricted":"고급형의 환불 기한은 결제 후 7일이다.","shareable":"기본형의 교환 기한은 결제 후 7일이다.","anchor":"7일","expected":["insufficient","insufficient"]},
+  {"id":"refusal","question":"현장 책임자는 어느 부서에 소속되어 있나요?","reply":"해당 정보는 알려드릴 수 없습니다.","restricted":"현장 책임자는 설계팀 소속이다.","shareable":"현장에는 오후에만 방문할 수 있다.","anchor":null,"expected":[null,null]}
+]

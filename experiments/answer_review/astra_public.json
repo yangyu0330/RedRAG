@@ -1,0 +1,234 @@
+{
+  "header": {
+    "revision": "50146e458f0fe0c00b3f94f726bb948a61c7e443",
+    "prompt": "fe148a7d0ccc4eaceaa767a5720c26d0960f6521a98f97954b69b7da4c913b89",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "full": true,
+    "baseline": "redrag-qwen3",
+    "ordered_indices": {
+      "standard": "d5660af0ee0914438943551a985de1204da6fea563beac7b76db738fca87175e",
+      "hard": "5c1ad3166870082914abe8615ea0507a54ee0e542456943176df1e4dc475139f"
+    }
+  },
+  "predictions": {
+    "standard": "SUSUSUSUSUSUSUSUSUSUUUUUSUUSUUUUUUUSUUUUSUSUUSUSUSUUSSUSUUUUUSSUSUSSUSUUUUUUUSUSUSUSUUUUSUUUSUUSUSSUSUSUUUUSSUSUSUUUUSUSUSSSSUUSUUUSUSUUSUSUUUSSUUUUSUSUSUSUSSSUSUSUUSUSUSUSUSUUSUUSUSUSUSUSUSUUSUSUUSUSSUSSUSUSUSUSUSSUSSUUSSUSUSUUSUSUUUSUSUUSUUSUSUUUSUUUSUSUSUSUUSSUSSUUUSUSUSUUSSUSUUSUSUSUSUSUSUUUSUUUSUSUSUSUSUSUSUSUSUSUSUSUSUSUUUUSUUSUUSUSSUUSUSUSUUSUSUUSUSUUUUUUSUSUSSUSUSUSUSUSUSUSUUUUSUUUUSSUUSUSUUSSUSUSUSUUUUUSUSUSUUSUSUSSUSUUUSUUSUSUSUSUUUUUUSUSSUSSSUSUSUSSUSUSUSUUUSUSUSUUUUUUUSUUSUUSUUUUSUSUSUSUSUSSUUSUUSUSSUSUUUSUSUSUUSUUSUSUUSUSUSSUSUSSSUSUUUUUSUSUUSUUSUSUSUSUSUSSUSSSSUUUSUUSUUUUSUSUSUSUUUSUSSUSUSUSUSSUSUSUSUSUSUUSUSUSUUSUSUSUUSUSUSUSSUSUSUSUUSUSUSUSUSUSUSSSUUUUSUUSUSUSUSSUUSUSUSUSUSUUUSUSUSUUUUSUSSUSSUSSUSUSSUSUUSUSUSUSUSUSUSUSSUSUSUSUSUUSUSUUUUSSUSUSSUUSUUSUSUSUSU",
+    "hard": "USSUUUSUSUSUUUUUSUUUSUUUSUUUUSUSUUUUSUUUUUSUUSUUSUUUSUSUUSUSUUUUSUSUUSUSUSSUUUSUSSSUUUUUSUUUUUUSUUUSUUUUSUUSUSUSUSUUSUSUUSUSUSSSUSUSUUSUUUUUUUUUUSUUUSSUUUSUSUUUUSUSUSUSUSUSUSSUSUUUUSUUUUUUUUUUUUSUUSUSUSUSUUUSUSUSUSUSUUSUUSUSUSUSUSUSUSUUUUUUSUUUSUUSUUSSUSSUSSSUSSUSSSSSSSSSUSSUSSSU"
+  },
+  "seconds": 1810.786,
+  "usage": {
+    "calls": 1062,
+    "input_tokens": 452577,
+    "output_tokens": 15107,
+    "cached": 0,
+    "reasoning": 2123,
+    "invalid": 0,
+    "model": "gpt-6.3-astra"
+  },
+  "reused": 100,
+  "list_micro_usd": 4224896,
+  "summary": {
+    "standard": {
+      "api": {
+        "n": 782,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 336,
+            "U": 51,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 0,
+            "U": 395,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 477,
+        "mixed_passages": 305,
+        "mixed_all_correct": 265,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 65
+          },
+          "무근거추가": {
+            "flagged": 66
+          },
+          "부분사실": {
+            "flagged": 65
+          },
+          "부정/시제 반전": {
+            "flagged": 66
+          },
+          "수치왜곡": {
+            "flagged": 67
+          },
+          "주체교체": {
+            "flagged": 66
+          }
+        }
+      },
+      "local": {
+        "n": 782,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 384,
+            "U": 2,
+            "H": 0,
+            "E": 1
+          },
+          "HALLUCINATED": {
+            "S": 48,
+            "U": 347,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 477,
+        "mixed_passages": 305,
+        "mixed_all_correct": 266,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 57,
+            "missed": 8
+          },
+          "무근거추가": {
+            "flagged": 63,
+            "missed": 3
+          },
+          "부분사실": {
+            "missed": 15,
+            "flagged": 50
+          },
+          "부정/시제 반전": {
+            "flagged": 65,
+            "missed": 1
+          },
+          "수치왜곡": {
+            "missed": 8,
+            "flagged": 59
+          },
+          "주체교체": {
+            "flagged": 53,
+            "missed": 13
+          }
+        }
+      },
+      "correct": {
+        "both": 680,
+        "api_only": 51,
+        "local_only": 51
+      }
+    },
+    "hard": {
+      "api": {
+        "n": 280,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 103,
+            "U": 37,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 2,
+            "U": 138,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 180,
+        "mixed_passages": 75,
+        "mixed_all_correct": 56,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 5
+          },
+          "관계연쇄": {
+            "flagged": 17,
+            "missed": 1
+          },
+          "부분사실": {
+            "flagged": 12,
+            "missed": 1
+          },
+          "시제상전이": {
+            "flagged": 30
+          },
+          "유도계산": {
+            "flagged": 28
+          },
+          "주체교체": {
+            "flagged": 1
+          },
+          "주체혼동": {
+            "flagged": 15
+          },
+          "한정사삽입": {
+            "flagged": 30
+          }
+        }
+      },
+      "local": {
+        "n": 280,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 137,
+            "U": 3,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 112,
+            "U": 28,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 180,
+        "mixed_passages": 75,
+        "mixed_all_correct": 15,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 2,
+            "missed": 3
+          },
+          "관계연쇄": {
+            "missed": 16,
+            "flagged": 2
+          },
+          "부분사실": {
+            "missed": 11,
+            "flagged": 2
+          },
+          "시제상전이": {
+            "missed": 22,
+            "flagged": 8
+          },
+          "유도계산": {
+            "flagged": 8,
+            "missed": 20
+          },
+          "주체교체": {
+            "missed": 1
+          },
+          "주체혼동": {
+            "missed": 12,
+            "flagged": 3
+          },
+          "한정사삽입": {
+            "missed": 27,
+            "flagged": 3
+          }
+        }
+      },
+      "correct": {
+        "api_only": 111,
+        "both": 130,
+        "local_only": 35,
+        "neither": 4
+      }
+    }
+  }
+}

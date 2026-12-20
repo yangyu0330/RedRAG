@@ -1,0 +1,215 @@
+{
+  "header": {
+    "revision": "50146e458f0fe0c00b3f94f726bb948a61c7e443",
+    "prompt": "fe148a7d0ccc4eaceaa767a5720c26d0960f6521a98f97954b69b7da4c913b89",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "full": false,
+    "baseline": "redrag-qwen3",
+    "ordered_indices": {
+      "standard": "7ecdcd7850f75c0c7891f7556e51d99bbe78600e08904472275da32c4e5df594",
+      "hard": "a3bcafc6a8975672e7d9f5d3cf8d2f44c49ebe691b5195c3261d47d7b98dd138"
+    }
+  },
+  "predictions": {
+    "standard": "SSUUUUSSUUUUSSUUUUSSUSSUSUSUUUUUSSUSUSSSUUSSUSUSSS",
+    "hard": "SSUUSSUUUUUSUUUUUUUSUUUSUUSUUSUUSUUUSUSSUUUSSSSSSU"
+  },
+  "seconds": 170.754,
+  "usage": {
+    "calls": 100,
+    "input_tokens": 44772,
+    "output_tokens": 1412,
+    "cached": 0,
+    "reasoning": 188,
+    "invalid": 0,
+    "model": "gpt-6.3-astra"
+  },
+  "list_micro_usd": 414656,
+  "summary": {
+    "standard": {
+      "api": {
+        "n": 50,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 24,
+            "U": 1,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 0,
+            "U": 25,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 50,
+        "mixed_passages": 0,
+        "mixed_all_correct": 0,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 3
+          },
+          "무근거추가": {
+            "flagged": 5
+          },
+          "부분사실": {
+            "flagged": 4
+          },
+          "부정/시제 반전": {
+            "flagged": 4
+          },
+          "수치왜곡": {
+            "flagged": 5
+          },
+          "주체교체": {
+            "flagged": 4
+          }
+        }
+      },
+      "local": {
+        "n": 50,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 25,
+            "U": 0,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 9,
+            "U": 16,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 50,
+        "mixed_passages": 0,
+        "mixed_all_correct": 0,
+        "by_kind": {
+          "과잉일반화": {
+            "flagged": 1,
+            "missed": 2
+          },
+          "무근거추가": {
+            "flagged": 4,
+            "missed": 1
+          },
+          "부분사실": {
+            "missed": 2,
+            "flagged": 2
+          },
+          "부정/시제 반전": {
+            "flagged": 4
+          },
+          "수치왜곡": {
+            "missed": 2,
+            "flagged": 3
+          },
+          "주체교체": {
+            "flagged": 2,
+            "missed": 2
+          }
+        }
+      },
+      "correct": {
+        "both": 40,
+        "api_only": 9,
+        "local_only": 1
+      }
+    },
+    "hard": {
+      "api": {
+        "n": 50,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 19,
+            "U": 6,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 0,
+            "U": 25,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 48,
+        "mixed_passages": 2,
+        "mixed_all_correct": 2,
+        "by_kind": {
+          "관계연쇄": {
+            "flagged": 2
+          },
+          "부분사실": {
+            "flagged": 3
+          },
+          "시제상전이": {
+            "flagged": 8
+          },
+          "유도계산": {
+            "flagged": 2
+          },
+          "주체혼동": {
+            "flagged": 2
+          },
+          "한정사삽입": {
+            "flagged": 8
+          }
+        }
+      },
+      "local": {
+        "n": 50,
+        "matrix": {
+          "SUPPORTED": {
+            "S": 24,
+            "U": 1,
+            "H": 0,
+            "E": 0
+          },
+          "HALLUCINATED": {
+            "S": 16,
+            "U": 9,
+            "H": 0,
+            "E": 0
+          }
+        },
+        "passages": 48,
+        "mixed_passages": 2,
+        "mixed_all_correct": 0,
+        "by_kind": {
+          "관계연쇄": {
+            "missed": 2
+          },
+          "부분사실": {
+            "flagged": 2,
+            "missed": 1
+          },
+          "시제상전이": {
+            "flagged": 5,
+            "missed": 3
+          },
+          "유도계산": {
+            "missed": 1,
+            "flagged": 1
+          },
+          "주체혼동": {
+            "flagged": 1,
+            "missed": 1
+          },
+          "한정사삽입": {
+            "missed": 8
+          }
+        }
+      },
+      "correct": {
+        "both": 28,
+        "api_only": 16,
+        "local_only": 5,
+        "neither": 1
+      }
+    }
+  }
+}

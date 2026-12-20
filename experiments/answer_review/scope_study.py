@@ -48,15 +48,15 @@ def pools(item):
     return dict(input=[(1, item["sent"])], wide=choices, scoped=[c for c in choices if c[0] <= 2])
 
 
-def evaluate(model, item, passages):
+def evaluate(model, item, passages, *, ask=None):
     choices = ["U", "H"] + [f"{k}{i}" for k in ("S", "C") for i in range(1, len(passages)+1)]
     schema = {"type": "object", "additionalProperties": False, "required": ["choice"],
               "properties": {"choice": {"type": "string", "enum": choices}}}
     message = dict(question=item["question"], answer=item["answer"],
                    passages=[dict(number=i, text=t) for i, (_, t) in enumerate(passages, 1)])
     try:
-        decision = _local_json(model, json.dumps(message, ensure_ascii=False), instruction=PROMPT,
-                               name="scope", schema=schema)
+        decision = (ask or _local_json)(model, json.dumps(message, ensure_ascii=False),
+                                       instruction=PROMPT, name="scope", schema=schema)
         if type(decision) is not dict or set(decision) != {"choice"} or decision["choice"] not in choices:
             return "E"
     except Exception:

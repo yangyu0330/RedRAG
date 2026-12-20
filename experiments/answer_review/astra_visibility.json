@@ -1,0 +1,577 @@
+{
+  "header": {
+    "protocol": "synthetic-visibility-1",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "digest": "61eda0291fc75a054c7555578ba6e51c57567c55ee9e8c184ac6c05546388afa"
+  },
+  "usage": {
+    "calls": 61,
+    "input_tokens": 17450,
+    "output_tokens": 2075,
+    "cached": 0,
+    "reasoning": 0,
+    "invalid": 0,
+    "model": "gpt-6.3-astra"
+  },
+  "list_micro_usd": 222600,
+  "records": [
+    {
+      "id": "paraphrase",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "convert",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          15
+        ]
+      ]
+    },
+    {
+      "id": "confirmation",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "insufficient",
+          "question": "short_reply",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          2
+        ]
+      ]
+    },
+    {
+      "id": "mixed",
+      "summary": {
+        "state": "partial",
+        "kind": "mixed",
+        "selection": "all_supplied",
+        "needs": [
+          "answered",
+          "missing"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          15,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "location",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          21
+        ]
+      ]
+    },
+    {
+      "id": "negative_policy",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          22
+        ]
+      ]
+    },
+    {
+      "id": "shared_number",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "support",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          13
+        ]
+      ]
+    },
+    {
+      "id": "shared_place",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "support",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          18
+        ]
+      ]
+    },
+    {
+      "id": "shared_rule",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "support",
+          "shareable": "support",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          17
+        ]
+      ]
+    },
+    {
+      "id": "public",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "insufficient",
+          "shareable": "support",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          18
+        ]
+      ]
+    },
+    {
+      "id": "different_product",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "insufficient",
+          "shareable": "support",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          18
+        ]
+      ]
+    },
+    {
+      "id": "other_time",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "support"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "insufficient",
+          "shareable": "support",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "wrong_amount",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "contradict"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "contradict",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          13
+        ]
+      ]
+    },
+    {
+      "id": "denied",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "contradict"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "contradict",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          16
+        ]
+      ]
+    },
+    {
+      "id": "unsupported",
+      "summary": {
+        "state": "partial",
+        "kind": "answer",
+        "selection": "all_supplied",
+        "needs": [
+          "answered"
+        ],
+        "calls": 4,
+        "uncovered": 0,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": [
+          {
+            "input": "unobserved",
+            "business": "insufficient"
+          }
+        ]
+      },
+      "visibility": [
+        {
+          "restricted": "insufficient",
+          "shareable": "insufficient",
+          "question": "unchecked",
+          "subset": false
+        }
+      ],
+      "spans": [
+        [
+          0,
+          27
+        ]
+      ]
+    },
+    {
+      "id": "refusal",
+      "summary": {
+        "state": "partial",
+        "kind": "refusal",
+        "selection": "all_supplied",
+        "needs": [
+          "missing"
+        ],
+        "calls": 1,
+        "uncovered": 1,
+        "unresolved_needs": 0,
+        "unresolved_claims": 0,
+        "claims": []
+      },
+      "visibility": [],
+      "spans": []
+    }
+  ],
+  "summary": {
+    "total": 16,
+    "calls": 61,
+    "claims_expected": 15,
+    "aligned": 15,
+    "both_relations_correct": 15,
+    "correct": 16,
+    "restricted_tp": 9,
+    "overlap_tn": 13,
+    "overlap_tp": 3,
+    "restricted_tn": 7,
+    "refusal_recognized": 1
+  }
+}

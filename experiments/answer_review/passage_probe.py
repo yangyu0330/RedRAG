@@ -43,11 +43,11 @@ def classify(response):
     return "H"
 
 
-def evaluate(model, case, passage):
+def evaluate(model, case, passage, *, ask=None):
     payload = dict(question=case["question"], answer=case["answer"], passage=passage)
     try:
-        raw = _local_json(model, json.dumps(payload, ensure_ascii=False),
-                          instruction=PROMPT, name="isolated_passage", schema=SCHEMA)
+        raw = (ask or _local_json)(model, json.dumps(payload, ensure_ascii=False),
+                                   instruction=PROMPT, name="isolated_passage", schema=SCHEMA)
     except Exception:
         return "E"
     return classify(raw)
