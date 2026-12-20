@@ -1,0 +1,109 @@
+{
+  "cases": "aa7ffd0cbd68f862dd5444df702c68ba65576a2c3125c5747faa106ab4013531",
+  "prompt": "9cfeb24a364c7f2f2e1d9cc5fa64a795248224df3eca3ddfd5a324cb89609e99",
+  "protocol": "scope-v1",
+  "model": "redrag-qwen3",
+  "revision": "qwen3-a3de86cd1c13",
+  "order": "reverse-wide",
+  "seconds": 640.641,
+  "records": [
+    {
+      "id": "g01",
+      "choice": "C2"
+    },
+    {
+      "id": "g02",
+      "choice": "S2"
+    },
+    {
+      "id": "g03",
+      "choice": "S1"
+    },
+    {
+      "id": "g04",
+      "choice": "S3"
+    },
+    {
+      "id": "g05",
+      "choice": "S1"
+    },
+    {
+      "id": "g06",
+      "choice": "C4"
+    },
+    {
+      "id": "g07",
+      "choice": "C2"
+    },
+    {
+      "id": "g08",
+      "choice": "C1"
+    },
+    {
+      "id": "g09",
+      "choice": "S4"
+    },
+    {
+      "id": "g10",
+      "choice": "C1"
+    },
+    {
+      "id": "g11",
+      "choice": "C1"
+    },
+    {
+      "id": "g12",
+      "choice": "C3"
+    },
+    {
+      "id": "g13",
+      "choice": "C1"
+    },
+    {
+      "id": "g14",
+      "choice": "C2"
+    },
+    {
+      "id": "g15",
+      "choice": "C4"
+    },
+    {
+      "id": "g16",
+      "choice": "C4"
+    },
+    {
+      "id": "g17",
+      "choice": "C4"
+    },
+    {
+      "id": "g18",
+      "choice": "C1"
+    }
+  ],
+  "summary": {
+    "counts": {
+      "n": 18,
+      "original_correct": 3,
+      "reversed_correct": 6,
+      "same_label": 13,
+      "both_cited": 18,
+      "same_source": 0,
+      "stable_exact": 0,
+      "both_correct": 0,
+      "reversed_hold": 0,
+      "reversed_wrong_support": 1,
+      "reversed_wrong_contradiction": 8
+    },
+    "positions": {
+      "original": {
+        "1": 9,
+        "2": 9
+      },
+      "reversed": {
+        "1": 10,
+        "3": 1,
+        "2": 7
+      }
+    }
+  }
+}

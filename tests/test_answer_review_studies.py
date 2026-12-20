@@ -8,10 +8,30 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from experiments.answer_review import ko_baseline, live_app, order_probe, rechecks, scope_study
+from experiments.answer_review import ko_baseline, live_app, order_probe, passage_probe, rechecks, scope_study
 
 
 class StudyTests(unittest.TestCase):
+    def test_isolated_comparison_exposes_only_one_text_and_keeps_local_identity(self):
+        case = scope_study.cases()[0]
+        output = {"fit": "비교가능", "relation": "지지"}
+        with patch.object(passage_probe, "_local_json", return_value=output) as call:
+            self.assertEqual(passage_probe.evaluate(None, case, case["inside"][1]), "S")
+        payload = json.loads(call.call_args.args[1])
+        self.assertEqual(payload, dict(question=case["question"], answer=case["answer"], passage=case["inside"][1]))
+        self.assertEqual(passage_probe.classify(dict(fit="다른항목", relation="모순")), "H")
+        self.assertEqual(passage_probe.classify(dict(fit="정보부족", relation="근거부족")), "U")
+        self.assertEqual(passage_probe.classify(dict(fit="비교가능", relation="모순", source=2)), "E")
+        for first in "SCUHE":
+            for second in "SCUHE":
+                pair = [(1, first), (2, second)]
+                self.assertEqual(passage_probe.combine(pair), passage_probe.combine(reversed(pair)))
+        for a, b, result in (("S", "C", "H"), ("C", "C", "H"), ("S", "E", "E"), ("U", "S", "S2"),
+                             ("C", "U", "C1"), ("U", "U", "U"), ("H", "C", "H")):
+            self.assertEqual(passage_probe.combine([(1, a), (2, b)]), result)
+        with self.assertRaises(ValueError):
+            passage_probe.combine([(1, "S"), (1, "C")])
+
     def test_order_probe_compares_original_documents_instead_of_display_numbers(self):
         first, same, moved = [], [], []
         for item in scope_study.cases():
