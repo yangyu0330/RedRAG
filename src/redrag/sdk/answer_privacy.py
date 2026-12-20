@@ -87,12 +87,19 @@ def _unique(pairs):
 
 
 def _reply(model, data):
+    return _local_json(model, data, instruction=_INSTRUCTION, name="privacy", schema=_SCHEMA)
+
+
+def _local_json(model, data, *, instruction, name, schema):
+    """Shared transport for opt-in reviews on the customer's loopback device."""
     import httpx
 
+    if type(model) is not LocalModel:
+        raise LocalError("invalid_local_model")
     payload = {
         "model": model.alias, "stream": False, "temperature": 0, "max_tokens": 256,
-        "messages": [{"role": "system", "content": _INSTRUCTION}, {"role": "user", "content": data}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "privacy", "schema": _SCHEMA}},
+        "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": data}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
     }
     with httpx.Client(trust_env=False, follow_redirects=False, timeout=httpx.Timeout(90, connect=2)) as client:
         with client.stream("POST", f"http://127.0.0.1:{model.port}/v1/chat/completions",
