@@ -251,3 +251,46 @@ class BoundReviewTests(TestCase):
         self.assertEqual(judge.call_count, 1)
         self.assertEqual(packet["review"]["status"], "source_changed")
         self.assertEqual(self.saved, [])
+
+    def test_metadata_change_after_extraction_stops_passage_transfer(self):
+        review = self.make(model=MODEL, passages=[FEE], expected_count=1)
+
+        def change_product(*args, **kwargs):
+            self.rows[1]["product"] = "other"
+            return dict(kind="answer", needs=[], claims=["2,000원"])
+
+        with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=change_product) as judge:
+            sample, request, packet = self.capture(review=review)
+        self.assertTrue(self.catalog._unchanged())
+        self.assertEqual(judge.call_count, 1)
+        self.assertEqual(packet["review"]["status"], "source_changed")
+        self.assertEqual(self.saved, [])
+        self.app.evaluate(sample, request, packet)
+
+    def test_no_zero_alert_display_on_unavailable_review_and_no_hidden_input_conflict(self):
+        from redrag.service.answer_review_views import review_summary, _prose
+
+        review = self.make(model=MODEL, passages=[FEE], expected_count=1)
+        parts = dict(kind="answer", needs=[dict(quote="배송비", status="answered"),
+                                          dict(quote="반품 기한", status="missing")], claims=["2,000원"])
+        no = dict(label="contradict", evidence=[dict(source=1, quote="3,000원")])
+
+        def summary(answers):
+            with patch("redrag.sdk.answer_review.narrative._local_json", side_effect=answers):
+                sample, _, packet = self.capture(review=review)
+            case = dict(identity_id="staff", observations=dict(answer_review=packet["review"]))
+            totals = wire.counts(dict(frozen=dict(answer_review=dict(staff=sample["review"])), cases=[case]))
+            ui = _prose(packet["review"], sample["review"], lambda *args: "")
+            return totals, review_summary(totals), ui
+
+        totals, note, page = summary([OSError("private")])
+        self.assertEqual((totals["received"], totals["held"], totals["business"]), (1, 1, 1))
+        self.assertIn("서술형 모순 후보 미확인", note)
+        self.assertIn("검토 모델의 연결", page)
+        self.assertNotIn("private", page)
+        totals, note, page = summary([parts, no, OSError("private")])
+        self.assertIn("서술형 모순 후보 1건", note)
+        self.assertIn("답변 누락 후보", page)
+        self.assertEqual(totals["narrative_conflicts"], 1)
+        totals, note, page = summary([parts, no, no])
+        self.assertEqual(totals["narrative_conflicts"], 1)

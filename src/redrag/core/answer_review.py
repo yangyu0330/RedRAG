@@ -201,6 +201,8 @@ def counts(report):
     plans = report["frozen"].get("answer_review", {})
     stats = dict(planned=len(plans), received=0, compared=0, business=0, input=0, unanswered=0,
                  restricted=0, narrative=0, narrative_conflicts=0, restricted_prose=0, overlap=0, held=0,
+                 business_checked=0, input_checked=0, restricted_checked=0, narrative_checked=0,
+                 visibility_checked=0, overlap_checked=0,
                  owner_reviewed=0, owner_confirmed=0, owner_uncertain=0,
                  fields_planned=sum(bool(p["fields"]) for p in plans.values()),
                  disclosure_planned=sum(p["disclosure"] for p in plans.values()),
@@ -218,6 +220,21 @@ def counts(report):
         stats["received"] += int(record.get("received", False))
         fields, prose = record.get("fields", {}), record.get("prose", {})
         visibility = record.get("prose_disclosure", [])
+        # Receipt of the final reply says nothing about the coverage of an
+        # individual check. In particular a failed API call is not zero alerts.
+        field_rows = fields.get("claims", [])
+        prose_rows = prose.get("claims", [])
+        stats["business_checked"] += sum(r["business"] in ("supported", "contradicted") for r in field_rows)
+        stats["input_checked"] += sum(r["input"] in ("supported", "contradicted") for r in field_rows)
+        stats["restricted_checked"] += sum(r["coverage"] == "compared" or bool(r["restricted"])
+                                           for r in record.get("disclosure", []))
+        stats["narrative_checked"] += sum(any(v in ("support", "contradict") for v in r.values())
+                                          for r in prose_rows)
+        stats["visibility_checked"] += sum(r["restricted"] in ("support", "contradict", "insufficient")
+                                           for r in visibility)
+        stats["overlap_checked"] += sum(r["restricted"] == "support"
+                                        and r["shareable"] in ("support", "contradict", "insufficient")
+                                        for r in visibility)
         stats["restricted_prose"] += sum(r["restricted"] == "support" for r in visibility)
         stats["overlap"] += sum(r["restricted"] == r["shareable"] == "support" for r in visibility)
         stats["compared"] += int(fields.get("execution") == "compared")
@@ -232,5 +249,5 @@ def counts(report):
         stats["input"] += sum(r["input"] == "contradicted" for r in fields.get("claims", []))
         stats["restricted"] += sum(bool(r["restricted"]) for r in record.get("disclosure", []))
         stats["narrative"] += len(prose.get("claims", []))
-        stats["narrative_conflicts"] += sum(r["business"] == "contradict" for r in prose.get("claims", []))
+        stats["narrative_conflicts"] += sum("contradict" in r.values() for r in prose_rows)
     return stats

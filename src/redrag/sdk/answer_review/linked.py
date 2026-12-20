@@ -222,14 +222,21 @@ class LinkedReview:
             return dict(result, status="duplicate")
         if trace._too_long:
             return dict(result, status="limit")
-        def active():
-            return self._available() and identity_check() and catalog._unchanged()
-
         try:
             spec, entities = self._bind(device, catalog, sample)
-            if spec != sample["review"] or not active():
-                return dict(result, status="source_changed")
         except Exception:
+            return dict(result, status="source_changed")
+
+        def active():
+            # Catalog checks source IDs, versions and text. A product/tenant key
+            # in the original application's metadata can change independently.
+            try:
+                return (self._available() and identity_check() and catalog._unchanged()
+                        and entities == tuple(self._source_entity(r.original) for r in catalog._rows))
+            except Exception:
+                return False
+
+        if spec != sample["review"] or not active():
             return dict(result, status="source_changed")
         try:
             scope = observation["scope"]

@@ -99,6 +99,13 @@ def review_setup(sample, status):
         {external}</div>"""
 
 
+def _metric(c, key):
+    coverage = {"business": "business_checked", "input": "input_checked",
+                "restricted": "restricted_checked", "narrative_conflicts": "narrative_checked",
+                "restricted_prose": "visibility_checked", "overlap": "overlap_checked"}
+    return f'{c[key]}건' if c[coverage[key]] else "미확인"
+
+
 def review_summary(c):
     parts = []
     for label, key, scope in (("업무 기준 불일치", "business", "fields_planned"),
@@ -106,7 +113,7 @@ def review_summary(c):
                               ("서술형 모순 후보", "narrative_conflicts", "prose_planned"),
                               ("제한 내용 후보", "restricted_prose", "visibility_planned")):
         if c[scope]:
-            parts.append(f'{label} {c[key]}건')
+            parts.append(f'{label} {_metric(c, key)}')
     if c["held"]:
         parts.append(f'대조 미완료 {c["held"]}건')
     if c["owner_reviewed"]:
@@ -211,6 +218,14 @@ def _prose(data, plan, decision):
     rows = [[f"{i}번", _label(r["business"]), _label(r["input"]), decision("prose", i)]
             for i, r in enumerate(p["claims"], 1)]
     claims = table(["주장 순서", "업무 자료", "모델 입력", "직접 검토"], rows) if rows else "<p>확인된 주장이 없습니다.</p>"
+    notes = []
+    for status, label in (("missing", "답변 누락 후보"), ("unclear", "응답 여부 미확인")):
+        if count := p["needs"].count(status):
+            notes.append(f'<p class="review-warning">{label} · 질문 항목 {count}개</p>')
+    if p["state"] == "unavailable" or any(
+            "unavailable" in r.values() for r in (*p["claims"], *data.get("prose_disclosure", []))):
+        notes.append('<p class="review-warning">검토 모델의 연결과 사용 권한을 앱에서 확인하세요. '
+                     '확인하지 못한 주장은 집계에서 제외됩니다.</p>')
     if data.get("prose_disclosure"):
         matches = []
         for i, row in enumerate(data["prose_disclosure"], 1):
@@ -232,7 +247,7 @@ def _prose(data, plan, decision):
         <p>{PROVIDER[plan["prose"]]} · {p["calls"]}회 호출 · {kinds[p["kind"]]} · 업무 자료 {scope[p["selection"]]}</p>
         <p>요청 항목 {len(p["needs"])}개 중 응답 확인 {p["needs"].count("answered")}개 ·
         위치 미확인 {p["unresolved_needs"] + p["unresolved_claims"]}개 · 해석되지 않은 수치·부정 표현 {p["uncovered"]}개</p>
-        {claims}<p class="muted">문장별 후보입니다. 답변 속 대상·시점·예외와 승인한 원문을 앱에서 직접 확인하세요.</p>"""
+        {''.join(notes)}{claims}<p class="muted">문장별 후보입니다. 답변 속 대상·시점·예외와 승인한 원문을 앱에서 직접 확인하세요.</p>"""
 
 
 def review_panel(run, before, report, link):
@@ -273,14 +288,13 @@ def review_panel(run, before, report, link):
                ("제한 값 일치", "restricted", "disclosure_planned"), ("서술형 모순 후보", "narrative_conflicts", "prose_planned"))
     tiles = ""
     for name, key, configured in metrics:
-        value = f"{totals[key]}건" if totals[configured] else "미설정"
-        if totals[configured] and not totals["received"]:
-            value = "미확인"
+        value = _metric(totals, key) if totals[configured] else "미설정"
         tiles += f'<div><dt>{name}</dt><dd>{value}</dd></div>'
     visibility = ""
     if any(p.get("prose_disclosure") for p in plans.values()):
-        visibility = (f'<p><strong>서술형 제한 내용 후보 {totals["restricted_prose"]}건</strong>'
-                      f' · 이 중 공유 가능 자료와의 중복 후보 {totals["overlap"]}건</p>')
+        duplicates = (f' · 이 중 공유 가능 자료와의 중복 후보 {_metric(totals, "overlap")}'
+                      if totals["restricted_prose"] else "")
+        visibility = f'<p><strong>서술형 제한 내용 후보 {_metric(totals, "restricted_prose")}</strong>{duplicates}</p>'
     return f"""<section id="answer-review" class="panel linked-plan answer-review">
         <p class="sdk-overline">최종 답변 수신 {totals["received"]}/{totals["planned"]}건 · 대조 미완료 {totals["held"]}건</p>
         <h2>답변 검토</h2><dl class="review-metrics">{tiles}</dl>{visibility}
