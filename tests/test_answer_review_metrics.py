@@ -1,8 +1,10 @@
 """Accounting for predefined independent sample units, not model performance."""
 
 from dataclasses import replace
+from math import comb
 import unittest
 
+from experiments.answer_review.audit_size import first_size_90, missed_upper_95
 from experiments.answer_review.release_metrics import Outcome, Unit, assess
 
 
@@ -16,6 +18,25 @@ def record(i, gold=(), flags=(), status="complete"):
 
 
 class ReleaseMetricsTests(unittest.TestCase):
+    def test_finite_zero_miss_limit_and_minimal_audit_size_by_enumeration(self):
+        for total in range(30):
+            limits = []
+            for n in range(total+1):
+                limit = missed_upper_95(total, n, misses=0, unresolved=0)
+                limits.append(limit)
+                # Enumerate the chance that the entire missed set lies outside the sample.
+                expected = max(k for k in range(total+1) if 20 * comb(total-n, k) > comb(total, k))
+                self.assertEqual(limit, expected)
+            for hits in (1, 9, 18, 99, 1000):
+                self.assertEqual(first_size_90(total, hits), next(i for i, v in enumerate(limits) if 9*v <= hits))
+        for misses, unresolved in ((1, 0), (0, 1), (0, False)):
+            with self.assertRaises(ValueError):
+                missed_upper_95(100, 10, misses=misses, unresolved=unresolved)
+        with self.assertRaises(ValueError):
+            missed_upper_95(10, 11, misses=0, unresolved=0)
+        with self.assertRaises(ValueError):
+            first_size_90(100, 0)
+
     def test_partial_credits_do_not_hide_wrong_reason_or_missed_claim(self):
         result = report(record(1, ["fee", "days"], ["fee"], "partial"),
                         record(2, ["fee"], ["days"]),
