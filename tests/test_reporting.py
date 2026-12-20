@@ -98,6 +98,26 @@ class ReportingTests(unittest.TestCase):
         for key in ('session_id','observation_nonce','operation_id'):scoped['cases'][0]['request_scope'][key]=old['cases'][0]['request_scope'][key]
         self.assertEqual(compare_reports(old,scoped)['findings'][0]['status'],'not_comparable')
 
+    def test_only_build_metadata_can_change_without_changing_comparison_conditions(self):
+        old = report(status='FAIL', findings=[FINDING], request='request-old')
+        new = report()
+        old['frozen']['versions']['app_revision'] = 'rev-1'
+        new['frozen']['versions'] = {'app_version': 'app-2', 'app_revision': 'rev-2'}
+        before, after = deepcopy(old), deepcopy(new)
+        self.assertEqual(compare_reports(old, new)['findings'][0]['status'], 'not_reproduced_in_these_conditions')
+        self.assertEqual((old, new), (before, after))
+        for label in ('app_version', 'app_revision'):
+            for key in ('policy', 'accounts', 'conditions', 'manifest', 'versions'):
+                with self.subTest(label=label, key=key):
+                    left, right = deepcopy(old), deepcopy(new)
+                    left['frozen'][key] = {'scope': [{label: 'before'}]}
+                    right['frozen'][key] = {'scope': [{label: 'after'}]}
+                    result = compare_reports(left, right)
+                    self.assertEqual(result['findings'][0]['status'], 'not_comparable')
+                    self.assertTrue(result['condition_change_reasons'])
+        new['frozen']['extra_condition'] = None
+        self.assertIn('condition_changed:extra_condition', compare_reports(old, new)['condition_change_reasons'])
+
     def test_malformed_expected_policy_scope_digest_and_observation_are_rejected(self):
         for field,value in [('expectations',[{}]),('request_scope',{}),('observations',{'cache':{'raw_answer':'NESTED_SENTINEL'}})]:
             broken=report();broken['cases'][0][field]=value

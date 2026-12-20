@@ -92,6 +92,28 @@ class PolicyV2Tests(unittest.TestCase):
         with self.assertRaises(ContractError):
             page.lookup(dict(second, rules=tuple(second["rules"])))
 
+    def test_batch_distinguishes_optional_and_required_ids_and_never_retains_invalid_ids(self):
+        from redrag.core import contracts
+
+        rows = set()
+        policy = deepcopy(self.policy)
+        policy["catalog"]["documents"][0]["state"] = None
+        contracts._action_lookup(policy, _rows=rows)
+        self.assertIn(("#/$defs/maybeId", None), rows)
+        self.assertNotIn(("#/$defs/id", None), rows)
+        for value in (None, "", "a" * 257):
+            policy["policy_id"] = value
+            for _ in range(2):
+                with self.assertRaises(contracts.ContractError):
+                    contracts._action_lookup(policy, _rows=rows)
+                self.assertNotIn(("#/$defs/id", value), rows)
+                self.assertIsNone(contracts._batch_rows.get())
+        full = set(range(4096))
+        contracts._action_lookup(self.policy, _rows=full)
+        self.assertEqual(len(full), 4096)
+        with self.assertRaises(contracts.ContractError):
+            contracts._action_lookup(policy, _rows=full)
+
     def test_truth_table_preserves_allow_deny_unknown_and_shared_access(self):
         cases = (
             ("member-a", "shared:guide", "v1", "context_read", "ALLOW"),

@@ -316,13 +316,16 @@ def compare_reports(before,after):
     validate_report(before);validate_report(after)
     reasons=[]
     if any(before['source'][k]!=after['source'][k] for k in ('project_id','target_id','kind')):reasons.append('different_target_or_kind')
-    bf,af=deepcopy(before['frozen']),deepcopy(after['frozen'])
-    def without_app(value):
-        if type(value) is dict:return {k:without_app(v) for k,v in value.items() if k not in {'app_version','app_revision'}}
-        if type(value) is list:return [without_app(v) for v in value]
+    # These are read-only observations. Only the build in the version record
+    # may change. An account, policy key or case can itself be named app_version.
+    bf,af=before['frozen'],after['frozen']
+    def condition(frozen, key):
+        value = frozen.get(key)
+        if key == 'versions' and type(value) is dict:
+            return {k: v for k, v in value.items() if k not in {'app_version', 'app_revision'}}
         return value
     for key in sorted(set(bf)|set(af)):
-        if without_app(bf.get(key))!=without_app(af.get(key)):
+        if key not in bf or key not in af or condition(bf,key)!=condition(af,key):
             reasons.append({'policy':'policy_changed_or_relaxed','resources':'documents_or_versions_changed','profile':'observer_changed',
                             'question':'question_changed','conditions':'model_retrieval_cache_or_scenario_changed','baseline':'initial_state_unknown_or_changed',
                             'accounts':'account_changed','judge':'judge_changed'}.get(key,'condition_changed:'+key))

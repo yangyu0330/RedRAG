@@ -19,17 +19,22 @@ class ContractError(ValueError):
 
 _batch_rows = ContextVar("policy_rows", default=None)
 _row_types = frozenset(("#/$defs/document", "#/$defs/identity", "#/$defs/rule"))
+_id_types = frozenset(("#/$defs/id", "#/$defs/maybeId"))
 _validate_ref = Draft202012Validator.VALIDATORS["$ref"]
 
 
 def _policy_ref(validator, ref, instance, schema):
-    """Reuse positive structural checks on identical flat rows within one report page."""
+    """Reuse positive checks of identical identifiers and flat rows on one report page."""
     rows = _batch_rows.get()
-    if (rows is None or ref not in _row_types or type(instance) is not dict
-            or not all(type(k) is str and (v is None or type(v) is str) for k, v in instance.items())):
+    if rows is not None and ref in _id_types and (type(instance) is str or instance is None):
+        # A nullable identifier and a required identifier have different contracts.
+        key = (ref, instance)
+    elif (rows is not None and ref in _row_types and type(instance) is dict
+          and all(type(k) is str and (v is None or type(v) is str) for k, v in instance.items())):
+        key = (ref, frozenset(instance.items()))
+    else:
         yield from _validate_ref(validator, ref, instance, schema)
         return
-    key = (ref, frozenset(instance.items()))
     if key in rows:
         return
     valid = True
