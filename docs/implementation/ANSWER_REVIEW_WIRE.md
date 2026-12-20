@@ -4,6 +4,8 @@
 
 ## 구현과 제안의 경계
 
+아래는 초기 실험의 형식이다. 현재 제품은 [연결 SDK 계약](ANSWER_REVIEW_LINKED.md#전송과-재검사-계약)과 [검토 결과 v1](../../contracts/answer-review/result.v1.json), [정형 항목 v1](../../contracts/answer-review/field-result.v1.json)을 사용한다. 검토를 설정한 요청은 서명 도메인 v2로 검증한다. 이 문서의 preview 본문은 전송용으로 사용하지 않는다.
+
 [열별 공개 검토](ANSWER_REVIEW_DISCLOSURE.md)의 원본 참조와 후보는 기기 안에서만 확인한다. 아래 본문에 이 결과를 싣지 않는다.
 
 `redrag-field-result-preview-1`은 **기존 보고서에 넣기 전 정형 항목만을 위해 실험하는 내부 본문**이다. 로컬 시제품에서 본문을 만들고 닫힌 JSON 구조와 상태 일관성을 검사할 수 있다. 실제 서버의 라우트·서명·저장·계획 승인과 연결되지 않았다. [서술형 시제품](ANSWER_REVIEW_NARRATIVE.md)의 후보, 범용 `answer-review-draft-1`의 공개·인용 검토와 구별한다. 기존 서버는 이 형식을 받아들이지 않는다.

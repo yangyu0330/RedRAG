@@ -2,7 +2,7 @@
 
 2026-12-20 · [상용 서비스 P0](../P0_COMMERCIAL_READINESS.md)의 웹 연동 제안. 기존 [연결 SDK](SDK_HTTPS.md)와 [최종 답변 검토](ANSWER_PRIVACY.md)의 제품 동작은 그대로다.
 
-[고객 측 시제품](ANSWER_REVIEW_PILOT.md)은 구조화 자료의 메모리 동기화, 제한된 필드 비교와 재검사를 제공한다. [서술형 검토 경로](ANSWER_REVIEW_NARRATIVE.md)는 승인한 FAQ 구절과 실제 입력을 구분해 해석 후보를 제시한다. 웹 연동과 운영을 포함한 아래 계약은 추가 구현이 필요하다. [설계 검증 근거](../research/2026-12-20-commercial-p0.md)에서 실험 범위를 확인한다.
+[현재 웹 연결과 결과 계약](ANSWER_REVIEW_LINKED.md)은 구조화 자료 대조, 서술형 검토, 그룹별 공개 후보와 소유자 이력을 지원한다. 아래의 범용 초안에는 미구현인 대량 원본 권한 동기화, 기기 간 철회와 장기 운영까지 포함한다. 현재 전송 형식은 [검토 결과 v1](../../contracts/answer-review/result.v1.json)을 사용한다. [설계 검증 근거](../research/2026-12-20-commercial-p0.md)와 [API 재검증](../research/2026-12-20-astra-light.md)에서 각각의 실험 범위를 확인한다.
 
 [사용자 흐름과 예시](../ANSWER_REVIEW_DESIGN.md) · [설계에 사용한 실험](../research/2026-12-20-answer-evaluation.md) · [보고서 v1](REPORTS_CI.md)
 

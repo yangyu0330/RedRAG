@@ -150,7 +150,7 @@ RedRAG 계측 수집 경로는 `고객 프로세스의 호출/훅 → 고객 측
 
 ### 판정 축
 
-[자동 답변 검토 설계안](ANSWER_REVIEW_DESIGN.md)은 기존 설정을 유지하면서 보호 문장 등록이 필요 없는 별도 실행을 제안한다. 개발자가 승인한 업무 원본과 실제 입력을 구분한다. 운영 기준과 다른 답변의 원인을 자료·검색·생성·후처리 단계별로 좁히고 독립 권한 정책은 그대로 적용한다. [상용 서비스 P0](P0_COMMERCIAL_READINESS.md)에서 정한 일부 항목을 [로컬 시제품](implementation/ANSWER_REVIEW_PILOT.md)으로 검증했다. [웹 연동 계약과 수용 시험](implementation/ANSWER_REVIEW_CONTRACT.md)은 후속 구현 대상이다.
+[자동 답변 검토 설계](ANSWER_REVIEW_DESIGN.md)의 첫 [연결 SDK·웹 경로](implementation/ANSWER_REVIEW_LINKED.md)는 승인한 구조화 원본과 FAQ를 이용한다. 보호 문장 등록 없이 앱의 최종 답변을 실제 입력과 독립 원본에 각각 대조한다. 설정 지문과 결과를 요청에 묶고, 웹은 검토 분류와 소유자의 판단을 분리해서 저장한다. 원문·인용과 업무 값은 앱에서 확인한다. 공개가 제한된 정보와의 일치, 공개 자료와의 중복, 업무 기준과의 불일치와 문서 사용 위반은 각각 표시한다. 서술형 모델 후보는 권한 판정과 CI 종료 코드를 바꾸지 않는다. [상용 서비스 P0](P0_COMMERCIAL_READINESS.md)와 [확장 계약](implementation/ANSWER_REVIEW_CONTRACT.md)에 남은 운영·검증 조건을 기록한다.
 
 [FAQ 문장 검토](implementation/ANSWER_REVIEW_NARRATIVE.md)에서는 고객이 확인한 적용 범위 전체를 선택한 경우와 검색 결과 중 일부만 선택한 경우를 구분한다. 실제 모델 입력과 승인한 원본 후보에서 찾은 구절을 각각 대조한다. 모델의 의미 분류를 위반 확정이나 정상 기능 검증으로 사용하지 않는다.
 

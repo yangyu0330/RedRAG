@@ -2,7 +2,7 @@
 
 2026-12-20 · 제품 제안 · 기준 커밋 `1990c46` · [상용 P0 보완과 출시 판단](P0_COMMERCIAL_READINESS.md)
 
-[정형 답변 검토 시제품](implementation/ANSWER_REVIEW_PILOT.md)과 [서술형 FAQ 검토 시제품](implementation/ANSWER_REVIEW_NARRATIVE.md)은 고객 측 계산의 일부를 구현한다. 이 문서의 자동 웹 연동, 장문·여러 매체의 의미 검토와 상시 운영은 후속 범위다.
+[연결 SDK와 웹의 현재 지원 범위](implementation/ANSWER_REVIEW_LINKED.md)는 동기 Python 테스트 앱의 승인한 표·FAQ 대조, 검토 이력과 정형 항목 비교다. [Astra Light 재검증 결과](research/2026-12-20-astra-light.md)에서 실제 API와 공개 자료 실험을 구분한다. 아래 내용은 장문·여러 매체의 의미 검토와 상시 운영을 포함한 목표 설계다.
 
 **개발자는 어떤 자료를 신뢰하고 누가 어떤 정보를 볼 수 있는지 정한다. RedRAG는 실제 답변에서 검증할 내용을 찾아 그 기준과 대조한다.** 상품이 1만 개라도 가격, 환불 기한, 예외를 문장으로 다시 등록하지 않는다. 가격표가 이미 있으면 그 표를 연결한다.
 

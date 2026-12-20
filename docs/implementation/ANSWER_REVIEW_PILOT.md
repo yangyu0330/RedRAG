@@ -2,7 +2,7 @@
 
 [상용 P0 설계](../P0_COMMERCIAL_READINESS.md) · [작동 예제](../../examples/python/review_business_answer.py) · [SDK 코드](../../src/redrag/sdk/answer_review/) · [규모 실험](../research/2026-12-20-commercial-p0.md) · [웹 연동 계약](ANSWER_REVIEW_WIRE.md)
 
-`redrag.sdk.answer_review`는 **승인된 앱 응답 기록을 고객 프로세스에서 비교**하는 실험용 Python 모듈이다. 보호 문장, 별도 API 키, 서버 프로세스가 필요 없다. 기존 `redrag.sdk.init()`과 웹 판정에는 연결하지 않았다. 공개 여부나 문서 권한 위반을 판단하지 않는다.
+아래 단독 모드는 **승인된 앱 응답 기록을 고객 프로세스에서 비교**한다. 보호 문장, 별도 API 키, 서버 프로세스가 필요 없다. [연결 SDK와 웹](ANSWER_REVIEW_LINKED.md)에서는 같은 대조 결과를 요청에 묶어 보여 준다. 정형 항목의 일치 여부만으로 공개 여부나 문서 권한 위반을 판단하지 않는다.
 
 아래는 정형 수치의 정확성을 검토하는 경로다. 공개 제한이 있는 열은 [계정별 공개 검토](ANSWER_REVIEW_DISCLOSURE.md)를 따로 설정한다. 문장으로 된 FAQ는 [서술형 검토](ANSWER_REVIEW_NARRATIVE.md)에서 별도 로컬 모델을 선택할 수 있다.
 
