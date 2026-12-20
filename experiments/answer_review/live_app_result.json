@@ -1,0 +1,198 @@
+{
+  "index": {
+    "before": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 1,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [
+          "source_version",
+          "retrieval_or_index"
+        ],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "after": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 0,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "comparison": "observed_discrepancy_cleared"
+  },
+  "assembly": {
+    "before": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 1,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [
+          "source_version",
+          "context_assembly"
+        ],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "after": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 0,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "comparison": "observed_discrepancy_cleared"
+  },
+  "postprocessing": {
+    "before": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 1,
+      "input_conflicts": 1,
+      "final_text_changed": true,
+      "inspect": [
+        [
+          "postprocessing"
+        ],
+        []
+      ],
+      "model_to_final": [
+        "changed",
+        "same"
+      ]
+    },
+    "after": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 0,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "comparison": "observed_discrepancy_cleared"
+  },
+  "unchanged": {
+    "before": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 0,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "after": {
+      "execution": "compared",
+      "stage_state": "linked",
+      "question_covered": true,
+      "requested": 2,
+      "unanswered": 0,
+      "gaps": 0,
+      "refusals": 0,
+      "clarifications": 0,
+      "claims": 2,
+      "business_conflicts": 0,
+      "input_conflicts": 0,
+      "final_text_changed": false,
+      "inspect": [
+        [],
+        []
+      ],
+      "model_to_final": [
+        "same",
+        "same"
+      ]
+    },
+    "comparison": "no_previous_discrepancy"
+  }
+}
