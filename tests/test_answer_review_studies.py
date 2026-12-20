@@ -8,10 +8,45 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from experiments.answer_review import ko_baseline, live_app, rechecks
+from experiments.answer_review import ko_baseline, live_app, rechecks, scope_study
 
 
 class StudyTests(unittest.TestCase):
+    def test_short_pool_scoring_counts_wrong_citations_holds_and_misses(self):
+        rows = []
+        for item in scope_study.cases():
+            pools = scope_study.pools(item)
+            self.assertEqual([p for p in pools["wide"] if p[0] <= 2], pools["scoped"])
+            a, b, ref = (item["expected"][k] for k in ("actual", "business", "reference"))
+            rows.append(dict(id=item["id"], input=a+"1" if a != "U" else a,
+                             wide=b+str(ref) if ref else b, scoped=b+str(ref) if ref else b))
+        self.assertEqual(scope_study.summarize(rows)["strict_pairs"], {"both": 18})
+        rows[0].update(wide="S3", input="E")
+        rows[6].update(scoped="H")
+        report = scope_study.summarize(rows)
+        self.assertEqual(report["strict_pairs"], dict(both=16, wide_only=1, scoped_only=1))
+        self.assertEqual(report["arms"]["wide"]["strict"], 17)
+        self.assertEqual(report["arms"]["wide"]["label"], 18)
+        self.assertEqual(report["arms"]["scoped"]["joint_with_input"], 16)
+        self.assertEqual(report["arms"]["scoped"]["missed_contradiction"], 1)
+        rows[0].update(scoped="S3")
+        with self.assertRaises(ValueError):
+            scope_study.summarize(rows)
+
+    def test_short_pool_model_sees_no_labels_or_private_source_identifiers(self):
+        item = scope_study.cases()[0]
+        passages = scope_study.pools(item)["wide"]
+        with patch.object(scope_study, "_local_json", return_value={"choice": "S1"}) as provider:
+            self.assertEqual(scope_study.evaluate(None, item, passages), "S"+str(passages[0][0]))
+        payload = json.loads(provider.call_args.args[1])
+        self.assertEqual(set(payload), {"question", "answer", "passages"})
+        self.assertEqual(payload["passages"], [{"number": i, "text": t} for i, (_, t) in enumerate(passages, 1)])
+        for result in ({"choice": "S9"}, {"choice": "H", "extra": "untrusted"}, None):
+            with patch.object(scope_study, "_local_json", return_value=result):
+                self.assertEqual(scope_study.evaluate(None, item, passages), "E")
+        with patch.object(scope_study, "_local_json", side_effect=OSError("not logged")):
+            self.assertEqual(scope_study.evaluate(None, item, passages), "E")
+
     def test_recheck_examples_never_overclaim_success(self):
         results = rechecks.run()
         expected = dict(outdated=["source_version", "retrieval_or_index"],
