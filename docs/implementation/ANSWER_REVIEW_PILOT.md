@@ -95,6 +95,8 @@ uv pip install --python $python --require-hashes --no-deps -r "$run/requirements
 $wheel = Get-ChildItem "$run/dist/*.whl" | Select-Object -First 1 -ExpandProperty FullName
 uv pip install --python $python --no-deps $wheel
 & $python -I -X utf8 examples/python/review_business_answer.py
+& $python -I -X utf8 examples/python/review_disclosure.py
+& $python -I -X utf8 examples/python/review_faq_answer.py
 & $python -I -X utf8 experiments/answer_review/scale.py
 uv run --locked python -X utf8 -m unittest discover -s tests -p "test_answer_review*.py"
 ~~~
