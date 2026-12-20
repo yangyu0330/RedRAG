@@ -1,0 +1,50 @@
+{
+  "header": {
+    "format": "redrag-ko-adjudication-2",
+    "revision": "50146e458f0fe0c00b3f94f726bb948a61c7e443",
+    "model": "gpt-6.3-astra",
+    "effort": "low",
+    "baseline": "53f5336f112f55739675412a1f6b93319a413cc309df042a04159181ab182a98",
+    "split": "e5159e566f49a167650ea1ff5d28cb810b814d30b62d9987701e58a099453b4d",
+    "rules": "cb8ea5ddf970200518782584ff88509790178ab3fe5121f1f417045853b9159c",
+    "prompts": "067fca9c3ffa116d0cdef2952a6b7c5ba6983ec2156bc2548cf287ca5b2aa557"
+  },
+  "development": {
+    "original": {
+      "n": 265,
+      "tn": 118,
+      "tp": 125,
+      "fp": 21,
+      "fn": 1
+    },
+    "paired": {
+      "n": 265,
+      "tn": 122,
+      "tp": 125,
+      "fp": 17,
+      "removed_fp": 4,
+      "fn": 1
+    },
+    "screen": {
+      "n": 265,
+      "tn": 117,
+      "tp": 125,
+      "fp": 22,
+      "added_fp": 2,
+      "fn": 1,
+      "removed_fp": 1
+    },
+    "fresh": {
+      "n": 265,
+      "tn": 122,
+      "tp": 125,
+      "fp": 17,
+      "removed_fp": 4,
+      "fn": 1
+    }
+  },
+  "dev_sha256": "7dcfcb82e5599364f4aebbf5a3402c67e51c01f419901a8d2434d8b96f6d0812",
+  "policy": "Keep the original first pass. Demote only for an anchored, guarded equivalence with an independent clear challenge. No per-ID exceptions.",
+  "acceptance": "For both paired and fresh, on check and full: strictly fewer false positives, no lost original true positives, no unresolved cases.",
+  "scope": "Single passage answer grounding only. Do not suppress access or disclosure alerts."
+}
