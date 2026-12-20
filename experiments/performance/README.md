@@ -1,0 +1,100 @@
+# 성능과 판정 회귀 시험
+
+[측정 결과와 한계](../../docs/research/2026-12-21-performance.md) · [집계 원본](results.json)
+
+실제 고객의 계정이나 업무 문서를 입력하지 않는다. 프로그램은 현재 작업 디렉터리의 `src`와 `tests`를 먼저 불러온다. 같은 실행기를 이전 소스와 새 소스 양쪽에서 실행할 수 있다. 측정 중 다른 버전의 프로세스를 함께 띄우지 않는다. 비용이 드는 제공자를 호출하는 옵션은 이 디렉터리의 시험에 필요하지 않다.
+
+## 준비
+
+저장소 루트에서 Python 3.12와 잠금 파일의 패키지를 준비한다. PowerShell 예시다.
+
+~~~powershell
+uv sync --locked --python 3.12.10
+$root = (Get-Location).Path
+$python = Join-Path $root '.venv/Scripts/python.exe'
+$bench = Join-Path $root 'experiments/performance'
+$out = Join-Path $root ('.cache/replay-' + [guid]::NewGuid().ToString('N'))
+$old = Join-Path $out 'before'
+New-Item -ItemType Directory -Path $old | Out-Null
+git archive --format=tar --output="$out/before.tar" 73c9a32a64a976fd232870ceb48024de566315b1
+tar.exe -xf "$out/before.tar" -C $old
+~~~
+
+### 판정과 SDK 비용
+
+~~~powershell
+foreach ($path in @($old, $root)) {
+    Push-Location -LiteralPath $path
+    try {
+        & $python -X utf8 "$bench/access.py" --repeats 5
+        & $python -X utf8 "$bench/catalog.py" --iterations 150
+        & $python -X utf8 "$bench/korean.py" --repeats 30
+        & $python -X utf8 "$bench/korean.py" --repeats 200 --shared
+        & $python -X utf8 "$bench/quantities.py"
+    } finally {
+        Pop-Location
+    }
+}
+~~~
+
+- `access.py`는 같은 108조건을 반복한다. 반복 수는 시간 표본을 늘린다. 횟수 지표를 조건당 한 번으로 읽으려면 반복 수로 나눈다. 위반 근거를 계정·단계·문서·버전·조각·호출·규칙별로 비교한다. 서명한 SDK 관측과 서버 판정, 보고서 계산을 포함한다. 앱 모델의 HTTP 응답은 시험 대역이다.
+- `catalog.py`는 최초 요청과 같은 카탈로그를 다시 쓴 새 요청을 구분한다. 요청과 서명이 매번 달라지고, 선택하지 않은 원문을 바꾸면 완료 증거가 생기지 않아야 한다.
+- `korean.py`는 정답 사례·주입 오류·모호한 표현을 구분한다. `--shared`는 두 버전 모두 읽은 문장과 별칭만 대상으로 삼는다. `joint_us`는 새 SDK의 `review_with` 시간이다. 별도 호출과 전체 결과가 같은지도 확인한다.
+- `quantities.py`는 모델이 일부러 틀린 분류를 반환하게 만든 결정적 반례다. 모델의 실제 예측 정확도나 요금 자료로 사용하지 않는다.
+
+### 웹, PostgreSQL, 브라우저
+
+`REDRAG_TEST_DATABASE_URL`에 **별도 일회용** PostgreSQL의 연결 정보를 로컬에서 설정한다. 호스트는 `127.0.0.1` 또는 `::1`, 데이터베이스명은 `redrag_perf`여야 한다. 실행할 때마다 신규 합성 계정, 프로젝트, 승인과 기록을 남긴다. 운영 데이터베이스에는 연결하지 않는다.
+
+~~~powershell
+foreach ($path in @($old, $root)) {
+    Push-Location -LiteralPath $path
+    try {
+        & $python -X utf8 "$bench/workspace.py" --documents 32 --iterations 20
+        & $python -X utf8 "$bench/workspace.py" --documents 128 --iterations 20
+        & $python -X utf8 "$bench/workspace.py" --documents 32 --iterations 20 --independent --review
+    } finally {
+        Pop-Location
+    }
+}
+~~~
+
+기본 31건은 첫 기준 1건과 그 기준을 참조하는 재검사 30건이다. 기준은 다음 페이지에 있다. `--independent`는 동일한 목록 위에 매번 다른 권한 규칙을 승인한다. `--review`는 정상 계정의 응답에 정형 항목 두 개와 공개 검토를 추가한다. `--profile`은 시간 표본 외에 별도 조회를 한 번 분석한다. `execute_calls`는 Python에서 호출한 psycopg 연결의 `execute` 횟수다. 네트워크 왕복을 센 수치는 아니다.
+
+추가로 Playwright Python 1.66.1 및 그 버전의 Chromium을 사용할 수 있으면 아래 명령으로 실제 로컬 HTTPS의 지연 시간을 확인한다. 저장소에 설치된 패키지와 별도로 이미 준비한 Playwright를 사용한 예시다. 브라우저에서는 이 시험 서비스의 공개키만 지정해 자체 발급 인증서를 신뢰한다. 동시 조회는 한 합성 계정의 별도 연결이다.
+
+~~~powershell
+$runner = "import site,runpy; site.addsitedir('.venv/Lib/site-packages'); runpy.run_path('experiments/performance/workspace.py', run_name='__main__')"
+uv run --no-project --offline --python 3.12 --with playwright==1.66.1 python -X utf8 -c $runner --documents 32 --independent --review --iterations 20 --browser --readers 4
+~~~
+
+### 로컬 모델로 동일 응답 비교
+
+제공자 호출 없이 기존 응답을 채점할 수 있다. 새 응답이 필요하면 먼저 이 시험만 사용하는 로컬 서버를 준비한다. 모델은 Qwen3-8B, llama.cpp b12445, 별칭 `redrag-qwen3`이다. 127.0.0.1 전용, 추론 표시 끔, 컨텍스트 2,048, 병렬 처리 1, CPU 스레드 4개로 실행했다. 시험용 임시 키는 파일로만 넘긴다. 포트와 키 파일 경로는 각각 아래의 로컬 변수로 지정한다. 응답 파일은 새 경로에만 만들고 버전 관리에 넣지 않는다.
+
+~~~powershell
+foreach ($study in @('shop','office')) {
+    $data = Join-Path $out ($study + '.jsonl')
+    & $python -X utf8 "$bench/model_fields.py" $data --study $study --generate $localPort --local-key-file $keyFile
+    Push-Location -LiteralPath $old
+    try {
+        & $python -X utf8 "$bench/model_fields.py" $data --study $study
+    } finally {
+        Pop-Location
+    }
+}
+~~~
+
+같은 답변을 양쪽에 넣었는지는 `replies_sha256`으로 대조한다. 실행 환경에 따라 모델의 새 응답은 달라질 수 있다. `values_need_review`에는 전달한 값 두 개를 그대로 복원하지 못한 사례의 합성 식별자만 남긴다. 모델이 값을 바꿔 답했을 수도 있으므로 이 숫자를 판독 오류 수로 간주하지 않는다.
+
+서명된 SDK와 웹 연결 전체는 임시 HTTPS에서 별도로 검사한다. `REDRAG_TEST_DATABASE_URL`은 격리된 로컬 테스트 DB로 유지한다.
+
+~~~powershell
+& $python -X utf8 -m tests.acceptance.answer_review_https --local-port $localPort --local-key-file $keyFile
+~~~
+
+모델 서버가 없는 경우에는 두 옵션을 모두 생략하면 HTTP 대역을 사용한다. 외부 API로 자동 전환하지 않는다. [기존 공개 지문 시험](../../docs/research/2026-12-20-astra-alerts.md)의 두 공개 원본이 로컬에 있다면 저장된 판단의 후속 조건만 별도로 재생할 수 있다.
+
+~~~powershell
+& $python -X utf8 -m experiments.answer_review.alert_results --data .cache/ko-faithbench --replay
+~~~

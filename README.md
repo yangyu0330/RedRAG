@@ -16,6 +16,7 @@
 
 ## 먼저 읽기
 
+- [검사 속도와 판정 품질](docs/research/2026-12-21-performance.md)에서 검사 기록 30건의 조회 지연, 서명한 SDK 처리 시간, 한국어 금액·기간 판독과 실제 로컬 모델 시험을 구분해 확인할 수 있다. [재현 방법](experiments/performance/README.md)에는 외부 API가 필요 없는 회귀 시험과 대체 응답을 사용하는 범위가 담겨 있다.
 - [연결한 앱의 최종 답변 검토](docs/implementation/ANSWER_REVIEW_LINKED.md)에서 한 번 연결한 표나 FAQ와 사용자가 받는 답변을 대조한다. 웹에서 승인한 조건, 실제 모델 입력과의 관계, 공개 제한 후보, 소유자 검토 이력과 수정 전후 결과를 확인한다. 보호 문장을 하나씩 등록할 필요가 없다.
 - [정형 항목](docs/implementation/ANSWER_REVIEW_PILOT.md)과 [열별 공개 규칙](docs/implementation/ANSWER_REVIEW_DISCLOSURE.md)은 추가 모델 없이 동작한다. [서술형 FAQ](docs/implementation/ANSWER_REVIEW_NARRATIVE.md)는 기기 내 모델이나 명시적으로 허용한 OpenAI API를 사용한다. 원문 및 인용 위치는 앱에서 확인한다.
 - [Astra Light 오경보 분석과 재검증](docs/research/2026-12-20-astra-alerts.md)에서 한국어 공개 지문 1,062건의 결과와 [기존 오경보 88건의 대조표](docs/research/2026-12-20-alert-review-88.md)를 확인한다. 새 실행에서 오경보가 72건으로 줄었고 기존 오류 533건을 유지했다. [실제 웹 연결과 공개 범위 시험](docs/research/2026-12-20-astra-light.md)은 검사 대상과 기준이 다르다. [상용 출시 전 남은 조건](docs/P0_COMMERCIAL_READINESS.md)에 따라 서술형 판단은 직접 검토 후보로 제공한다.

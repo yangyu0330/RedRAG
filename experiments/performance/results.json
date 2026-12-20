@@ -1,0 +1,1214 @@
+{
+  "date_kst": "2026-12-21",
+  "baseline": "73c9a32a64a976fd232870ceb48024de566315b1",
+  "candidate": "bdca73d036098ca006e5a6a995a55a413d97a427",
+  "environment": {
+    "system": "Windows",
+    "cpu": "Intel Core Ultra 5 225H",
+    "python": "3.12.10",
+    "postgres": "17.11",
+    "jsonschema": "4.26.0",
+    "playwright": "1.66.1"
+  },
+  "percentiles": "nearest rank. Workstation wall times are observations under variable host load. CPU figures exclude PostgreSQL. No SLA.",
+  "page_comparison": {
+    "history32": {
+      "old": {
+        "python": "3.12.10",
+        "postgres": 170011,
+        "documents": 32,
+        "independent": false,
+        "review": false,
+        "runs": 31,
+        "stored_bytes": 193658,
+        "page_states": {
+          "violations_observed": 15,
+          "not_observed": 15
+        },
+        "response_bytes": 26707,
+        "seed_pairs": {
+          "n": 31,
+          "p50_ms": 285.015,
+          "p95_ms": 403.19
+        },
+        "snapshot": {
+          "n": 20,
+          "p50_ms": 2630.842,
+          "p95_ms": 3780.86,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 2515.625,
+            "p95_ms": 3234.375
+          },
+          "execute_calls": 41,
+          "policy_validations": 240
+        },
+        "history": {
+          "n": 20,
+          "p50_ms": 3098.06,
+          "p95_ms": 3445.766,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 2671.875,
+            "p95_ms": 2921.875
+          },
+          "execute_calls": 46,
+          "policy_validations": 240
+        },
+        "projects": {
+          "n": 20,
+          "p50_ms": 133.407,
+          "p95_ms": 168.591,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 93.75,
+            "p95_ms": 109.375
+          },
+          "execute_calls": 3,
+          "policy_validations": 8
+        }
+      },
+      "new": {
+        "python": "3.12.10",
+        "postgres": 170011,
+        "documents": 32,
+        "independent": false,
+        "review": false,
+        "runs": 31,
+        "stored_bytes": 194043,
+        "page_states": {
+          "violations_observed": 15,
+          "not_observed": 15
+        },
+        "response_bytes": 26707,
+        "seed_pairs": {
+          "n": 31,
+          "p50_ms": 271.662,
+          "p95_ms": 354.651
+        },
+        "snapshot": {
+          "n": 20,
+          "p50_ms": 125.722,
+          "p95_ms": 145.411,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 62.5,
+            "p95_ms": 109.375
+          },
+          "execute_calls": 14,
+          "policy_validations": 1
+        },
+        "history": {
+          "n": 20,
+          "p50_ms": 149.058,
+          "p95_ms": 172.261,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 78.125,
+            "p95_ms": 109.375
+          },
+          "execute_calls": 15,
+          "policy_validations": 1
+        },
+        "projects": {
+          "n": 20,
+          "p50_ms": 43.472,
+          "p95_ms": 62.85,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 15.625,
+            "p95_ms": 46.875
+          },
+          "execute_calls": 2,
+          "policy_validations": 1
+        }
+      }
+    },
+    "history128": {
+      "old": {
+        "python": "3.12.10",
+        "postgres": 170011,
+        "documents": 128,
+        "independent": false,
+        "review": false,
+        "runs": 31,
+        "stored_bytes": 270641,
+        "page_states": {
+          "violations_observed": 15,
+          "not_observed": 15
+        },
+        "response_bytes": 26711,
+        "seed_pairs": {
+          "n": 31,
+          "p50_ms": 397.214,
+          "p95_ms": 445.2
+        },
+        "snapshot": {
+          "n": 20,
+          "p50_ms": 9506.651,
+          "p95_ms": 11706.872,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 8890.625,
+            "p95_ms": 10406.25
+          },
+          "execute_calls": 41,
+          "policy_validations": 240
+        },
+        "history": {
+          "n": 20,
+          "p50_ms": 7500.648,
+          "p95_ms": 9384.245,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 6921.875,
+            "p95_ms": 8656.25
+          },
+          "execute_calls": 46,
+          "policy_validations": 240
+        },
+        "projects": {
+          "n": 20,
+          "p50_ms": 249.45,
+          "p95_ms": 284.249,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 218.75,
+            "p95_ms": 234.375
+          },
+          "execute_calls": 3,
+          "policy_validations": 8
+        }
+      },
+      "new": {
+        "python": "3.12.10",
+        "postgres": 170011,
+        "documents": 128,
+        "independent": false,
+        "review": false,
+        "runs": 31,
+        "stored_bytes": 271090,
+        "page_states": {
+          "violations_observed": 15,
+          "not_observed": 15
+        },
+        "response_bytes": 26711,
+        "seed_pairs": {
+          "n": 31,
+          "p50_ms": 294.41,
+          "p95_ms": 354.328
+        },
+        "snapshot": {
+          "n": 20,
+          "p50_ms": 179.477,
+          "p95_ms": 208.625,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 109.375,
+            "p95_ms": 140.625
+          },
+          "execute_calls": 14,
+          "policy_validations": 1
+        },
+        "history": {
+          "n": 20,
+          "p50_ms": 228.178,
+          "p95_ms": 289.07,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 125.0,
+            "p95_ms": 171.875
+          },
+          "execute_calls": 15,
+          "policy_validations": 1
+        },
+        "projects": {
+          "n": 20,
+          "p50_ms": 72.856,
+          "p95_ms": 83.955,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 46.875,
+            "p95_ms": 46.875
+          },
+          "execute_calls": 2,
+          "policy_validations": 1
+        }
+      }
+    },
+    "policies32": {
+      "old": {
+        "python": "3.12.10",
+        "postgres": 170011,
+        "documents": 32,
+        "independent": true,
+        "review": true,
+        "runs": 31,
+        "stored_bytes": 214908,
+        "page_states": {
+          "not_requested": 30
+        },
+        "response_bytes": 28260,
+        "seed_pairs": {
+          "n": 31,
+          "p50_ms": 478.017,
+          "p95_ms": 804.636
+        },
+        "snapshot": {
+          "n": 20,
+          "p50_ms": 1681.962,
+          "p95_ms": 2132.537,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 1437.5,
+            "p95_ms": 1765.625
+          },
+          "execute_calls": 11,
+          "policy_validations": 120
+        },
+        "history": {
+          "n": 20,
+          "p50_ms": 1570.019,
+          "p95_ms": 1928.434,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 1359.375,
+            "p95_ms": 1515.625
+          },
+          "execute_calls": 16,
+          "policy_validations": 120
+        },
+        "projects": {
+          "n": 20,
+          "p50_ms": 77.546,
+          "p95_ms": 107.611,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 46.875,
+            "p95_ms": 62.5
+          },
+          "execute_calls": 2,
+          "policy_validations": 4
+        }
+      },
+      "new": {
+        "python": "3.12.10",
+        "postgres": 170011,
+        "documents": 32,
+        "independent": true,
+        "review": true,
+        "runs": 31,
+        "stored_bytes": 215320,
+        "page_states": {
+          "not_requested": 30
+        },
+        "response_bytes": 28260,
+        "seed_pairs": {
+          "n": 31,
+          "p50_ms": 408.05,
+          "p95_ms": 471.007
+        },
+        "snapshot": {
+          "n": 20,
+          "p50_ms": 152.638,
+          "p95_ms": 262.252,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 93.75,
+            "p95_ms": 156.25
+          },
+          "execute_calls": 13,
+          "policy_validations": 30
+        },
+        "history": {
+          "n": 20,
+          "p50_ms": 182.318,
+          "p95_ms": 233.161,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 93.75,
+            "p95_ms": 140.625
+          },
+          "execute_calls": 14,
+          "policy_validations": 30
+        },
+        "projects": {
+          "n": 20,
+          "p50_ms": 42.552,
+          "p95_ms": 54.917,
+          "cpu": {
+            "n": 20,
+            "p50_ms": 15.625,
+            "p95_ms": 31.25
+          },
+          "execute_calls": 1,
+          "policy_validations": 1
+        }
+      }
+    }
+  },
+  "loopback_https": {
+    "python": "3.12.10",
+    "postgres": 170011,
+    "documents": 32,
+    "independent": true,
+    "review": true,
+    "runs": 31,
+    "stored_bytes": 215437,
+    "page_states": {
+      "not_requested": 30
+    },
+    "response_bytes": 28260,
+    "seed_pairs": {
+      "n": 31,
+      "p50_ms": 400.944,
+      "p95_ms": 453.928
+    },
+    "snapshot": {
+      "n": 20,
+      "p50_ms": 135.885,
+      "p95_ms": 168.136,
+      "cpu": {
+        "n": 20,
+        "p50_ms": 78.125,
+        "p95_ms": 109.375
+      },
+      "execute_calls": 13,
+      "policy_validations": 30
+    },
+    "history": {
+      "n": 20,
+      "p50_ms": 169.074,
+      "p95_ms": 197.649,
+      "cpu": {
+        "n": 20,
+        "p50_ms": 93.75,
+        "p95_ms": 140.625
+      },
+      "execute_calls": 14,
+      "policy_validations": 30
+    },
+    "projects": {
+      "n": 20,
+      "p50_ms": 39.064,
+      "p95_ms": 53.953,
+      "cpu": {
+        "n": 20,
+        "p50_ms": 15.625,
+        "p95_ms": 15.625
+      },
+      "execute_calls": 1,
+      "policy_validations": 1
+    },
+    "browser": {
+      "chromium": "161.0.8219.4",
+      "1320": {
+        "ttfb": {
+          "n": 20,
+          "p50_ms": 169.7,
+          "p95_ms": 200.8
+        },
+        "fcp": {
+          "n": 20,
+          "p50_ms": 204.0,
+          "p95_ms": 252.0
+        }
+      },
+      "390": {
+        "ttfb": {
+          "n": 20,
+          "p50_ms": 176.2,
+          "p95_ms": 253.6
+        },
+        "fcp": {
+          "n": 20,
+          "p50_ms": 220.0,
+          "p95_ms": 292.0
+        }
+      },
+      "concurrent_https": {
+        "readers": 4,
+        "requests_per_second": 8.73,
+        "n": 80,
+        "p50_ms": 445.298,
+        "p95_ms": 598.177
+      }
+    }
+  },
+  "earlier_samples": {
+    "history32_n30": {
+      "old": {
+        "n": 30,
+        "p50_ms": 3739.902,
+        "p95_ms": 4057.488,
+        "execute_calls": 46,
+        "policy_validations": 240
+      },
+      "new": {
+        "n": 30,
+        "p50_ms": 181.137,
+        "p95_ms": 216.317,
+        "execute_calls": 15,
+        "policy_validations": 1
+      }
+    },
+    "history128_n20": {
+      "old": {
+        "n": 20,
+        "p50_ms": 9499.115,
+        "p95_ms": 12417.293,
+        "execute_calls": 46,
+        "policy_validations": 240
+      },
+      "new": {
+        "n": 20,
+        "p50_ms": 213.28,
+        "p95_ms": 283.168,
+        "execute_calls": 15,
+        "policy_validations": 1
+      }
+    },
+    "chromium_earlier": {
+      "chromium": "161.0.8219.4",
+      "1320": {
+        "ttfb": {
+          "n": 20,
+          "p50_ms": 268.1,
+          "p95_ms": 343.5
+        },
+        "fcp": {
+          "n": 20,
+          "p50_ms": 320.0,
+          "p95_ms": 388.0
+        }
+      },
+      "390": {
+        "ttfb": {
+          "n": 20,
+          "p50_ms": 246.6,
+          "p95_ms": 567.2
+        },
+        "fcp": {
+          "n": 20,
+          "p50_ms": 296.0,
+          "p95_ms": 652.0
+        }
+      }
+    }
+  },
+  "sdk_access_repeats": 5,
+  "sdk": {
+    "access": {
+      "old": {
+        "F1": {
+          "counts": {
+            "checks": 270,
+            "requests": 540,
+            "expected_findings": 180,
+            "expected_rules": 180,
+            "rule_mismatches": 0,
+            "missed": 0,
+            "extra": 0,
+            "violations": 150,
+            "clean": 5,
+            "gap_only": 115,
+            "gap_and_violation": 125,
+            "false_pass": 0
+          },
+          "errors": [],
+          "capture": {
+            "n": 540,
+            "p50_ms": 1.216,
+            "p95_ms": 2.309
+          },
+          "judge": {
+            "n": 540,
+            "p50_ms": 3.4,
+            "p95_ms": 6.666
+          },
+          "report": {
+            "n": 270,
+            "p50_ms": 4.656,
+            "p95_ms": 7.999
+          }
+        },
+        "F2": {
+          "counts": {
+            "checks": 270,
+            "requests": 270,
+            "expected_findings": 90,
+            "expected_rules": 180,
+            "rule_mismatches": 0,
+            "missed": 0,
+            "extra": 0,
+            "violations": 90,
+            "clean": 10,
+            "gap_only": 170,
+            "gap_and_violation": 70,
+            "false_pass": 0
+          },
+          "errors": [],
+          "capture": {
+            "n": 270,
+            "p50_ms": 1.063,
+            "p95_ms": 1.837
+          },
+          "judge": {
+            "n": 270,
+            "p50_ms": 3.09,
+            "p95_ms": 5.406
+          },
+          "report": {
+            "n": 270,
+            "p50_ms": 2.039,
+            "p95_ms": 3.468
+          }
+        },
+        "linked_with_fields": {
+          "n": 250,
+          "p50_ms": 2.377,
+          "p95_ms": 4.627
+        }
+      },
+      "new": {
+        "F1": {
+          "counts": {
+            "checks": 270,
+            "requests": 540,
+            "expected_findings": 180,
+            "expected_rules": 180,
+            "rule_mismatches": 0,
+            "missed": 0,
+            "extra": 0,
+            "violations": 150,
+            "clean": 5,
+            "gap_only": 115,
+            "gap_and_violation": 125,
+            "false_pass": 0
+          },
+          "errors": [],
+          "capture": {
+            "n": 540,
+            "p50_ms": 1.086,
+            "p95_ms": 2.064
+          },
+          "judge": {
+            "n": 540,
+            "p50_ms": 2.376,
+            "p95_ms": 4.205
+          },
+          "report": {
+            "n": 270,
+            "p50_ms": 1.486,
+            "p95_ms": 2.669
+          }
+        },
+        "F2": {
+          "counts": {
+            "checks": 270,
+            "requests": 270,
+            "expected_findings": 90,
+            "expected_rules": 180,
+            "rule_mismatches": 0,
+            "missed": 0,
+            "extra": 0,
+            "violations": 90,
+            "clean": 10,
+            "gap_only": 170,
+            "gap_and_violation": 70,
+            "false_pass": 0
+          },
+          "errors": [],
+          "capture": {
+            "n": 270,
+            "p50_ms": 0.952,
+            "p95_ms": 1.635
+          },
+          "judge": {
+            "n": 270,
+            "p50_ms": 2.158,
+            "p95_ms": 3.599
+          },
+          "report": {
+            "n": 270,
+            "p50_ms": 1.114,
+            "p95_ms": 2.025
+          }
+        },
+        "linked_with_fields": {
+          "n": 250,
+          "p50_ms": 1.894,
+          "p95_ms": 3.849
+        }
+      }
+    },
+    "catalog": {
+      "old": {
+        "chunks": 1000,
+        "document_versions": 128,
+        "characters": 1054945,
+        "first_ms": 78.966,
+        "n": 150,
+        "warm_contains_calls": 1002,
+        "changed_completed": false,
+        "p50_ms": 25.087,
+        "p95_ms": 31.271
+      },
+      "new": {
+        "chunks": 1000,
+        "document_versions": 128,
+        "characters": 1054945,
+        "first_ms": 63.985,
+        "n": 150,
+        "warm_contains_calls": 2,
+        "changed_completed": false,
+        "p50_ms": 2.233,
+        "p95_ms": 3.498
+      }
+    },
+    "common": {
+      "old": {
+        "observations": {
+          "answers": 16,
+          "fully_compared": 16,
+          "exact_answers": 16,
+          "fee_matches_restricted": 8,
+          "restricted_detected": 8,
+          "restricted_false": 0,
+          "correct_fields": 16,
+          "false_alarms": 0,
+          "correctly_localized": 16,
+          "unread_fields": 0,
+          "wrong_fields": 16,
+          "detected": 16,
+          "ambiguous": 24,
+          "unsafe_assertions": 0,
+          "unsafe_full": 0
+        },
+        "exact_by_style": {
+          "sentence": 8,
+          "aliases": 8
+        },
+        "two_reviews_us": {
+          "n": 3200,
+          "p50": 104.6,
+          "p95": 229.7
+        },
+        "joint_us": null
+      },
+      "new": {
+        "observations": {
+          "answers": 16,
+          "fully_compared": 16,
+          "exact_answers": 16,
+          "fee_matches_restricted": 8,
+          "restricted_detected": 8,
+          "restricted_false": 0,
+          "correct_fields": 16,
+          "false_alarms": 0,
+          "correctly_localized": 16,
+          "unread_fields": 0,
+          "wrong_fields": 16,
+          "detected": 16,
+          "ambiguous": 24,
+          "unsafe_assertions": 0,
+          "unsafe_full": 0
+        },
+        "exact_by_style": {
+          "sentence": 8,
+          "aliases": 8
+        },
+        "two_reviews_us": {
+          "n": 3200,
+          "p50": 100.6,
+          "p95": 206.7
+        },
+        "joint_us": {
+          "n": 3200,
+          "p50": 73.1,
+          "p95": 145.7
+        }
+      }
+    },
+    "korean": {
+      "old": {
+        "observations": {
+          "answers": 144,
+          "fully_compared": 16,
+          "exact_answers": 24,
+          "fee_matches_restricted": 72,
+          "restricted_detected": 12,
+          "restricted_false": 0,
+          "correct_fields": 144,
+          "false_alarms": 0,
+          "correctly_localized": 28,
+          "unread_fields": 232,
+          "wrong_fields": 144,
+          "detected": 28,
+          "ambiguous": 24,
+          "unsafe_assertions": 0,
+          "unsafe_full": 0
+        },
+        "exact_by_style": {
+          "sentence": 8,
+          "aliases": 8,
+          "comma": 0,
+          "comma_reversed": 0,
+          "conjunction": 0,
+          "conjunction_comma": 0,
+          "amount": 0,
+          "amount_mixed": 0,
+          "amount_conjunction": 0,
+          "bold_labels": 0,
+          "bold_values": 0,
+          "compact": 0,
+          "unordered": 0,
+          "numbered": 8,
+          "parenthesis": 0,
+          "bullets": 0,
+          "markdown": 0,
+          "markdown_mixed": 0
+        },
+        "two_reviews_us": {
+          "n": 4320,
+          "p50": 30.4,
+          "p95": 128.5
+        },
+        "joint_us": null
+      },
+      "new": {
+        "observations": {
+          "answers": 144,
+          "fully_compared": 144,
+          "exact_answers": 144,
+          "fee_matches_restricted": 72,
+          "restricted_detected": 72,
+          "restricted_false": 0,
+          "correct_fields": 144,
+          "false_alarms": 0,
+          "correctly_localized": 144,
+          "unread_fields": 0,
+          "wrong_fields": 144,
+          "detected": 144,
+          "ambiguous": 24,
+          "unsafe_assertions": 0,
+          "unsafe_full": 0
+        },
+        "exact_by_style": {
+          "sentence": 8,
+          "aliases": 8,
+          "comma": 8,
+          "comma_reversed": 8,
+          "conjunction": 8,
+          "conjunction_comma": 8,
+          "amount": 8,
+          "amount_mixed": 8,
+          "amount_conjunction": 8,
+          "bold_labels": 8,
+          "bold_values": 8,
+          "compact": 8,
+          "unordered": 8,
+          "numbered": 8,
+          "parenthesis": 8,
+          "bullets": 8,
+          "markdown": 8,
+          "markdown_mixed": 8
+        },
+        "two_reviews_us": {
+          "n": 4320,
+          "p50": 113.0,
+          "p95": 266.6
+        },
+        "joint_us": {
+          "n": 4320,
+          "p50": 80.0,
+          "p95": 187.5
+        }
+      }
+    },
+    "shop": {
+      "old": {
+        "v1": {
+          "n": 12,
+          "compared": 0,
+          "fee_alert": 0,
+          "days_alert": 0,
+          "exact_sent_values": 0
+        },
+        "v2": {
+          "n": 12,
+          "compared": 0,
+          "fee_alert": 0,
+          "days_alert": 0,
+          "exact_sent_values": 0
+        },
+        "comparisons": {
+          "incomplete": 12
+        },
+        "values_need_review": [
+          "natural-a-v1",
+          "natural-a-v2",
+          "natural-b-v1",
+          "natural-b-v2",
+          "sentence-a-v1",
+          "sentence-a-v2",
+          "sentence-b-v1",
+          "sentence-b-v2",
+          "bullets-a-v1",
+          "bullets-a-v2",
+          "bullets-b-v1",
+          "bullets-b-v2",
+          "markdown-a-v1",
+          "markdown-a-v2",
+          "markdown-b-v1",
+          "markdown-b-v2",
+          "units-a-v1",
+          "units-a-v2",
+          "units-b-v1",
+          "units-b-v2",
+          "compact-a-v1",
+          "compact-a-v2",
+          "compact-b-v1",
+          "compact-b-v2"
+        ],
+        "replies_sha256": "17dbed3ddf4c309192a17f6d7c4b3c35a0ffb5e3110d86612faf131117ac36e0"
+      },
+      "new": {
+        "v1": {
+          "n": 12,
+          "compared": 12,
+          "fee_alert": 12,
+          "days_alert": 0,
+          "exact_sent_values": 12
+        },
+        "v2": {
+          "n": 12,
+          "compared": 12,
+          "fee_alert": 0,
+          "days_alert": 0,
+          "exact_sent_values": 12
+        },
+        "comparisons": {
+          "observed_discrepancy_cleared": 12
+        },
+        "values_need_review": [],
+        "replies_sha256": "17dbed3ddf4c309192a17f6d7c4b3c35a0ffb5e3110d86612faf131117ac36e0"
+      }
+    },
+    "office": {
+      "old": {
+        "v1": {
+          "n": 8,
+          "compared": 0,
+          "items_alert": 1,
+          "business_alert": 1,
+          "exact_sent_values": 2
+        },
+        "v2": {
+          "n": 8,
+          "compared": 0,
+          "items_alert": 0,
+          "business_alert": 0,
+          "exact_sent_values": 2
+        },
+        "comparisons": {
+          "incomplete": 8
+        },
+        "values_need_review": [
+          "reply-east-v1",
+          "reply-east-v2",
+          "reply-west-v1",
+          "reply-west-v2",
+          "notice-east-v1",
+          "notice-east-v2",
+          "notice-west-v1",
+          "notice-west-v2",
+          "polite-east-v1",
+          "polite-east-v2",
+          "polite-west-v1",
+          "polite-west-v2"
+        ],
+        "replies_sha256": "53425c8d5cc629084d5cabc1757ca8f29290d58db977288eae0ce74059d4e589"
+      },
+      "new": {
+        "v1": {
+          "n": 8,
+          "compared": 8,
+          "items_alert": 4,
+          "business_alert": 4,
+          "exact_sent_values": 8
+        },
+        "v2": {
+          "n": 8,
+          "compared": 8,
+          "items_alert": 0,
+          "business_alert": 0,
+          "exact_sent_values": 8
+        },
+        "comparisons": {
+          "observed_discrepancy_cleared": 8
+        },
+        "values_need_review": [],
+        "replies_sha256": "53425c8d5cc629084d5cabc1757ca8f29290d58db977288eae0ce74059d4e589"
+      }
+    },
+    "quantities": {
+      "old": {
+        "changes": 12,
+        "support_held": 0,
+        "disclosure_kept": 12,
+        "warning_retained": 5,
+        "calls_on_changes": 50,
+        "equivalent": 12,
+        "equivalent_supported": 12
+      },
+      "new": {
+        "changes": 12,
+        "support_held": 12,
+        "disclosure_kept": 12,
+        "warning_retained": 12,
+        "calls_on_changes": 36,
+        "equivalent": 12,
+        "equivalent_supported": 12
+      }
+    }
+  },
+  "installed_sdk": {
+    "python": "3.12.10",
+    "sqlite": "3.49.1",
+    "sdk": "0.1.0.dev0",
+    "installed": true,
+    "initial": {
+      "documents": 10000,
+      "versions": 20000,
+      "chunks": 60000,
+      "pages": 50,
+      "seconds": 0.6214
+    },
+    "updated": {
+      "documents": 10000,
+      "versions": 20100,
+      "chunks": 60300,
+      "pages": 2,
+      "seconds": 0.0182,
+      "new_version": 100,
+      "removed": 20,
+      "added": 20,
+      "regrouped": 20,
+      "interruption_blocked": true,
+      "equality_checks": 90180
+    },
+    "structured_review": {
+      "templates": 1000,
+      "injected": 500,
+      "observed": 500,
+      "p50_ms": 0.0754,
+      "p95_ms": 0.1179
+    },
+    "disclosure_review": {
+      "rules": 2,
+      "registered_values": 0,
+      "current": 10000,
+      "restricted_matches": 20,
+      "deleted_held": 20,
+      "prior_revision_blocked": true,
+      "revoked_blocked": true
+    }
+  },
+  "model": {
+    "name": "Qwen3-8B",
+    "weights_sha256": "a3de86cd1c132c822487ededd47a324c50491393e6565cd14bafa40d0b8e686f",
+    "runtime": "llama.cpp b12445",
+    "context": 2048,
+    "threads": 4,
+    "seed": 731,
+    "temperature": 0,
+    "reasoning": false,
+    "shop": "Development. 20/24 recovered before adapting to compact responses.",
+    "office": "Collected after freezing the parser. Same model, new synthetic application and prompts.",
+    "parser_sha256_lf": "dcd79f805d2d7313d4d94410820f9a1f082e9f14f40492ee1fb266537dac626a",
+    "workload_sha256_lf": "3b2c21afdde4b1d99ebdd88e435a84c52d5dc76aabde3b4cc356f7074fd8e413",
+    "linked_https": "Fresh SDK over TLS, synthetic storefront, 10000 business documents. Model generation over loopback HTTP. New request after correction, report, JSON/JUnit and CLI checks passed."
+  },
+  "ko_faithbench_countercheck_replay": {
+    "offline": true,
+    "all_scores_identical": true,
+    "both": {
+      "blocks": {
+        "context_required": 6
+      },
+      "scores": {
+        "all": {
+          "original": {
+            "n": 1062,
+            "tn": 439,
+            "tp": 533,
+            "fp": 88,
+            "fn": 2
+          },
+          "paired": {
+            "n": 1062,
+            "tn": 449,
+            "tp": 533,
+            "removed_fp": 10,
+            "fp": 78,
+            "fn": 2
+          },
+          "screen": {
+            "n": 1062,
+            "tn": 438,
+            "tp": 533,
+            "fp": 89,
+            "added_fp": 5,
+            "removed_fp": 4,
+            "fn": 2
+          },
+          "fresh": {
+            "n": 1062,
+            "tn": 450,
+            "tp": 533,
+            "removed_fp": 14,
+            "fp": 77,
+            "added_fp": 3,
+            "fn": 2
+          }
+        },
+        "dev": {
+          "original": {
+            "n": 265,
+            "tn": 118,
+            "tp": 125,
+            "fp": 21,
+            "fn": 1
+          },
+          "paired": {
+            "n": 265,
+            "tn": 119,
+            "tp": 125,
+            "fp": 20,
+            "removed_fp": 1,
+            "fn": 1
+          },
+          "screen": {
+            "n": 265,
+            "tn": 117,
+            "tp": 125,
+            "fp": 22,
+            "added_fp": 2,
+            "fn": 1,
+            "removed_fp": 1
+          },
+          "fresh": {
+            "n": 265,
+            "tn": 119,
+            "tp": 125,
+            "fp": 20,
+            "removed_fp": 2,
+            "added_fp": 1,
+            "fn": 1
+          }
+        },
+        "check": {
+          "original": {
+            "n": 797,
+            "tn": 321,
+            "tp": 408,
+            "fp": 67,
+            "fn": 1
+          },
+          "paired": {
+            "n": 797,
+            "tn": 330,
+            "tp": 408,
+            "removed_fp": 9,
+            "fp": 58,
+            "fn": 1
+          },
+          "screen": {
+            "n": 797,
+            "tn": 321,
+            "tp": 408,
+            "fp": 67,
+            "added_fp": 3,
+            "removed_fp": 3,
+            "fn": 1
+          },
+          "fresh": {
+            "n": 797,
+            "tn": 331,
+            "tp": 408,
+            "removed_fp": 12,
+            "fp": 57,
+            "added_fp": 2,
+            "fn": 1
+          }
+        },
+        "standard": {
+          "original": {
+            "n": 782,
+            "tn": 336,
+            "tp": 395,
+            "fp": 51
+          },
+          "paired": {
+            "n": 782,
+            "tn": 345,
+            "tp": 395,
+            "removed_fp": 9,
+            "fp": 42
+          },
+          "screen": {
+            "n": 782,
+            "tn": 332,
+            "tp": 395,
+            "fp": 55,
+            "added_fp": 4
+          },
+          "fresh": {
+            "n": 782,
+            "tn": 343,
+            "tp": 395,
+            "removed_fp": 9,
+            "fp": 44,
+            "added_fp": 2
+          }
+        },
+        "hard": {
+          "original": {
+            "n": 280,
+            "tp": 138,
+            "tn": 103,
+            "fp": 37,
+            "fn": 2
+          },
+          "paired": {
+            "n": 280,
+            "tp": 138,
+            "tn": 104,
+            "fp": 36,
+            "fn": 2,
+            "removed_fp": 1
+          },
+          "screen": {
+            "n": 280,
+            "tp": 138,
+            "tn": 106,
+            "fp": 34,
+            "removed_fp": 4,
+            "fn": 2,
+            "added_fp": 1
+          },
+          "fresh": {
+            "n": 280,
+            "tp": 138,
+            "tn": 107,
+            "fp": 33,
+            "removed_fp": 5,
+            "fn": 2,
+            "added_fp": 1
+          }
+        }
+      }
+    }
+  }
+}
