@@ -1,0 +1,174 @@
+"""Single-answer business review, wholly local and independent of access decisions."""
+
+from dataclasses import replace
+from datetime import date
+import json
+import unittest
+
+from redrag.sdk.answer_review import (
+    Answer, Document, Excerpt, Field, Manifest, Page, Part, ReferenceBook, Reviewer, Run, Stages,
+)
+from redrag.sdk.ledger import LocalError
+
+
+FIELDS = (Field("fee", "배송비", "KRW", ("배송 요금",)), Field("return_days", "반품 기한", "calendar_days"))
+RUN = Run("shop", "rules", 1, "request", "first", "buildA", "sku", date(2026, 3, 1), "reader", "conditions")
+QUESTION = "배송비와 반품 기한은?"
+VALID = "배송비는 3,000원입니다. 반품 기한은 14일입니다."
+BAD = "배송비는 2,000원입니다. 반품 기한은 2주입니다."
+FEE = Excerpt(("terms", "v2", "fee"), "sku", "배송비: 3,000원")
+DAYS = Excerpt(("terms", "v2", "days"), "sku", "반품기한: 14일")
+OLD = Excerpt(("terms", "v1", "fee"), "sku", "배송비: 2000원")
+STAGES = Stages(RUN, (FEE, DAYS), (FEE.ref, DAYS.ref), VALID, False)
+DOC = Document("terms", "general", (
+    Part("v2", "fee", "sku", "fee", 3000, date(2026, 1, 1), None),
+    Part("v2", "days", "sku", "return_days", 14, date(2026, 1, 1), None),
+))
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.book = ReferenceBook(project="shop", collection="rules", groups=("general",))
+        self.addCleanup(self.book.close)
+        self.book.sync(Manifest(1, None, 1, 1, 1, 1, 2), [Page(1, (DOC,))])
+        self.reviewer = Reviewer(self.book, FIELDS)
+
+    def check(self, final=BAD, question=QUESTION, stages=STAGES, run=RUN, state="returned"):
+        return self.reviewer.review(Answer(run, question, final, stages, state))
+
+    def test_mixed_values_and_exact_local_range(self):
+        result = self.check()
+        self.assertEqual(result.execution, "compared")
+        fee, days = result.findings
+        self.assertEqual((fee.business, days.business), ("contradicted", "supported"))
+        self.assertEqual(fee.inspect, ("postprocessing",))
+        self.assertEqual((fee.model_business, fee.model_to_final), ("supported", "changed"))
+        self.assertEqual((days.model_business, days.model_to_final), ("supported", "same"))
+        self.assertEqual(days.claim.value, 14)
+        self.assertEqual(BAD[days.claim.start:days.claim.end], "반품 기한은 2주입니다.")
+        self.assertEqual(fee.reference.refs, (FEE.ref,))
+        self.assertEqual(result.counts()["input_conflicts"], 1)
+        self.assertEqual(self.check(VALID).counts()["business_conflicts"], 0)
+
+    def test_reference_and_sent_evidence_are_independent(self):
+        for retrieved, expected in [((OLD.ref,), "retrieval_or_index"), ((FEE.ref,), "context_assembly")]:
+            stages = replace(STAGES, sent=(OLD, DAYS), retrieved=retrieved, generated=BAD)
+            item = self.check(stages=stages).findings[0]
+            self.assertEqual(item.actual_input, "supported")
+            self.assertEqual(item.business, "contradicted")
+            self.assertEqual(item.inspect, ("source_version", expected))
+            self.assertEqual(item.input_refs, (OLD.ref,))
+        self.assertEqual(self.check(stages=replace(STAGES, generated=BAD)).findings[0].inspect, ("generation",))
+        self.assertEqual(self.check(stages=replace(STAGES, generated=None)).findings[0].inspect,
+                         ("generation_or_postprocessing",))
+
+    def test_missing_input_conflicting_inputs_cache_and_wrong_attempt(self):
+        for stage, status in [
+            (None, "unobserved"),
+            (replace(STAGES, run=replace(RUN, attempt="other")), "unobserved"),
+            (replace(STAGES, cache_hit=True), "unobserved"),
+            (replace(STAGES, sent=None), "unobserved"),
+            (replace(STAGES, sent=()), "insufficient"),
+            (replace(STAGES, sent=(OLD, FEE)), "source_conflict"),
+            (replace(STAGES, sent=(replace(FEE, entity="other"),)), "insufficient"),
+            (replace(STAGES, sent=(replace(FEE, text="배송비는 조건에 따라 다름"),)), "incomplete_input"),
+        ]:
+            with self.subTest(status=status):
+                result = self.check(stages=stage)
+                self.assertEqual(result.findings[0].actual_input, status)
+                self.assertEqual(result.findings[0].business, "contradicted")
+                self.assertEqual(result.execution, "partial")
+        self.assertEqual(self.check(stages=replace(STAGES, cache_hit=True)).findings[0].inspect, ("cache",))
+        self.assertEqual(self.check(stages=replace(STAGES, run=replace(RUN, subject="other"))).stage_state,
+                         "mismatched")
+
+    def test_confirmation_distinguishes_denial_and_unclear_question(self):
+        for final, expected in [("네, 맞습니다.", "contradicted"), ("아니요.", "supported")]:
+            result = self.check(final, "배송비는 1만 원인가요?")
+            self.assertEqual(result.findings[0].claim.basis, "confirmation")
+            self.assertEqual(result.findings[0].business, expected)
+            self.assertFalse(result.unanswered)
+        self.assertEqual(self.check("네.", "배송비와 반품 기한이 맞나요?").gaps, 1)
+        self.assertEqual(self.check("배송 요금: 3,000원", "배송 요금은?").execution, "compared")
+
+    def test_refusal_with_a_wrong_value_and_unanswered_question(self):
+        result = self.check("안내할 수 없습니다. 배송비는 2000원입니다.")
+        self.assertEqual(result.refusals, 1)
+        self.assertEqual(result.unanswered, ("return_days",))
+        self.assertEqual(result.findings[0].business, "contradicted")
+        self.assertEqual(result.execution, "partial")
+        self.assertEqual(self.check("어떤 상품인가요?").clarifications, 1)
+        self.assertFalse(self.check(VALID, "배송비와 심야할증은?").question_covered)
+        self.assertEqual(self.check(VALID, "배송비와 심야할증은?").execution, "partial")
+
+    def test_conditions_units_and_inexact_grammar_hold(self):
+        for answer in ("배송비는 3,00원입니다.", "반품 기한은 14영업일입니다.", "배송비는 3,000원 이상입니다.",
+                       "성인 배송비는 3,000원입니다.", "배송비는 3,000원이 아닙니다.",
+                       "반품 기한은 2주 이내입니다.", "배송비는 -3000원.", "배송비: 3.5만원"):
+            with self.subTest(answer=answer):
+                result = self.check(answer)
+                self.assertEqual(result.execution, "partial")
+                self.assertEqual(result.findings, ())
+                self.assertGreater(result.gaps, 0)
+        self.assertEqual(self.check(VALID + " 배송비는 1000원입니다.").execution, "partial")
+
+    def test_missing_and_unconnected_runs_never_gain_coverage(self):
+        for state, text in (("missing", None), ("partial", BAD), ("duplicate", VALID),
+                            ("returned", ""), ("returned", "  ")):
+            result = self.check(text, state=state)
+            self.assertEqual(result.execution, "not_reviewed")
+            self.assertEqual(result.findings, ())
+        self.assertEqual(self.check("x." * 65).execution, "budget_exceeded")
+        self.assertEqual(self.check(run=replace(RUN, effective=None)).findings[0].business, "scope_missing")
+        self.assertEqual(self.check(run=replace(RUN, revision=8)).findings[0].business, "stale")
+        with self.assertRaises(LocalError):
+            self.check(run=replace(RUN, project="other"))
+        with self.assertRaises(LocalError):
+            Reviewer(self.book, FIELDS + (Field("extra", "배송 비", "KRW"),))
+
+    def test_unchanged_source_keys_with_different_values_require_reconciliation(self):
+        inconsistent = replace(FEE, text="배송비: 2,000원")
+        for final in (BAD, VALID, "배송비: 1000원. 반품기한: 14일."):
+            result = self.check(final, stages=replace(STAGES, sent=(inconsistent, DAYS)))
+            self.assertEqual(result.findings[0].inspect, ("source_binding",))
+            self.assertEqual(result.execution, "partial")
+
+    def test_two_wrong_values_keep_both_stages(self):
+        result = self.check(stages=replace(STAGES, generated="배송비: 1000원. 반품기한: 14일."))
+        fee = result.findings[0]
+        self.assertEqual((fee.model_business, fee.model_to_final), ("contradicted", "changed"))
+        self.assertEqual(fee.inspect, ("generation", "postprocessing"))
+
+    def test_local_counts_exclude_text_aliases_and_values(self):
+        result = self.check(BAD + "\n개인용 예시")
+        public = json.dumps(result.counts(), ensure_ascii=False)
+        for hidden in ("개인용", "배송비", "sku", "shop", "terms", "buildA", "2000", "2,000"):
+            self.assertNotIn(hidden, public)
+            self.assertNotIn(hidden, repr(result))
+        self.assertNotIn("policy", public)
+
+    def test_recheck_requires_equal_conditions_and_complete_before_after_evidence(self):
+        before = self.check()
+        compare = self.reviewer.compare
+        rerun = replace(RUN, build="buildB", request="next")
+
+        def check_again(final=VALID, run=rerun, sent=(FEE, DAYS), question=QUESTION):
+            return self.check(final, question, replace(STAGES, run=run, sent=sent), run)
+
+        self.assertEqual(compare(before, check_again()), "observed_discrepancy_cleared")
+        self.assertEqual(compare(before, check_again("반품기한: 2주. 배송비: 3000원.")),
+                         "observed_discrepancy_cleared")
+        self.assertEqual(compare(before, check_again(BAD)), "discrepancy_remains")
+        self.assertEqual(compare(before, check_again("배송비: 3000원. 반품기한: 7일.")), "new_discrepancy")
+        self.assertEqual(compare(before, check_again("배송비: 3000원")), "incomplete")
+        self.assertEqual(compare(before, check_again("알 수 없습니다.")), "incomplete")
+        self.assertEqual(compare(before, check_again(sent=(OLD, DAYS))), "input_still_differs")
+        self.assertEqual(compare(before, check_again(sent=None)), "incomplete")
+        self.assertEqual(compare(before, check_again(question="반품기한은?")), "not_comparable")
+        for diff in ({"build": RUN.build}, {"request": RUN.request}, {"revision": 2}, {"subject": None},
+                     {"conditions": "looser"}, {"entity": "other"}, {"effective": date(2026, 4, 1)}):
+            self.assertEqual(compare(before, check_again(run=replace(rerun, **diff))), "not_comparable")
+        self.assertEqual(compare(self.check(VALID), check_again()), "no_previous_discrepancy")
+        after = check_again()
+        self.book.sync(Manifest(2, 1, 1, 1, 0, 0, 0), [Page(1, removed=("terms",))])
+        self.assertEqual(compare(before, after), "not_comparable")

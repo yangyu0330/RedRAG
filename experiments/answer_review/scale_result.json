@@ -1,0 +1,33 @@
+{
+  "python": "3.12.10",
+  "sqlite": "3.49.1",
+  "sdk": "0.1.0.dev0",
+  "installed": true,
+  "initial": {
+    "documents": 10000,
+    "versions": 20000,
+    "chunks": 60000,
+    "pages": 50,
+    "seconds": 1.157
+  },
+  "updated": {
+    "documents": 10000,
+    "versions": 20100,
+    "chunks": 60300,
+    "pages": 2,
+    "seconds": 0.0381,
+    "new_version": 100,
+    "removed": 20,
+    "added": 20,
+    "regrouped": 20,
+    "interruption_blocked": true,
+    "equality_checks": 90180
+  },
+  "structured_review": {
+    "templates": 1000,
+    "injected": 500,
+    "observed": 500,
+    "p50_ms": 0.1757,
+    "p95_ms": 0.851
+  }
+}

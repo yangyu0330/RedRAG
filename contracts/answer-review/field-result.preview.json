@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RedRAG field comparisons, local contract preview",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "execution", "final", "stage", "question_covered", "requested", "unanswered",
+               "gaps", "refusals", "clarifications", "claims"],
+  "properties": {
+    "format": {"const": "redrag-field-result-preview-1"},
+    "execution": {"enum": ["not_reviewed", "budget_exceeded", "partial", "compared"]},
+    "final": {"enum": ["returned", "empty", "missing", "partial", "duplicate"]},
+    "stage": {"enum": ["unobserved", "mismatched", "cached", "linked", "incomplete"]},
+    "question_covered": {"type": "boolean"},
+    "requested": {"$ref": "#/$defs/slots"},
+    "unanswered": {"$ref": "#/$defs/slots"},
+    "gaps": {"$ref": "#/$defs/count"},
+    "refusals": {"$ref": "#/$defs/count"},
+    "clarifications": {"$ref": "#/$defs/count"},
+    "claims": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/claim"}}
+  },
+  "$defs": {
+    "slot": {"type": "integer", "minimum": 1, "maximum": 32},
+    "slots": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/slot"}},
+    "count": {"type": "integer", "minimum": 0, "maximum": 64},
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "slot", "basis", "input", "business", "model_business", "model_to_final",
+                   "input_count", "reference_count", "inspect"],
+      "properties": {
+        "number": {"type": "integer", "minimum": 1, "maximum": 64},
+        "slot": {"$ref": "#/$defs/slot"},
+        "basis": {"enum": ["field", "confirmation"]},
+        "input": {"enum": ["supported", "contradicted", "source_conflict", "unobserved", "incomplete_input", "insufficient"]},
+        "business": {"enum": ["supported", "contradicted", "source_conflict", "scope_missing", "missing", "stale", "too_many_sources"]},
+        "model_business": {"enum": ["supported", "contradicted", "unresolved", "unobserved"]},
+        "model_to_final": {"enum": ["same", "changed", "uncertain", "unobserved"]},
+        "input_count": {"type": "integer", "minimum": 0, "maximum": 32},
+        "reference_count": {"type": "integer", "minimum": 0, "maximum": 32},
+        "inspect": {
+          "type": "array", "maxItems": 2, "uniqueItems": true,
+          "items": {"enum": ["reference_owner", "reference_scope", "source_binding", "source_selection",
+                             "source_version", "context_assembly", "retrieval_or_index", "input_disagreement",
+                             "cache", "generation", "postprocessing", "generation_or_postprocessing", "stage_record"]}
+        }
+      }
+    }
+  }
+}
