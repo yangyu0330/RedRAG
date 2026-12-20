@@ -1,0 +1,132 @@
+{
+  "protocol": "isolated-v1",
+  "cases": "aa7ffd0cbd68f862dd5444df702c68ba65576a2c3125c5747faa106ab4013531",
+  "model": "redrag-qwen3",
+  "prompt": "359b77dd1713311a8570488ec34ea3d06a7ba6cd4f21fd3b2ac43318e5d282af",
+  "revision": "qwen3-a3de86cd1c13",
+  "seconds": 1901.427,
+  "records": [
+    {
+      "id": "g01",
+      "input": "S",
+      "first": "S",
+      "second": "C"
+    },
+    {
+      "id": "g02",
+      "input": "C",
+      "second": "S",
+      "first": "U"
+    },
+    {
+      "id": "g03",
+      "first": "S",
+      "input": "U",
+      "second": "H"
+    },
+    {
+      "id": "g04",
+      "first": "U",
+      "second": "S",
+      "input": "S"
+    },
+    {
+      "id": "g05",
+      "second": "U",
+      "input": "S",
+      "first": "S"
+    },
+    {
+      "id": "g06",
+      "second": "S",
+      "first": "H",
+      "input": "H"
+    },
+    {
+      "id": "g07",
+      "input": "S",
+      "first": "H",
+      "second": "C"
+    },
+    {
+      "id": "g08",
+      "input": "C",
+      "second": "H",
+      "first": "C"
+    },
+    {
+      "id": "g09",
+      "first": "S",
+      "input": "U",
+      "second": "S"
+    },
+    {
+      "id": "g10",
+      "first": "U",
+      "second": "U",
+      "input": "S"
+    },
+    {
+      "id": "g11",
+      "second": "C",
+      "input": "C",
+      "first": "H"
+    },
+    {
+      "id": "g12",
+      "second": "H",
+      "first": "C",
+      "input": "S"
+    },
+    {
+      "id": "g13",
+      "input": "S",
+      "first": "U",
+      "second": "H"
+    },
+    {
+      "id": "g14",
+      "input": "C",
+      "second": "C",
+      "first": "C"
+    },
+    {
+      "id": "g15",
+      "first": "U",
+      "input": "U",
+      "second": "H"
+    },
+    {
+      "id": "g16",
+      "first": "U",
+      "second": "H",
+      "input": "S"
+    },
+    {
+      "id": "g17",
+      "second": "S",
+      "input": "C",
+      "first": "H"
+    },
+    {
+      "id": "g18",
+      "second": "C",
+      "first": "C",
+      "input": "C"
+    }
+  ],
+  "summary": {
+    "n": 18,
+    "input_correct": 14,
+    "reference_correct": 3,
+    "joint": 2,
+    "held": 14,
+    "input_held": 1,
+    "label_correct": 3,
+    "insufficient_correct": 0,
+    "wrong_support": 0,
+    "wrong_contradiction": 0,
+    "missed_contradiction": 6,
+    "errors": 0
+  }
+}
