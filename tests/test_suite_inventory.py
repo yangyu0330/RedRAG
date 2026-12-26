@@ -1,4 +1,5 @@
 import os
+import re
 import unittest
 
 from test_suite_web import App, SuiteCase
@@ -22,6 +23,69 @@ def generated(count):
 
 
 class InventoryTests(SuiteCase):
+    def test_bulk_permission_grid_only_applies_after_review_and_rejects_stale_browser(self):
+        app = App("F1")
+        for i in range(126):
+            app.sources.append(
+                Source.document({"text": "Synthetic page"}, doc=f"book{i}", version="v1", group=f"g{i:03d}")
+            )
+            for alias in app.accounts:
+                app.rules[alias][f"g{i:03d}"] = "deny"
+        client = self.prepare(app)
+        case = self.url + "/cases/test-F1"
+        settings = self.web.get(case).text
+        stamp = re.search('name="expected" value="([a-f0-9]{64})"', settings)[1]
+        old = self.queue(client)
+        template = self.web.get(case + "/policy.csv")
+        self.assertTrue(template.headers["content-type"].startswith("text/csv"))
+        cells = template.text.splitlines()
+        self.assertEqual(len(cells), 257)
+        self.assertTrue(all(line.endswith(",") for line in cells[1:]))
+        app.rules["admin"]["g003"] = "allow"
+        sheet = [cells[0]]
+        fields = {}
+        for i, alias in enumerate(app.accounts):
+            for j, group in enumerate(client.corpus.groups):
+                row = f"{alias},{group},"
+                self.assertIn(row, cells)
+                fields[f"p{i}_{j}"] = app.rules[alias][group]
+                sheet.append(row + app.rules[alias][group])
+
+        def draft(lines, *, excel=False):
+            text = "\r\n".join(lines)
+            return self.post(
+                self.url + "/policy-preview",
+                expected=stamp,
+                name="test-F1",
+                grid=text.replace(",", "\t") if excel else text,
+            )
+
+        for invalid in (
+            sheet[:-1],
+            [*sheet, sheet[1]],
+            [*sheet[:-1], "unexpected,g003,allow"],
+            [*sheet[:-1], "staff,old,PRIVATE-VALUE"],
+            [cells[0], *cells[1:]],
+        ):
+            response = draft(invalid)
+            self.assertEqual(response.status_code, 409)
+            self.assertNotIn("PRIVATE-VALUE", response.text)
+        for excel in (True, False):
+            response = draft(sheet, excel=excel)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("아직 저장하지 않았습니다", response.text)
+            self.assertIn("변경 전", response.text)
+
+        def status():
+            return self.web.get(self.url + "/runs/" + old + "/report.json").json()["status"]
+
+        self.assertEqual(status(), "queued")
+        values = dict(expected=stamp, name="test-F1", independent="yes", **fields)
+        self.assertEqual(self.post(self.url + "/approve", **values).status_code, 303)
+        self.assertEqual(status(), "cancelled")
+        self.assertEqual(self.post(self.url + "/approve", **values).status_code, 409)
+        self.assertEqual(draft(sheet).status_code, 409)
+
     def test_staging_is_atomic_resumable_and_invalidates_rules(self):
         app = App("F2")
         suite = self.prepare(app)

@@ -33,7 +33,7 @@ def _policy_cards(db, projects):
         return {}
     rows = db.execute("""
         SELECT d.project_id, c.total, c.ready, c.changed, r.run_id, r.status, r.name,
-               r.verdict, r.family, r.checked_at, r.current_plan
+               r.verdict, r.family, r.checked_at, r.current_plan, r.comparison, r.recheck
         FROM redrag.guided_devices d
         JOIN LATERAL (
             SELECT count(*) AS total,count(plan) AS ready,max(updated_at) AS changed
@@ -41,6 +41,7 @@ def _policy_cards(db, projects):
         ) c ON c.total>0
         LEFT JOIN LATERAL (
             SELECT x.run_id,x.status,x.name,x.result->>'verdict' AS verdict,x.plan#>>'{offer,family}' AS family,
+                   x.result->>'comparison' AS comparison,x.prior_id IS NOT NULL AS recheck,
                    greatest(x.created_at,x.started_at,x.finished_at) AS checked_at,
                    EXISTS(SELECT 1 FROM redrag.suite_cases a WHERE a.project_id=d.project_id
                           AND a.device_id=d.device_id AND a.name=x.name AND a.plan=x.plan) AS current_plan

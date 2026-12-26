@@ -125,6 +125,94 @@ def restore_validation(original, revision, home, user, pw, cookie, project, run,
             target.compose(revision, "down", "--volumes")
 
 
+def verify_team(site, stack, base, before, after, approval, cli):
+    """Use two real login sessions on a disposable Docker installation."""
+    original, revision = stack
+    name, pw = "viewer-" + secrets.token_hex(4), secrets.token_urlsafe(24)
+    path = base + "/runs/" + after["run"]
+    with original.client() as peer:
+        peer.headers["Origin"] = original.origin
+        assert peer.post("/signup", data={"username": name, "password": pw, "confirm": pw}).status_code == 200
+        assert peer.get(path).status_code == 404
+        result = site.post(base + "/invite", data={"recipient": name, "role": "viewer"})
+        assert result.status_code == 200
+        key = re.search("<code>([a-f0-9]{64})</code>", result.text)[1]
+        assert post(peer, "/shared", code=key) == base
+        assert peer.post("/shared", data={"code": key}).status_code == 404
+        assert path in get(peer, base)
+        assert peer.get(base + "/usage").status_code == 404
+        assert (
+            peer.post(base + "/queue", data={"name": "campus", "expected": approval, "prior": ""}).status_code
+            == 404
+        )
+        post(site, base + "/remove", recipient=name)
+        assert peer.get(path).status_code == 404
+        post(site, base + "/share", run=after["run"], recipient=name)
+        assert path in get(peer, "/shared")
+        assert json.loads(get(peer, path + "/report.json"))["result"]["verdict"] == "PASS"
+        assert peer.get(base).status_code == 404
+        assert peer.get(base + "/runs/" + before["run"]).status_code == 404
+        post(site, base + "/unshare", run=after["run"], recipient=name)
+        assert peer.get(path + "/report.json").status_code == 404
+    print("Invite, viewer limits, report scope and revocation OK", flush=True)
+
+    billing = base + "/billing"
+    assert "시험 결제" in get(site, billing)
+    post(site, billing, intent="create", order="", mode="sandbox", amount="10000")
+    order = re.search('name="order" value="([0-9a-f]{32})"', get(site, billing))[1]
+    for intent in ("simulate", "simulate", "simulate-refund"):
+        post(site, billing, intent=intent, order=order)
+    assert "환불 확인" in get(site, billing)
+    post(site, base + "/limits", limit="1000", price="30")
+    assert "/ 200건" in get(site, base + "/usage")
+    post(site, base + "/support", topic="connect", code="failure")
+
+    def operator(*args, data=b""):
+        return original.compose(
+            revision, "exec", "-T", "web", "python", "-m", "redrag.service.suite_operator", *args, data=data
+        )
+
+    ticket = operator("tickets").decode().split()[0]
+    operator("answer", ticket, data=b"Review local settings\n")
+    assert "Review local settings" in get(site, base + "/usage")
+    team = get(site, base + "/team")
+    assert "새 알림 · 지원 답변 도착" in team
+    post(site, base + "/seen", latest=web.field(team, "latest"))
+    assert "새 알림 ·" not in get(site, base + "/team")
+    post(site, base + "/close", ticket=ticket)
+    assert not operator("tickets").strip()
+    print("Trial order, duplicate receipt, refund, quota, operator reply and notifications OK", flush=True)
+
+    # Advance the due date of this synthetic installation only. Wait for the
+    # production scheduler and claim the queued request with the installed SDK.
+    post(site, base + "/schedule", name="campus", minutes="60", expected=approval)
+    container, port = local_ops._database(original)
+    updated = release.command(
+        "docker",
+        "exec",
+        "-i",
+        "--user",
+        "postgres",
+        container,
+        "psql",
+        "-U",
+        "redrag",
+        "-p",
+        port,
+        "-v",
+        "ON_ERROR_STOP=1",
+        "redrag",
+        data=b"UPDATE redrag.suite_cases SET next_due=clock_timestamp() WHERE name='campus' AND schedule_minutes=60;",
+    )
+    assert b"UPDATE 1" in updated
+    web.wait_for(lambda: "앱 실행 대기" in get(site, base), "scheduled run", timeout=75)
+    scheduled = cli("after", "once", "--case", "campus")
+    report = json.loads(get(site, base + "/runs/" + scheduled["run"] + "/report.json"))
+    assert report["trigger"] == "schedule" and scheduled["verdict"] == "PASS"
+    post(site, base + "/schedule", name="campus", minutes="0", expected=approval)
+    print("Scheduled trigger, execution and stop OK", flush=True)
+
+
 def run(*, image=False, large=False, browser=None):
     if not __debug__:
         raise RuntimeError("Use enabled assertions")
@@ -282,6 +370,7 @@ def run(*, image=False, large=False, browser=None):
                         )
                         assert after["run"] in get(site, base)
                         post(site, base + "/schedule", name="campus", minutes="0", expected=approval)
+                        verify_team(site, stack, base, before, after, approval, cli)
 
 
 if __name__ == "__main__":

@@ -76,6 +76,17 @@ class ProjectZipTests(unittest.TestCase):
                 self.assertNotEqual(self.launcher["_start"](self.home, args), 0)
                 self.assertEqual(run.call_count, len(codes))
 
+    def test_policy_zip_runs_enrollment_only_after_install_and_pair(self):
+        self.launcher["_extract"](self.zip, self.home)
+        args = SimpleNamespace(app="myapp:checks", suite=True)
+        with patch("subprocess.run", return_value=Mock(returncode=0)) as run:
+            self.assertEqual(self.launcher["_start"](self.home, args), 0)
+        install, pair, register = run.call_args_list
+        self.assertIn("--require-virtualenv", install.args[0])
+        self.assertIn("--reuse", pair.args[0])
+        self.assertEqual(register.args[0][-4:], ["redrag.sdk.suite", args.app, self.project, "enroll"])
+        self.assertNotIn("env", register.kwargs)
+
     def test_private_configuration_is_only_passed_to_the_local_app(self):
         self.launcher["_extract"](self.zip, self.home)
         args = SimpleNamespace(app="myapp:bot", max_calls=2, privacy_file="my folder/redrag-privacy.json")

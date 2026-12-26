@@ -50,6 +50,9 @@ jobs:
       - name: Verify installed policy checks and local CI workflow
         timeout-minutes: 5
         run: uv run --locked python -m tests.acceptance.suite_release
+      - name: Verify the practice app maintenance and missing evidence paths
+        timeout-minutes: 5
+        run: uv run --locked python -m experiments.release_qualification.hands_on --output "$RUNNER_TEMP/practice.json"
       - name: Verify signed answer review and correction with the downloaded SDK
         timeout-minutes: 5
         run: uv run --locked python -m tests.acceptance.answer_review_https

@@ -66,6 +66,8 @@ class SetupBundle:
             archive.writestr("README.txt", "신뢰하는 프로젝트에서 받은 ZIP만 사용하세요.\n"
                              + f"앱 폴더에서 Python 3.12 가상환경으로 python redrag-{project[:8]}-setup.zip myapp:bot을 실행하세요.\n"
                              + "가상환경에 SDK와 의존성을 설치하고 기기를 연결한 뒤 개발자가 지정한 앱을 실행합니다.\n"
+                             + f"F1~F6 검사 함수를 준비한 앱은 python redrag-{project[:8]}-setup.zip myapp:checks --suite 로 연결합니다.\n"
+                             + "앱의 검사 등록 전에 별칭을 확인하세요. 웹 승인과 실행은 별도입니다.\n"
                              + "수동으로 설치할 때는 압축을 푼 폴더에서 순서대로 실행합니다.\n"
                              + self.command + "\npython -m redrag.sdk connect --no-browser\n"
                              + "사이트에서 연결 번호를 확인한 뒤 승인하세요.\n"

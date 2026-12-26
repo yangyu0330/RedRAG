@@ -1,0 +1,6 @@
+practice.sqlite*
+redrag-project.json
+.venv/
+redrag_integration.py
+*.whl
+workspace-ca.pem

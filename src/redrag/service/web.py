@@ -167,7 +167,7 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
         if linked and error.code in {"billing_conflict","billing_pending"}:
             return _page("주문 상태 확인", '<p>금액과 기존 주문, 이용권 만료일을 다시 확인하세요.</p>'
                          '<a href="/">프로젝트로 이동</a>',status=409)
-        if linked and error.code in {"suite_locked", "suite_limit", "invalid_alias", "invalid_suite",
+        if linked and error.code in {"suite_locked", "suite_limit", "invalid_alias", "invalid_suite", "invalid_grid",
                                      "case_changed", "inventory_changed", "suite_device_required",
                                      "control_not_allowed", "restriction_required", "invalid_username"}:
             from redrag.service.web_suite_views import PROBLEMS

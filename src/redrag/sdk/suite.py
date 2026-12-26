@@ -187,8 +187,12 @@ class Suite:
             ],
         }
 
-    def publish(self):
-        proposals = self.preview()["cases"]
+    def publish(self, *, reviewed=None):
+        require(not self.journal.exists(), "restore_required")
+        preview = self.preview()
+        if reviewed is not None:
+            require(digest(preview) == digest(reviewed), "scope_changed")
+        proposals = preview["cases"]
         status = self.corpus.sync(self.project)
         for offer in proposals:
             payload = {"project": self.device.project_id, "offer": offer}
@@ -260,6 +264,7 @@ class Suite:
                 case.propagation_ms,
                 self.corpus.snapshot,
                 self.corpus.resolves_copies,
+                getattr(case.ask, "redrag_observer", "explicit-1"),
             ],
         )
 
@@ -457,20 +462,65 @@ class Suite:
             return result
 
 
+def enroll(suite, factory, project):
+    """One terminal handoff to the policy page. No model or app-state changes."""
+    suite.doctor()
+    proposed = suite.preview()
+    inv = proposed["inventory"]
+    print(f"연결한 프로젝트 · {project[:8]} | 문서·버전 {inv['documents']:,}개 | 조각 {inv['fragments']:,}개")
+    print("그룹", ", ".join(inv["groups"]))
+    for case in proposed["cases"]:
+        aliases = ", ".join(a["alias"] for a in case["actors"])
+        print(f"{case['family']} · {case['name']} · 앱 {case['build']} · {aliases}")
+    command = f"python -m redrag.sdk.suite {factory} {project}"
+    print("문서·버전·조각·그룹·계정 별칭과 질문·신분·설정·자료 지문을 보냅니다. 원문과 인증키는 제외합니다.")
+    print(f"전체 전송 목록을 보려면 취소한 뒤 실행하세요.\n{command} preview --inventory", flush=True)
+    try:
+        ok = input("별칭에 비밀이나 개인정보가 없는지 확인했습니다. 웹에 등록할까요? [y/N] ")
+    except EOFError:
+        ok = ""
+    if ok.strip().lower() not in ("y", "yes"):
+        print("검사와 문서 정보를 전송하지 않았습니다.", flush=True)
+        return 0
+    suite.publish(reviewed=proposed)
+    print(
+        f"웹에서 독립 정책을 확인하고 검사를 요청하세요.\n{suite.project.config['origin']}/projects/{project}/suite"
+    )
+    for case in proposed["cases"]:
+        change = " --allow-change" if case["family"] in MUTATING else ""
+        if change:
+            print("상태 변경이 있는 검사입니다. 복구 가능한 격리 환경에서만 실행하세요.")
+        print(f"{command} once --case {case['name']}{change}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run an explicitly approved RedRAG app integration")
     parser.add_argument(
         "factory", help="local module:function, accepting a LinkedProject and returning a Suite"
     )
     parser.add_argument("project")
-    parser.add_argument("action", choices=("doctor", "preview", "publish", "once", "recover", "serve"))
+    parser.add_argument(
+        "action", choices=("doctor", "preview", "enroll", "publish", "once", "recover", "serve")
+    )
+    parser.add_argument(
+        "--inventory", action="store_true", help="Include all local alias and fragment commitments in preview"
+    )
     parser.add_argument("--case")
     parser.add_argument("--allow-change", action="store_true")
     parser.add_argument("--limit", type=int, default=1, choices=range(1, 101), metavar="1..100")
     parser.add_argument("--minutes", type=int, default=10, choices=range(1, 1441), metavar="1..1440")
     args = parser.parse_args()
+    if args.inventory and args.action != "preview":
+        parser.error("Use --inventory with preview")
     module, factory = args.factory.split(":")
     suite = getattr(import_module(module), factory)(LinkedProject(args.project))
+    if args.action == "enroll":
+        return enroll(suite, args.factory, args.project)
+    if args.inventory:
+        suite.corpus.verify()
+        print(json.dumps(dict(suite.preview(), pages=suite.corpus.pages), separators=(",", ":")), flush=True)
+        return 0
     if args.action in {"once", "serve"}:
         require(args.case in suite.cases, "unknown_case")
         end = time.monotonic() + args.minutes * 60

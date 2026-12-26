@@ -1,6 +1,7 @@
 """Exercise the installed server routes with a paired device and explicit, isolated app fixtures."""
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -158,7 +159,8 @@ class SuiteCase(GuidedWebCase):
         name = target.case().name
         settings = self.web.get(self.url + "/cases/" + name)
         self.assertEqual(settings.status_code, 200, settings.text)
-        data = {"name": name, "expected": digest(client.offer(target.case())), "independent": "yes"}
+        stamp = re.search('name="expected" value="([a-f0-9]{64})"', settings.text)[1]
+        data = {"name": name, "expected": stamp, "independent": "yes"}
         for i, account in enumerate(target.accounts):
             for j, group in enumerate(client.corpus.groups):
                 data[f"p{i}_{j}"] = target.rules[account][group]
@@ -203,7 +205,9 @@ class SuiteWebTests(SuiteCase):
                 self.assertEqual((result["verdict"], result["comparison"]), ("PASS", "not_observed"), result)
                 detail = self.url + "/runs/" + after
                 self.assertIn("이전 위반 미관찰", self.web.get(detail).text)
-                self.assertIn("등록 범위 충족", self.web.get(self.base).text)
+                landing = self.web.get(self.base).text
+                self.assertIn("등록 범위 충족", landing)
+                self.assertIn("같은 조건에서 이전 위반 미관찰", landing)
                 self.assertIn("문서 정책 검사", self.web.get("/").text)
                 self.assertEqual(self.web.get(detail + "/report.json").json()["result"], result)
                 self.assertIn('failures="0"', self.web.get(detail + "/junit.xml").text)

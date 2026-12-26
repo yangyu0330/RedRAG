@@ -289,15 +289,26 @@ def support(db, project, topic, code):
     return key
 
 
+def revoke_ci(db, ref, name):
+    """Invalidate the key and leave no unclaimed jobs behind on rotation."""
+    db.execute("DELETE FROM redrag.suite_ci WHERE project_id=%s AND device_id=%s AND name=%s", (*ref, name))
+    db.execute(
+        """
+        UPDATE redrag.suite_runs SET status='cancelled',finished_at=clock_timestamp()
+        WHERE project_id=%s AND device_id=%s AND name=%s AND status='queued' AND trigger='ci'
+        """,
+        (*ref, name),
+    )
+
+
 def issue_ci(db, ref, case, *, queue=False):
     require(case["plan"], "case_changed")
+    revoke_ci(db, ref, case["name"])
     secret = secrets.token_hex(32)
     db.execute(
         """
         INSERT INTO redrag.suite_ci(project_id,device_id,name,token_hash,approval,can_queue)
-        VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(project_id,device_id,name) DO UPDATE
-        SET token_hash=excluded.token_hash,approval=excluded.approval,can_queue=excluded.can_queue,
-            expires=excluded.expires
+        VALUES(%s,%s,%s,%s,%s,%s)
     """,
         (*ref, case["name"], _token_hash(secret), digest(case["plan"]), queue),
     )

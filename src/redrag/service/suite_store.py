@@ -21,6 +21,7 @@ from redrag.service.admission import require_admission
 from redrag.service.store import StoreError, _new_id
 from redrag.service.suite_inventory import inventory, lookup, sync, unlocked
 from redrag.service.suite_judge import assess, comparison, signed
+from redrag.service.suite_permissions import editing
 
 
 def current_case(db, ref, name):
@@ -87,13 +88,31 @@ def _publish(db, ref, value):
     return {"changed": True}
 
 
+def retire(db, ref, name, expected):
+    """Withdraw one device-local case without deleting completed reports or another project's cases."""
+    unlocked(db, ref[0])
+    case = current_case(db, ref, name)
+    require(editing(case) == expected, "case_changed")
+    team.revoke_ci(db, ref, name)
+    db.execute(
+        """
+        UPDATE redrag.suite_runs SET status='cancelled',finished_at=clock_timestamp()
+        WHERE project_id=%s AND device_id=%s AND name=%s AND status='queued'
+        """,
+        (*ref, name),
+    )
+    db.execute(
+        "DELETE FROM redrag.suite_cases WHERE project_id=%s AND device_id=%s AND name=%s", (*ref, name)
+    )
+
+
 def approve(db, ref, name, expected, permissions):
     unlocked(db, ref[0])
     require_admission(db)
     case = current_case(db, ref, name)
     offer = case["proposal"]
     head = inventory(db, ref)
-    require(digest(offer) == expected and head["revision"] == offer["revision"], "case_changed")
+    require(editing(case) == expected and head["revision"] == offer["revision"], "case_changed")
     validate_rules(offer, head["summary"]["groups"], lookup(db, ref, documents(offer)), permissions)
     plan = {"offer": offer, "rules": permissions, "signature": plan_id(offer, permissions)}
     if case["plan"] != plan:

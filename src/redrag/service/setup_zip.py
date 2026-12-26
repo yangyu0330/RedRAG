@@ -2,6 +2,7 @@
 
 import argparse
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import re
@@ -49,6 +50,12 @@ def _start(folder, args):
     if linked.returncode:
         return linked.returncode
     # Only this step runs developer code in the app's working directory and environment.
+    if getattr(args, "suite", False):
+        project = json.loads(Path(config).read_bytes())["project"]
+        if not re.fullmatch("[a-f0-9]{32}", project):
+            raise ValueError
+        return subprocess.run([sys.executable, "-X", "utf8", "-m", "redrag.sdk.suite",
+                               args.app, project, "enroll"], check=False).returncode
     policy = getattr(args, "privacy_file", None)
     options = ["--privacy-file", policy] if policy else []
     if getattr(args, "review_file", None):
@@ -62,12 +69,15 @@ def _start(folder, args):
 def main():
     parser = argparse.ArgumentParser(description="Install the SDK in this venv, pair and review a local app.")
     parser.add_argument("app", help="Trusted local Python module:object")
+    parser.add_argument("--suite", action="store_true", help="Inspect a trusted project-to-Suite factory, then offer registration")
     parser.add_argument("--max-calls", type=int, choices=range(1, 13), default=2)
     parser.add_argument("--privacy-file", help="Local answer privacy JSON for this project and account")
     parser.add_argument("--review-file", help="Local review settings and source mappings")
     parser.add_argument("--allow-openai-review", action="store_true",
                         help="Allow this review file to use the OpenAI API with approved text")
     args = parser.parse_args()
+    if args.suite and (args.privacy_file or args.review_file or args.allow_openai_review or args.max_calls != 2):
+        parser.error("The policy suite uses its own approved settings. Remove watch options.")
     if not re.fullmatch(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)*:[a-zA-Z]\w*", args.app):
         parser.error("Provide the local Python module and app object, e.g. myapp:bot")
     if sys.version_info[:2] != (3, 12) or sys.prefix == sys.base_prefix:

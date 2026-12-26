@@ -45,5 +45,16 @@ def verify_quickstart(site, home):
     again = subprocess.run(command, cwd=app, env=env, input=b"n\n", capture_output=True, timeout=60, check=True)
     assert "기존 기기 승인을 확인" in again.stdout.decode("utf8")
     assert "SDK로 가져온 정보" not in site.get(base).text
+    (app / "suite_app.py").write_bytes(Path(__file__).with_name("suite_app.py").read_bytes())
+    policy_command = [*command[:-1], "suite_app:checks", "--suite"]
+    suite = base.rsplit("/", 1)[0] + "/suite"
+    for consent, published in ((b"n\n", False), (b"y\n", True)):
+        registration = subprocess.run(policy_command, cwd=app, env=dict(env, DEMO_BUILD="after"),
+                                      input=consent, capture_output=True, timeout=90, check=True)
+        console = registration.stdout.decode("utf8")
+        assert "lecturer, visitor" in console and "OFFICE-175" not in console
+        assert ("once --case campus" in console) == published
+        assert (site.get(suite + "/cases/campus").status_code == 200) == published
+    assert "정책 확인 필요" in site.get(suite).text
     assert site.post(base + "/detach", data={"device": identifier}).status_code == 303
-    print("Downloaded ZIP, fresh venv, approval reuse and declined upload OK", flush=True)
+    print("Downloaded ZIP, fresh venv, approval reuse, policy enrollment decline/accept OK", flush=True)

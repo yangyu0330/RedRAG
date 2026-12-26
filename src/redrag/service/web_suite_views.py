@@ -4,11 +4,13 @@ from redrag.core.provenance import digest
 from redrag.sdk.suite_contract import MUTATING
 from redrag.service.guided_coverage_views import TITLES
 from redrag.service.guided_setup_views import when
+from redrag.service.suite_permissions import editing
 from redrag.service.suite_team import INTERVALS
 from redrag.service.web_layout import page, policy_badge
 from redrag.service.web_runs import show, table
 
 PROBLEMS = {
+    "invalid_grid": "권한표 양식의 첫 줄과 계정·그룹별 허용 값을 확인하세요. 누락·중복·미등록 행이 있으면 저장하지 않습니다.",
     "suite_locked": "대기 중인 중복 검사, 진행 중인 요청 또는 복구가 필요한 변경이 있습니다. 실행 기록을 확인하세요.",
     "suite_limit": "프로젝트 한도에 도달했습니다. 기존 등록 항목이나 미처리 요청을 확인하세요.",
     "inventory_changed": "자료 개정이 바뀌었습니다. 앱에서 동기화를 마친 후 새 목록을 승인하세요.",
@@ -189,7 +191,7 @@ def overview(base, role, head, cases, runs, count, project):
             <a href="/suite-guide">연동과 전송 범위 보기</a></li>
             <li>앱 폴더에서 아래 명령의 모듈과 함수 이름을 바꾸세요. 미리보기에서 별칭과 그룹을 확인한 뒤
             <code>preview</code>를 <code>publish</code>로 바꿔 등록하세요.</li></ol>
-            <pre>python -m redrag.sdk.suite myapp:checks {project} preview</pre>{new}</section>""" + _history(
+            <pre>python -m redrag.sdk.suite redrag_integration:checks {project} preview</pre>{new}</section>""" + _history(
             base, runs
         )
     inv = head["summary"]
@@ -221,7 +223,7 @@ def overview(base, role, head, cases, runs, count, project):
        {_history(base, runs)}"""
 
 
-def rules_page(base, case, head, refs, role):
+def rules_page(base, case, head, refs, role, *, ci=None, draft=None):
     offer = case["proposal"]
     name, family = offer["name"], offer["family"]
     previous = case["plan"]["rules"] if case["plan"] else {}
@@ -234,17 +236,38 @@ def rules_page(base, case, head, refs, role):
     for i, actor in enumerate(offer["actors"]):
         alias = actor["alias"]
         for j, group in enumerate(sorted(head["summary"]["groups"])):
-            value = previous.get(alias, {}).get(group)
+            prior = previous.get(alias, {}).get(group)
+            value = draft[alias][group] if draft is not None else prior
             control = select(f"p{i}_{j}", LABELS, value) if role == "owner" else LABELS.get(value, "미승인")
+            if draft is not None and value != prior:
+                control += f"<p>변경 전 · {LABELS.get(prior, '미승인')}</p>"
             rows.append([show(alias), show(group), control])
     grid = table(["계정 별칭", "그룹", "허용 범위"], rows)
     if role == "owner":
+        stamp = hidden("expected", editing(case))
         grid = f"""<form action="{base}/approve" method="post">{hidden("name", name)}
-           {hidden("expected", digest(offer))}{grid}
+           {stamp}{grid}
            <label class="suite-check"><input type="checkbox" name="independent" value="yes" required>
            앱의 반환 결과와 별개로 원래 권한표를 확인했습니다.</label><button class="button-primary">정책 승인</button></form>"""
+        if draft is None:
+            vocabulary = " · ".join(f"<code>{k}</code> {v}" for k, v in LABELS.items())
+            grid = (
+                f"""<details><summary>여러 그룹의 권한표 한 번에 가져오기</summary>
+             <p><a href="{base}/cases/{show(name)}/policy.csv">빈 CSV 양식 받기</a></p>
+             <p>계정과 그룹은 등록한 별칭입니다. 독립된 권한 원장에서 permission 열을 채운 뒤 첫 줄부터 모두 붙여 넣으세요.
+             탭과 쉼표 구분을 지원합니다. 계정 정보나 원문을 추가하지 마세요.</p><p>{vocabulary}</p>
+             <form action="{base}/policy-preview" method="post">{stamp}{hidden("name", name)}
+             <label>계정별 그룹 권한<textarea name="grid" rows="6" maxlength="48000" required></textarea></label>
+             <button>저장 전 미리보기</button></form></details>"""
+                + grid
+            )
+        else:
+            grid = (
+                f'<p class="notice">아직 저장하지 않았습니다. 변경 전 권한과 함께 확인하세요. <a href="{base}/cases/{show(name)}">취소</a></p>'
+                + grid
+            )
     tools = ""
-    if case["plan"] and role == "owner":
+    if case["plan"] and role == "owner" and draft is None:
         approval = hidden("expected", digest(case["plan"])) + hidden("name", name)
         confirm = (
             '<label class="suite-check"><input type="checkbox" name="change" value="yes" required>'
@@ -252,13 +275,36 @@ def rules_page(base, case, head, refs, role):
             if family in MUTATING
             else ""
         )
+        cadence = {key: title for key, title in INTERVALS.items() if key}
+        schedule_info = (
+            f"다음 예약은 {when(case['next_due'])}입니다." if case["next_due"] else "현재 예약이 없습니다."
+        )
+        fields = {"name": name, "expected": digest(case["plan"])}
+        stop = (
+            action(base + "/schedule", "예약 중지", minutes=0, **fields) if case["schedule_minutes"] else ""
+        )
+        key_state = "사용 중인 키가 없습니다."
+        if ci:
+            level = "요청과 결과 읽기" if ci["can_queue"] else "결과 읽기 전용"
+            key_state = f"사용 중인 키 · {level} · {when(ci['expires'])} 만료"
+        revoke = action(base + "/ci", "키 폐기", mode="revoke", **fields) if ci else ""
         tools = f"""<section class="panel"><h2>예약과 CI</h2>
-           <p>로컬 실행기를 켜고 반복 횟수와 시간을 지정해야 앱이 실행됩니다. 다음 예약은 {when(case["next_due"])}입니다.</p>
-           <form method="post" action="{base}/schedule">{approval}<label>주기{select("minutes", INTERVALS, case["schedule_minutes"] or 0)}</label>
+           <p>로컬 실행기에 반복 횟수와 실행 시간을 지정하세요. {schedule_info}</p>
+           <form method="post" action="{base}/schedule">{approval}<label>주기{select("minutes", cadence, case["schedule_minutes"])}</label>
            {confirm}<button>예약 변경</button></form>
-           <form method="post" action="{base}/ci">{approval}
-           <label>GitHub Actions 권한{select("mode", {"read": "결과 읽기", "queue": "요청과 결과 읽기", "revoke": "키 폐기"}, "read")}</label>
-           {confirm}<button>CI 키 설정</button></form></section>"""
+           {stop}
+           <h3>GitHub Actions</h3><p>{key_state}</p>
+           <p>키를 새로 발급하거나 폐기하면 기존 키와 해당 키로 대기 중인 요청이 취소됩니다. 이미 실행 중이면 결과와 복구 상태를 확인하세요.</p>
+           {action(base + "/ci", "읽기 전용 키 발급", mode="read", **fields)}
+           <form method="post" action="{base}/ci">{approval}{hidden("mode", "queue")}
+           {confirm}<button>요청과 결과 읽기 키 발급</button></form>{revoke}</section>"""
+    if role == "owner" and draft is None:
+        tools += f"""<details class="panel"><summary>검사 등록 해제</summary>
+          <p>이 검사의 정책과 예약, CI 키, 대기 요청을 해제합니다. 완료한 보고서는 보관 기간까지 유지됩니다.
+          앱에서 다시 등록하지 않으려면 연결 함수에서도 해당 검사를 제외하세요.</p>
+          <form method="post" action="{base}/retire">{hidden("expected", editing(case))}{hidden("name", name)}
+          <label class="suite-check"><input type="checkbox" name="confirm" value="retire" required>이 검사의 등록을 해제합니다.</label>
+          <button>등록 해제</button></form></details>"""
     return f"""<section class="panel"><h2>{family} · {TITLES[family]}</h2><p>{HINT[family]}</p>
        <p>앱 {show(offer["build"])} · 질문 지문 {offer["question"][:12]} · 설정 지문 {offer["settings"][:12]}</p>
        {f"<p>권한 회수 확인 후 최소 대기 시간 {offer.get('propagation_ms', 0):,}ms</p>" if family == "F6" else ""}
@@ -335,8 +381,8 @@ def report_view(base, run, case, role):
         if run["status"] == "queued" and role in {"owner", "operator"}:
             flag = " --allow-change" if offer["family"] in MUTATING else ""
             summary += (
-                f"<p>다음 명령에서 myapp:checks를 앱의 함수명으로 바꾸세요. 앱에 등록한 질문만 실행됩니다.</p>"
-                f"<pre>python -m redrag.sdk.suite myapp:checks {run['project_id']} once --case {show(run['name'])}{flag}</pre>"
+                f"<p>다음 명령에서 redrag_integration:checks를 등록한 함수명으로 바꾸세요. 앱에 등록한 질문만 실행됩니다.</p>"
+                f"<pre>python -m redrag.sdk.suite redrag_integration:checks {run['project_id']} once --case {show(run['name'])}{flag}</pre>"
                 + action(base + "/cancel", "요청 취소", run=rid)
             )
         if run["status"] == "running":

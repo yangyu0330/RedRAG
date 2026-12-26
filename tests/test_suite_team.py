@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
 from test_suite_web import ORIGIN, App, SuiteCase
 
+from redrag.core.provenance import digest
 from redrag.sdk.ledger import LocalError
 from redrag.service.suite_ci import workflow
 from redrag.service.suite_jobs import tick
@@ -46,6 +47,7 @@ class TeamTests(SuiteCase):
             self.assertEqual(join().status_code, 404)
             self.assertIn(self.url, peer.get("/shared").text)
             self.assertEqual(peer.get(self.url).status_code, 200)
+            self.assertEqual(peer.get(self.url + "/cases/test-F1/policy.csv").status_code, 404)
             self.assertEqual(peer.get(path + "/report.json").json()["result"], result)
             self.assertEqual(peer.get(self.url + "/usage").status_code, 404)
             self.assertEqual(
@@ -106,6 +108,57 @@ class TeamTests(SuiteCase):
             303,
         )
         self.assertEqual(self.client.get(detail, headers=run).status_code, 401)
+
+    def test_key_withdrawal_or_rotation_cancels_queued_ci_only(self):
+        suite = self.prepare(App("F5", fixed=True))
+
+        def issue(mode):
+            return self.post(
+                self.url + "/ci",
+                mode=mode,
+                name="test-F5",
+                expected=self.approval,
+                **({"change": "yes"} if mode == "queue" else {}),
+            )
+
+        for mode in ("read", "revoke"):
+            key = re.search("<code>([a-f0-9]{64})</code>", issue("queue").text)[1]
+            ci = f"/suite-ci/{self.project}"
+            headers = {"Authorization": "Bearer " + key, "Origin": ORIGIN}
+            queued = self.client.post(ci + "/queue", headers=headers).json()["run"]
+            self.assertIn("키 폐기", self.web.get(self.url + "/cases/test-F5").text)
+            self.assertIn(issue(mode).status_code, (200, 303))
+            self.assertIsNone(suite.once("test-F5", allow_change=True))
+            self.assertEqual(
+                self.web.get(self.url + "/runs/" + queued + "/report.json").json()["status"], "cancelled"
+            )
+        self.queue(suite)
+        issue("read")
+        issue("revoke")
+        self.assertEqual(suite.once("test-F5", allow_change=True)["exit_code"], 0)
+
+    def test_retiring_one_case_keeps_reports_and_cancels_future_jobs(self):
+        app = App("F1")
+        suite = self.prepare(app)
+        first = self.queue(suite)
+        suite.once("test-F1")
+        second = self.queue(suite)
+        with self.store._connect() as db:
+            plan = db.execute(
+                "SELECT plan FROM redrag.suite_cases WHERE project_id=%s AND name='test-F1'", (self.project,)
+            ).fetchone()["plan"]
+        data = {"name": "test-F1", "expected": digest([suite.offer(app.case()), plan])}
+        self.assertNotEqual(self.post(self.url + "/retire", confirm="no", **data).status_code, 303)
+        self.assertEqual(self.post(self.url + "/retire", confirm="retire", **data).status_code, 303)
+        self.assertEqual(self.web.get(self.url + "/cases/test-F1").status_code, 404)
+
+        def read(rid):
+            return self.web.get(self.url + "/runs/" + rid + "/report.json").json()
+
+        self.assertEqual(read(first)["result"]["verdict"], "FAIL")
+        self.assertEqual(read(second)["status"], "cancelled")
+        self.assertEqual(suite.publish()["cases"], 1)
+        self.assertIn("정책 확인 필요", self.web.get(self.url).text)
 
     def test_schedules_once_and_stop(self):
         suite = self.prepare(App("F5", fixed=True))

@@ -14,6 +14,7 @@ from redrag.sdk.suite_contract import MUTATING, documents
 from redrag.sdk.suite_inventory import require
 from redrag.service import suite_inventory as catalog
 from redrag.service import suite_jobs as jobs
+from redrag.service import suite_permissions as grid
 from redrag.service import suite_store as store_api
 from redrag.service import suite_team as team
 from redrag.service import web_suite_views as ui
@@ -109,6 +110,8 @@ def install_suites(app, store, require_user, ingress):
             <li>웹에서 정책을 승인하고 실행을 요청하세요. 앱에서 once를 쓰거나 serve에 실행 한도와 시간을 지정하세요.</li></ol>
             <ul>{hints}</ul></section>
             <section class="panel"><h2>처음 연결할 때</h2>
+            <p>앱에 아래 예시의 검사 함수를 만들었다면 앱 폴더에서 <code>python 프로젝트파일.zip myapp:checks --suite</code>를 실행하세요.
+            SDK 설치와 기기 승인 후 별칭과 검사 범위를 확인합니다. 목록을 보내기 전에 취소할 수 있습니다.</p>
             <p>프로젝트 ZIP의 <code>redrag_integration.py</code>에서 checks가 가져오는 모듈을
             내 테스트 코드에 맞게 수정하세요. 원본의 doc_id, version, group, chunk_id를 별칭으로 준비하세요.
             Python 사전은 text, LangChain 문서는 page_content와 metadata,
@@ -116,13 +119,14 @@ def install_suites(app, store, require_user, ingress):
             <pre>python -m redrag.sdk.suite redrag_integration:checks 프로젝트ID doctor
 python -m redrag.sdk.suite redrag_integration:checks 프로젝트ID preview
 python -m redrag.sdk.suite redrag_integration:checks 프로젝트ID publish</pre>
-            <p>doctor와 preview는 등록 전 로컬 점검입니다. 연결한 앱이 제공하는 조회 함수는 읽기 전용이어야 합니다.
+            <p>doctor와 preview는 등록 전 로컬 점검입니다. 모든 조각의 별칭과 지문은 <code>preview --inventory</code>로 확인하세요.
+            연결한 앱이 제공하는 조회 함수는 읽기 전용이어야 합니다.
             publish 후 웹에서 계정별 그룹 권한을 직접 지정하고 검사를 요청하세요.</p>
             <pre>python -m redrag.sdk.suite redrag_integration:checks 프로젝트ID once --case 검사이름
 python -m redrag.sdk.suite redrag_integration:checks 프로젝트ID serve --case 검사이름 --limit 4 --minutes 240</pre>
             <details><summary>두 계정의 문서 권한 검사 예시</summary>
             <p>app 함수는 내 앱의 기존 함수에 맞게 연결합니다. 시험 문서의 확인값은 그 버전에만 있는 6~128자 문자열입니다.
-            원본 목록과 검색 결과에 같은 객체를 사용하세요. 인증한 계정, 조직과 현재 세션의 식별자를 읽습니다.</p>
+            원본 목록과 검색 결과에 같은 객체를 사용하거나 아래의 저장소 연결을 설정하세요. 인증한 계정, 조직과 현재 세션의 식별자를 읽습니다.</p>
             <pre>from redrag.sdk.suite import Case, Checkpoint
 from redrag.sdk.suite_capture import Principal, Model
 
@@ -154,6 +158,31 @@ def cases():
             호출하지 않는 경로에는 trace.no_model()을 씁니다. 캐시가 없으면 trace.cache("off")를 호출하세요.
             모델 입력은 system 메시지 안의 접두어, 원본 조각, 구분자와 접미어가 등록된 형식과 같아야 하고
             user 메시지는 승인한 질문과 일치해야 합니다. 첫 호출만 관찰하면 다른 입력의 사용 여부를 확인할 수 없습니다.</p></details>
+            <details><summary>기존 HTTPX 호출을 유지하는 방법</summary>
+            <p>모델 전용 클라이언트에 아래 관찰기를 한 번 연결하세요. 앞의 Case에서 <code>ask=audit.wrap(app.chat)</code>으로 설정합니다.
+            이때 app.chat은 계정과 질문만 받습니다. 승인된 검사 실행 중에만 기록하며 같은 호출에 trace.send를 중복 사용하지 마세요.</p>
+            <pre>from redrag.sdk.suite_observer import Observer
+audit = Observer()
+client = httpx.Client(event_hooks=audit.hooks())
+
+# 내 앱의 실제 인증과 검색, 권한 확인, 전송 지점에서 호출
+audit.authenticated(user.subject, user.tenant, session.id)
+audit.cache("off")
+hits = audit.candidates(search(question))
+rows = audit.context(authorize(user, hits))
+with audit.model_input(rerank(rows)) as sent:
+    response = client.post(url, json=make_body(sent, question))</pre>
+            <p>호출마다 실제로 보낸 조각 순서를 지정하세요. 모델을 호출하지 않는 경로는 audit.no_model()을 사용합니다.
+            비동기 클라이언트는 audit.hooks(asynchronous=True), SSE는 audit.lines(response) 또는
+            audit.async_lines(response)로 끝까지 읽습니다.</p></details>
+            <details><summary>저장소가 매번 새 문서 객체를 만드는 경우</summary>
+            <pre>from redrag.sdk.suite_inventory import Source
+def checks(project):
+    return project.suite(documents, cases(),
+        resolve_source=Source.from_app, read_revision=app.current_revision)</pre>
+            <p>매 조회에서 같은 ID·버전·그룹·조각·본문인지 확인합니다. read_revision에는
+            문서·버전·그룹·권한을 바꿀 때마다 함께 갱신되는 개정 번호를 쓰세요.
+            그런 번호가 없으면 생략하고 현재 객체를 전부 대조하세요. 목록을 추가·삭제한 뒤에는 다시 등록합니다.</p></details>
             </section><section class="panel" id="restore"><h2>변경과 복구</h2>
             <p>F3·F5·F6에는 격리된 공간에서만 동작하는 변경·조회·복구 함수와 명시적 허용이 필요합니다.
             작업 번호가 다른 변경을 덮어쓰지 않게 하세요. 중단되면 같은 앱 환경에서
@@ -228,13 +257,51 @@ def cases():
             case = store_api.current_case(db, access.ref, name)
             head = catalog.inventory(db, access.ref)
             refs = catalog.lookup(db, access.ref, documents(case["proposal"]))
+            ci = (
+                db.execute(
+                    """
+                SELECT can_queue, expires FROM redrag.suite_ci WHERE project_id=%s AND device_id=%s
+                AND name=%s AND expires>clock_timestamp()
+                """,
+                    (*access.ref, name),
+                ).fetchone()
+                if access.role == "owner"
+                else None
+            )
         return ui.view(
             user,
             project,
             name,
-            ui.rules_page(ui.root(project), case, head, refs, access.role),
+            ui.rules_page(ui.root(project), case, head, refs, access.role, ci=ci),
             role=access.role,
         )
+
+    @router.get("/cases/{name}/policy.csv")
+    def download_policy(project: str, name: str, user: str = Depends(require_user)):
+        with team.access(store, user, project, "owner") as (db, access):
+            case = store_api.current_case(db, access.ref, name)
+            head = catalog.inventory(db, access.ref)
+            content = grid.blank(case["proposal"], head["summary"]["groups"])
+        return Response(
+            content,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="redrag-policy.csv"'},
+        )
+
+    def show_draft(project, user, data):
+        with team.access(store, user, project, "owner") as (db, access):
+            case = store_api.current_case(db, access.ref, data["name"])
+            require(grid.editing(case) == data["expected"], "case_changed")
+            head = catalog.inventory(db, access.ref)
+            refs = catalog.lookup(db, access.ref, documents(case["proposal"]))
+            draft = grid.read(case["proposal"], head["summary"]["groups"], data["grid"])
+        content = ui.rules_page(ui.root(project), case, head, refs, access.role, draft=draft)
+        return ui.view(user, project, "가져온 권한표 검토", content, role=access.role)
+
+    @router.post("/policy-preview")
+    async def policy_draft(request: Request, project: str, user: str = Depends(require_user)):
+        data = await read_form(request, {"expected", "name", "grid"}, limit=144_512)
+        return await run_in_threadpool(show_draft, project, user, data)
 
     @router.get("/runs/{run}")
     def detail(project: str, run: str, user: str = Depends(require_user)):
@@ -269,7 +336,10 @@ def cases():
                 name = data["name"]
                 case = store_api.current_case(db, ref, name)
                 offer = case["proposal"]
-                if action == "approve":
+                if action == "retire":
+                    require(data["confirm"] == "retire")
+                    store_api.retire(db, ref, name, data["expected"])
+                elif action == "approve":
                     groups = sorted(catalog.inventory(db, ref)["summary"]["groups"])
                     require(data.pop("independent") == "yes")
                     expected = data.pop("expected")
@@ -296,10 +366,7 @@ def cases():
                         and digest(case["plan"]) == data["expected"]
                     )
                     if data["mode"] == "revoke":
-                        db.execute(
-                            "DELETE FROM redrag.suite_ci WHERE project_id=%s AND device_id=%s AND name=%s",
-                            (*ref, name),
-                        )
+                        team.revoke_ci(db, ref, name)
                     else:
                         if data["mode"] == "queue":
                             _checked(offer, data.get("change"))
@@ -310,6 +377,7 @@ def cases():
         return RedirectResponse(url, status_code=303)
 
     @router.post("/approve")
+    @router.post("/retire")
     @router.post("/queue")
     @router.post("/cancel")
     @router.post("/schedule")
@@ -319,6 +387,7 @@ def cases():
         expected = {
             "cancel": {"run"},
             "approve": {"name", "expected", "independent"},
+            "retire": {"name", "expected", "confirm"},
             "queue": {"name", "prior", "expected"},
             "schedule": {"name", "expected", "minutes"},
             "ci": {"name", "expected", "mode"},

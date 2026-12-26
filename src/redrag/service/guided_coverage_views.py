@@ -83,8 +83,10 @@ def coverage_panel(base, data):
         note = '<p class="notice">앱 버전 또는 자료가 변경되어 이전 기능 설정을 적용하지 않았습니다.</p>'
     elif flags:
         note = f'<p>앱 기능은 개발자가 앱 버전 {show(flags["app"])}에 등록한 내용입니다.</p>'
+    label = (f'기본 연결의 F1~F6 검사 범위 · 새 검사 준비 {len(ready)}종 · 과거 요약 {len(scope["prior"])}건'
+             if not data.get("suite") or ready or scope["prior"] else "기본 연결과 과거 기록 안내")
     return f"""<details class="panel linked-plan">
-        <summary>기본 연결의 F1~F6 검사 범위 · 새 검사 준비 {len(ready)}종 · 과거 요약 {len(scope["prior"])}건</summary>
+        <summary>{label}</summary>
         <p>기본 연결은 F1과 F2를 검사합니다. 대량 자료나 F3~F6의 새 실행은
         <a href="{base.rsplit('/', 1)[0]}/suite">정책 검사</a>에서 별도 승인한 앱 실행기를 사용하세요.
         이 표의 과거 요약은 새 결과에 포함하지 않습니다.</p>
