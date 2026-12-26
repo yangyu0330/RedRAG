@@ -23,19 +23,22 @@ from psycopg.conninfo import conninfo_to_dict
 MAGIC=b'REDRAG-BACKUP-1\0'
 MAX_DUMP_BYTES=8*1024*1024
 MAX_BACKUP_BYTES=16*1024*1024
+LOCAL_DUMP_BYTES=64*1024*1024
+LOCAL_BACKUP_BYTES=72*1024*1024
 
 
-def bounded_dump(command):
+def bounded_dump(command, *, local=False):
     # Cap the pipe while reading, before allocating an arbitrary pg_dump output.
-    # Eight MiB dump/16 MiB encrypted archive is the measured small trial scope;
-    # this is not a general large-database backup service.
+    # Keep the trial limits. A local operator may opt into the larger, still
+    # bounded profile for multiple document inventories.
+    limit=LOCAL_DUMP_BYTES if local else MAX_DUMP_BYTES
     process=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
     output=bytearray();oversize=Event()
     def consume():
         while True:
             chunk=process.stdout.read(65536)
             if not chunk:break
-            if len(output)+len(chunk)>MAX_DUMP_BYTES:
+            if len(output)+len(chunk)>limit:
                 oversize.set();process.kill();break
             output.extend(chunk)
     reader=Thread(target=consume,daemon=True);reader.start()
@@ -79,7 +82,8 @@ def database_target(runtime,container):
 
 
 def seal_backup(dump:bytes,keys:dict[str,bytes],current:str,key:bytes,*,state_baselines=None,local_archive=None)->bytes:
-    if not dump.startswith(b'PGDMP') or len(dump)>MAX_DUMP_BYTES or len(key)!=32:
+    limit=LOCAL_DUMP_BYTES if local_archive is not None else MAX_DUMP_BYTES
+    if not dump.startswith(b'PGDMP') or len(dump)>limit or len(key)!=32:
         raise StoreError('invalid_backup')
     frame={'format':'redrag-backup-1','created_unix':int(time.time()),'database_sha256':hashlib.sha256(dump).hexdigest(),
         'vault_keys':{name:base64.b64encode(value).decode('ascii') for name,value in keys.items()},'current_key':current,
@@ -93,14 +97,19 @@ def seal_backup(dump:bytes,keys:dict[str,bytes],current:str,key:bytes,*,state_ba
     return MAGIC+nonce+AESGCM(key).encrypt(nonce,memory.getvalue(),MAGIC)
 
 
-def open_backup(body:bytes,key:bytes,*,include_manifest=False):
+def open_backup(body:bytes,key:bytes,*,include_manifest=False,local=False):
     try:
-        if not body.startswith(MAGIC) or len(body)>MAX_BACKUP_BYTES or len(key)!=32:raise ValueError
+        limit=LOCAL_BACKUP_BYTES if local else MAX_BACKUP_BYTES
+        if not body.startswith(MAGIC) or len(body)>limit or len(key)!=32:raise ValueError
         nonce=body[len(MAGIC):len(MAGIC)+12]
         clear=AESGCM(key).decrypt(nonce,body[len(MAGIC)+12:],MAGIC)
         with zipfile.ZipFile(io.BytesIO(clear)) as archive:
-            if set(archive.namelist())!={'manifest.json','database.dump'} or sum(x.file_size for x in archive.infolist())>MAX_BACKUP_BYTES:raise ValueError
+            if (len(archive.infolist())!=2 or set(archive.namelist())!={'manifest.json','database.dump'}
+                    or sum(x.file_size for x in archive.infolist())>limit
+                    or archive.getinfo('database.dump').file_size>(LOCAL_DUMP_BYTES if local else MAX_DUMP_BYTES)):
+                raise ValueError
             manifest=json.loads(archive.read('manifest.json'));dump=archive.read('database.dump')
+        if local and not isinstance(manifest.get('local_archive'),dict):raise ValueError
         if (manifest['format']!='redrag-backup-1' or not dump.startswith(b'PGDMP')
                 or hashlib.sha256(dump).hexdigest()!=manifest['database_sha256']):raise ValueError
         keys={name:base64.b64decode(value,validate=True) for name,value in manifest['vault_keys'].items()}

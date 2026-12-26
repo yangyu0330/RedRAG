@@ -62,7 +62,7 @@ def cli(python, folder, real, arguments, expected=0):
     return child.stdout
 
 
-def run(output, *, image=False, large=False, real=False):
+def run(output, *, image=False, large=False, real=False, graph=False):
     assert __debug__
     with TemporaryDirectory() as tmp, service(Path(tmp), image) as (site, wheel, _ca, stack):
         assert str(site.base_url).startswith("https://127.0.0.1:")
@@ -71,6 +71,7 @@ def run(output, *, image=False, large=False, real=False):
             "wheel": sha256(wheel.read_bytes()).hexdigest(),
             "model": "qwen3-8b" if real else "simulated",
             "image": image,
+            "application": "workflow" if graph else "practice",
             "document_ids": 10000 if large else 10,
             "timings": {},
         }
@@ -97,6 +98,27 @@ def run(output, *, image=False, large=False, real=False):
         project = page.split("/")[2]
         base = f"/projects/{project}/suite"
         python = web.install(folder, site.get(page + "/setup.zip").content, wheel, project)
+        if graph:
+            result["packages"] = ["langgraph==1.3.6", "langchain-core==1.8.1", "llama-index-core==0.14.26"]
+            subprocess.run(
+                [
+                    "uv",
+                    "pip",
+                    "install",
+                    "--quiet",
+                    "--only-binary",
+                    ":all:",
+                    "--offline",
+                    "--python",
+                    str(python),
+                    *result["packages"],
+                ],
+                check=True,
+                timeout=120,
+            )
+            subprocess.run(
+                ["uv", "pip", "check", "--offline", "--python", str(python)], check=True, timeout=60
+            )
         with web.process(python, folder, "-m", "redrag.sdk", "connect", "--no-browser") as client:
             device = web.wait_for(lambda: web.field(get(site, page), "device"), "approval")
             web.confirm_number(client, device)
@@ -116,7 +138,13 @@ def run(output, *, image=False, large=False, real=False):
 
         def invoke(*args, code=0):
             return json.loads(
-                cli(python, folder, real, ["-m", "redrag.sdk.suite", "practice:checks", project, *args], code)
+                cli(
+                    python,
+                    folder,
+                    real,
+                    ["-m", "redrag.sdk.suite", result["application"] + ":checks", project, *args],
+                    code,
+                )
             )
 
         def publish():
@@ -167,7 +195,7 @@ def run(output, *, image=False, large=False, real=False):
         problem, body = execute(1)
         first = problem["result"]
         assert first["complete"] and first["verdict"] == "FAIL"
-        expected = ("reader", "book-00000", "v2", "p0")
+        expected = ("reader", "book-00000", "v2", "book-00000:v2:p0" if graph else "p0")
         matches = [
             r
             for r in first["findings"]
@@ -196,8 +224,10 @@ def run(output, *, image=False, large=False, real=False):
         assert repaired["run"] != problem["run"] and repaired["result"]["complete"]
         elapsed("republish_approve_recheck")
         # Lose observations without modifying the question, authorization or underlying app calls.
-        assert baseline.count("audit.candidates(") == 1
-        source.write_text(baseline.replace("audit.candidates(", "("), "utf8")
+        instrument = folder / "workflow.py" if graph else source
+        original = instrument.read_text("utf8")
+        assert original.count("audit.candidates(") == 1
+        instrument.write_text(original.replace("audit.candidates(", "("), "utf8")
         assert publish()["pages_sent"] == 0
         incomplete, _ = execute(2, prior=problem["run"])
         assert incomplete["result"]["verdict"] == "INCONCLUSIVE"
@@ -216,7 +246,7 @@ def run(output, *, image=False, large=False, real=False):
             }
             for row in (problem, repaired, incomplete)
         ]
-        source.write_text(baseline, "utf8")
+        instrument.write_text(original, "utf8")
         with sqlite3.connect(folder / "practice.sqlite") as db:
             db.execute("DELETE FROM corpus WHERE doc='book-00009'")
             db.execute("UPDATE corpus SET audience='campus' WHERE doc='book-00008' AND version='v2'")
@@ -251,8 +281,9 @@ if __name__ == "__main__":
     parser.add_argument("--image", action="store_true")
     parser.add_argument("--large", action="store_true")
     parser.add_argument("--real", action="store_true")
+    parser.add_argument("--graph", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not __debug__:
         raise SystemExit("Use Python with assertions enabled")
-    run(args.output, image=args.image, large=args.large, real=args.real)
+    run(args.output, image=args.image, large=args.large, real=args.real, graph=args.graph)

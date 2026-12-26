@@ -111,7 +111,7 @@ def view(user, project, title, content, section="suite", status=200, *, role="ow
         '<div class="stack suite">' + content + "</div>",
         user=user,
         project_id=project,
-        section=section,
+        section=section if project else "shared",
         linked=True,
         status=status,
         role=role,

@@ -120,6 +120,7 @@ def install(app, store, workspace, require_user, cookie_name, public_login):
             <a href="/">프로젝트로 돌아가기</a></div>""",
             user=user,
             linked=True,
+            section="account",
         )
 
     def submit(user, cookie, fields):
@@ -149,6 +150,7 @@ def install(app, store, workspace, require_user, cookie_name, public_login):
                 status=403 if result == "credentials" else 409,
                 user=user,
                 linked=True,
+                section="account",
             )
         if project:
             return RedirectResponse("/account/data", status_code=303)

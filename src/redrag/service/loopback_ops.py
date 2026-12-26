@@ -40,6 +40,17 @@ def counters(db):
     """).fetchone()
 
 
+def same_snapshot(saved, restored):
+    """Only wall-clock age buckets may differ after a delayed restore."""
+    time_dependent = {"overdue", "stale", "waiting", "incomplete_24h"}
+    return (
+        type(saved) is dict
+        and saved.keys() == restored.keys()
+        and all(type(n) is int and n >= 0 for n in saved.values())
+        and all(restored[k] == saved[k] for k in restored.keys() - time_dependent)
+    )
+
+
 def check_offline(db, runtime):
     row = counters(db)
     if row["running"] or row["blocked"]:
@@ -66,7 +77,7 @@ def perform(runtime, action):
         runtime.store.migrate()
         with runtime.store._connect() as db:
             state = check_offline(db, runtime)
-            if state != proof["expected"]:
+            if not same_snapshot(proof["expected"], state):
                 raise StoreError("restore_verification_failed")
             sanitize_restore(db, proof["attempt"], proof["database_sha256"])
             db.execute("UPDATE redrag.deployment_control SET draining=false WHERE singleton")

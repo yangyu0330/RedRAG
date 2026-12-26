@@ -96,6 +96,7 @@ def policy_summary(base, card):
     url = base.rsplit("/",1)[0]+"/suite"
     badge, style, _ = policy_status(card)
     result = ""
+    recent = ""
     if card["run_id"]:
         label = "최근 검사" if card["current_plan"] else "이전 조건의 검사"
         if card["current_plan"] and card["recheck"]:
@@ -103,12 +104,13 @@ def policy_summary(base, card):
             label = "재검사"
             if card["comparison"] in COMPARE:
                 result = f'<p>{COMPARE[card["comparison"]]}</p>'
-        result += (f'<p>{label} · {show(card["family"])} · {show(card["name"])} · {when(card["checked_at"])}</p>'
-                   f'<a href="{url}/runs/{card["run_id"]}">기록 보기</a>')
+        result += f'<p>{label} · {show(card["family"])} · {show(card["name"])} · {when(card["checked_at"])}</p>'
+        recent = f'<a href="{url}/runs/{card["run_id"]}">기록 보기</a>'
     return f"""<section class="panel"><div class="section-heading"><h2>문서 정책 검사</h2>
        <span class="sdk-badge sdk-{style}">{badge}</span></div>
        <p>이 앱에 등록한 검사 {card["total"]}건 중 {card["ready"]}건의 정책을 승인했습니다.</p>
-       {result}<a class="button button-primary" href="{url}">정책과 실행 기록 확인</a></section>"""
+       {result}<div class="linked-actions">
+       <a class="button button-primary" href="{url}">정책과 실행 기록 확인</a>{recent}</div></section>"""
 
 
 def project_rows(projects):

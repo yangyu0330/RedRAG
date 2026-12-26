@@ -40,11 +40,13 @@ def _document(title: str, content: str, *, status: int = 200) -> HTMLResponse:
 
 
 def _project_nav(project_id: str | None, section: str, linked: bool = False, role: str = "owner") -> str:
-    current = ' aria-current="page"' if project_id is None else ""
-    links = f'<a class="nav-link" href="/"{current}>모든 프로젝트</a>'
+    def account_link(key, location, label):
+        current = ' aria-current="page"' if project_id is None and section == key else ""
+        return f'<a class="nav-link" href="{location}"{current}>{label}</a>'
+    links = account_link("overview", "/", "모든 프로젝트")
     if linked:
-        links += '<a class="nav-link" href="/shared">초대와 공유</a>'
-        links += '<a class="nav-link" href="/account/data">내 데이터</a>'
+        links += account_link("shared", "/shared", "초대와 공유")
+        links += account_link("account", "/account/data", "내 데이터")
     toggle = ""
     if project_id is not None:
         selected_label = "개요"

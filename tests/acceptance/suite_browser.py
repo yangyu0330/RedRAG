@@ -26,6 +26,7 @@ def check(site, home, stack, base, before, after, folder):
         "guide": "/suite-guide",
         "privacy": "/privacy",
         "account": "/account/data",
+        "shared": "/shared",
         "start": base.removesuffix("/suite") + "/start",
     }
     folder = Path(folder)
@@ -67,6 +68,11 @@ def check(site, home, stack, base, before, after, folder):
                         response.status,
                     )
                     assert page.locator("main h1").count() == 1
+                    if name in ("account", "shared"):
+                        assert page.locator('nav [aria-current="page"]').get_attribute("href") == path
+                    if name == "account":
+                        page.locator("main details").first.locator("summary").click()
+                        assert page.locator('input[name="confirmation"]').is_visible()
                     if width != 320:
                         page.screenshot(path=str(folder / f"{name}-{width}.png"))
                     if page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"):

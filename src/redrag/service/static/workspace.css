@@ -460,6 +460,7 @@ pre {
   .workspace-bar .workspace-label { display: none; }
   .workspace-nav { padding: .4rem .8rem; border: 1px solid var(--line); border-inline: 0; }
   .nav-inner { position: static; }
+  .nav-inner:only-child { display: flex; flex-wrap: wrap; gap: .2rem; }
   .nav-inner > .nav-link { width: fit-content; }
   .project-nav { margin-top: .35rem; padding: .4rem 0 0; }
   .project-nav p { display: none; }

@@ -114,11 +114,12 @@ def backup(site, revision):
                 "--no-privileges",
                 "--format=custom",
                 "redrag",
-            ]
+            ],
+            local=True,
         )
         identity = {"format": FORMAT, "commit": revision, "counts": counts}
         encrypted = operations.seal_backup(dump, keys, cfg["current_key"], key, local_archive=identity)
-        if operations.open_backup(encrypted, key)[0] != dump:
+        if operations.open_backup(encrypted, key, local=True)[0] != dump:
             raise SetupError("백업 자체 검증에 실패했습니다.")
         _write(dest, encrypted)
     finally:
@@ -130,10 +131,10 @@ def restore(target, revision, archive, key_file):
     """Use a new profile and volume. The restored web service cannot start before revocation."""
     if target.home.exists():
         raise SetupError("복원할 때는 새 프로필 이름과 사용하지 않는 포트를 지정하세요.")
-    if archive.stat().st_size > operations.MAX_BACKUP_BYTES or key_file.stat().st_size != 32:
+    if archive.stat().st_size > operations.LOCAL_BACKUP_BYTES or key_file.stat().st_size != 32:
         raise SetupError("백업 파일과 키를 다시 확인하세요.")
     dump, keys, current, manifest = operations.open_backup(
-        archive.read_bytes(), key_file.read_bytes(), include_manifest=True
+        archive.read_bytes(), key_file.read_bytes(), include_manifest=True, local=True
     )
     meta = manifest.get("local_archive", {})
     if (

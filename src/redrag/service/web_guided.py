@@ -93,18 +93,18 @@ def _install(project_id, bundle, pending):
     return approval + f"""<section class="panel">
         <p class="sdk-overline">개발 환경 · Python 3.12</p>
         <h2>내 챗봇에 연결 도구 설치하기</h2>
-        <p>이 프로젝트의 파일을 받아 앱 폴더에서 실행하세요. 기본 설정은 준비와 검사를 합해 최대 두 번입니다.
-        모델 호출은 사용자가 질문을 확인하고 웹에서 실행할 때 시작됩니다.</p>
+        <p>프로젝트 파일을 받아 챗봇의 가상환경에서 실행하세요. 설치와 기기 승인만으로는 모델을 호출하지 않습니다.</p>
         <a class="button button-primary" href="{base}/setup.zip" download>연결 파일 받기</a>
         <p class="muted">이 프로젝트의 파일 이름은 <code>{show(_filename(project_id))}</code>입니다.
         다른 챗봇에는 해당 프로젝트에서 받은 파일을 사용하세요.</p>
-        <details><summary>대량 문서와 F1~F6 정책 검사 연결</summary>
+        <details><summary>확장 연결 · 대량 문서, 스트리밍, F1~F6 정책 검사</summary>
         <p><a href="/suite-guide">정책 검사 연결 가이드</a>에 따라 앱에 검사 함수를 준비하세요.
         아래 명령은 설치와 기기 연결 후 전송할 정보를 보여 줍니다. 등록을 승인하기 전에는 문서 정보를 보내지 않습니다.</p>
         {suite_command}
         <p>함수 이름이 다르면 myapp:checks를 바꾸세요. macOS와 Linux에서는 .venv/bin/python을 사용하세요.
         앱에서 등록한 뒤 <a href="/projects/{project_id}/suite">문서 정책 검사</a>에서 계정별 권한을 지정하세요.</p></details>
-        <h3>앱 폴더에서 한 번에 연결하기</h3>
+        <h3>기본 검사 · 계정과 버전 한 번에 연결하기</h3>
+        <p>기본 설정은 준비와 검사를 합해 모델 호출 최대 두 번입니다. 질문을 확인하고 웹에서 실행할 때 시작됩니다.</p>
         <p>신뢰하는 프로젝트의 ZIP만 사용하세요. 아래 명령은 현재 앱의 가상환경에 SDK와 의존성을 설치하고
         지정한 모듈을 실행합니다. <code>myapp:bot</code>을 실제 모듈명과 챗봇 객체명으로 바꾸세요.
         예를 들어 <code>myapp.py</code>에 <code>bot</code>이 있는 경우 그대로 사용합니다.</p>

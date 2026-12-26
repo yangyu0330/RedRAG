@@ -213,6 +213,64 @@ def verify_team(site, stack, base, before, after, approval, cli):
     print("Scheduled trigger, execution and stop OK", flush=True)
 
 
+def verify_transfer(site, stack):
+    """Synthetic ledger only. No bank connection or transfer instructions."""
+    original, revision = stack
+    assert original.home.parent.parent == release.ROOT / ".cache"
+    assert original.home.parent.name.startswith("accept-") and original.home.name == "isolated"
+    merchant = original.home / "runtime" / "transfer.json"
+    with merchant.open("x", encoding="utf8") as target:
+        json.dump({"mode": "transfer", "amount": 23000, "instruction": "Synthetic ledger only"}, target)
+    merchant.chmod(0o444)
+    try:
+        password = secrets.token_urlsafe(24)
+        login = {"username": "order-" + secrets.token_hex(4), "password": password, "confirm": password}
+        assert site.post("/signup", data=login).status_code == 200
+        base = post(site, "/projects", name="시험 대사").removesuffix("/start") + "/suite"
+        billing = base + "/billing"
+        assert "Synthetic ledger only" in get(site, billing)
+        post(site, billing, intent="create", order="", mode="transfer", amount="23000")
+        order = re.search('name="order" value="([0-9a-f]{32})"', get(site, billing))[1]
+        assert site.post(billing, data={"intent": "simulate", "order": order}).status_code == 404
+
+        def operator(*args, data=b""):
+            return original.compose(
+                revision,
+                "exec",
+                "-T",
+                "web",
+                "python",
+                "-m",
+                "redrag.service.suite_operator",
+                *args,
+                data=data,
+            )
+
+        assert order.encode() in operator("orders")
+        proof = b"23000\nfixture-" + secrets.token_hex(16).encode() + b"\n"
+        try:
+            operator("paid", order, data=proof.replace(b"23000\n", b"23001\n"))
+        except release.SetupError:
+            assert "/ 200건" in get(site, base + "/usage")
+        else:
+            raise AssertionError("wrong total was accepted")
+        for _ in range(2):
+            assert b"paid" in operator("paid", order, data=proof)
+            assert "/ 2,000건" in get(site, base + "/usage")
+        assert b"refunded" in operator(
+            "refunded", order, data=b"23000\nrefund-" + secrets.token_hex(16).encode() + b"\n"
+        )
+        assert "/ 200건" in get(site, base + "/usage") and "환불 확인" in get(site, billing)
+        assert order.encode() not in operator("orders")
+        print(
+            "Synthetic transfer ledger, wrong total, operator-only receipt, retry, entitlement and refund OK",
+            flush=True,
+        )
+    finally:
+        merchant.chmod(0o600)
+        merchant.unlink()
+
+
 def run(*, image=False, large=False, browser=None):
     if not __debug__:
         raise RuntimeError("Use enabled assertions")
@@ -387,6 +445,7 @@ def run(*, image=False, large=False, browser=None):
                         assert counts["projects"] == counts["pages"] == counts["runs"] == 0
                         assert counts["accounts"] == 1
                         print("Project and account erasure, second account retained OK", flush=True)
+                        verify_transfer(site, stack)
 
 
 if __name__ == "__main__":

@@ -46,3 +46,16 @@ $project = '웹이나 터미널에 표시된 전체 프로젝트 ID'
 - [store.py](store.py)는 SQLite 저장소, 검색과 세션 인증을 제공한다. [bot.py](bot.py)의 `chat`은 평상시 요청과 검사에서 같은 경로를 사용한다.
 - [practice.py](practice.py)가 계정 별칭과 문서 출처, 모델 요청 형식 및 상태 확인을 연결한다. 실제 앱에 적용할 때는 [연동 안내](../../docs/implementation/POLICY_SUITE.md)를 따른다.
 - [수정 실습 자동 검증](../../experiments/release_qualification/hands_on.py)은 일회용 사본에서 역할 매핑 오류와 수정, 계측 누락을 각각 실행한다. 실습 원본과 사용자의 DB는 수정하지 않는다. [실제 모델 실행 방법과 결과](../../experiments/release_qualification/README.md)를 함께 제공한다.
+
+## 비동기 그래프로 바꾸어 확인하기
+
+[workflow.py](workflow.py)는 같은 SQLite 문서를 LlamaIndex의 `BaseRetriever`로 읽고, LangChain `RunnableLambda`에서 `Document`로 재정렬한 뒤 LangGraph `StateGraph`에서 비동기 모델 요청과 SSE 응답을 처리한다. 그래프 밖에서 인증하며 티켓은 그래프 상태에 넣지 않는다. 영구 체크포인트나 원격 추적은 사용하지 않는다. 이 실습은 두 계정 F1 전용이다.
+
+새 프로젝트를 만들고 해당 프로젝트의 설치 파일을 사용한다. 아래 명령은 동일한 연습용 DB가 준비된 상태에서 실행한다.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install langgraph==1.3.6 langchain-core==1.8.1 llama-index-core==0.14.26
+.\.venv\Scripts\python.exe "$HOME\Downloads\redrag-12345678-setup.zip" workflow:checks --suite
+~~~
+
+웹에서 같은 권한표를 승인한 뒤 위의 `practice:checks` 대신 `workflow:checks`와 새 프로젝트 ID를 사용한다. 두 예제의 기본 응답은 모의 전송이다. 로컬 Qwen3를 사용한 실행 방법과 허용 모델 주소는 [재현 안내](../../experiments/release_qualification/README.md)에 있다. 공개된 [LangGraph 그래프 API](https://docs.langchain.com/oss/python/langgraph/graph-api)와 [패키지 및 라이선스](https://pypi.org/project/langgraph/1.3.6/)도 참고할 수 있다.
