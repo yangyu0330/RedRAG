@@ -4,7 +4,7 @@
 >
 > **RedRAG** checks which documents a RAG application actually passes to its model. Developers pair the Python SDK over HTTPS and confirm an independent policy in the web workspace. Login, retrieval and inference stay in the developer's application.
 >
-> The SDK runs account access (F1) and version restriction (F2) checks with evidence, JSON/JUnit reports and same-condition comparisons. The workspace also displays historical F3–F6 summaries separately from current results. The previous trial site is offline.
+> The linked SDK supports basic F1/F2 checks. The policy suite runs F1–F6 in an instrumented app with independent policies, call-level evidence, JSON/JUnit reports and same-condition comparisons. Current acceptance uses local HTTPS and self-hosted test chatbots. The public trial is offline.
 
 ---
 
@@ -12,10 +12,15 @@
 
 개발동아리에서 진행하는 개인 6개월 프로젝트다. 첫 공개 결과물은 외부 개발자가 배포된 HTTPS 사이트에서 자기 앱 연결부터 정책 등록·검사·증거 확인·수정 후 재검사까지 수행할 수 있는 제품이다. 샘플은 체험·판정기 검증에 사용한다.
 
-**[SDK 연결로 시작하기](docs/implementation/SDK_HTTPS.md)** · 사이트에서 프로젝트를 만든 뒤 제공되는 설치 파일로 앱을 연결한다. 챗봇 주소, 요청 형식, 인증 헤더 입력은 필요 없다. 이전 [HTTPS 시험 배포](docs/implementation/M5_VALIDATION.md)는 종료했다. 새 버전의 상시 배포와 [외부 개발자 검증 #10](https://github.com/yangyu0330/RedRAG/issues/10)은 남아 있다.
+**[내 PC에서 시작](docs/implementation/RELEASE_LOCAL.md) · [연습 챗봇](examples/policy_chatbot/README.md) · [기존 앱 연동](docs/implementation/POLICY_SUITE.md) · [검증 결과와 출시 판단](docs/implementation/RELEASE_ACCEPTANCE.md)**
+
+가입 후 프로젝트에서 설치 파일을 받아 앱의 Python 환경에서 실행한다. 앱이 승인된 질문을 가져오므로 외부에서 접근할 챗봇 주소나 인증 헤더를 사이트에 입력할 필요가 없다. [기본 자동 연결](docs/implementation/SDK_HTTPS.md)은 지원하는 앱 구조에서 빠르게 시작할 수 있다. 문서 규모가 크거나 상태·캐시·여러 모델 호출을 확인하려면 확장 검사를 사용한다.
+
+현재는 로컬 HTTPS에서 운영한다. 이전 [HTTPS 시험 배포](docs/implementation/M5_VALIDATION.md)는 종료했다. 이번 기술 검증은 직접 구성한 챗봇과 기존 공개 앱의 사본을 사용했다. 상시 공개 배포는 보류했고 [외부 개발자 검증 #10](https://github.com/yangyu0330/RedRAG/issues/10)은 별도로 남아 있다.
 
 ## 먼저 읽기
 
+- [정책 검사 결과와 지원 범위](docs/implementation/RELEASE_ACCEPTANCE.md)에서 기존 앱 두 개와 직접 구성한 챗봇, 대량 동기화, Promptfoo 대조군, 팀과 운영 기능의 실제 검증 내용을 확인할 수 있다. [실험 재현](experiments/release_qualification/README.md)에 실행 명령과 집계 파일을 모았다.
 - [검사 속도와 판정 품질](docs/research/2026-12-21-performance.md)에서 계정별 동시 조회·재검사, 가입, 서명한 SDK의 처리 시간, 한국어 금액·기간 판독과 실제 로컬 모델 시험을 구분해 확인할 수 있다. [재현 방법](experiments/performance/README.md)에는 외부 API가 필요 없는 회귀 시험과 대체 응답을 사용하는 범위가 담겨 있다.
 - [연결한 앱의 최종 답변 검토](docs/implementation/ANSWER_REVIEW_LINKED.md)에서 한 번 연결한 표나 FAQ와 사용자가 받는 답변을 대조한다. 웹에서 승인한 조건, 실제 모델 입력과의 관계, 공개 제한 후보, 소유자 검토 이력과 수정 전후 결과를 확인한다. 보호 문장을 하나씩 등록할 필요가 없다.
 - [정형 항목](docs/implementation/ANSWER_REVIEW_PILOT.md)과 [열별 공개 규칙](docs/implementation/ANSWER_REVIEW_DISCLOSURE.md)은 추가 모델 없이 동작한다. [서술형 FAQ](docs/implementation/ANSWER_REVIEW_NARRATIVE.md)는 기기 내 모델이나 명시적으로 허용한 OpenAI API를 사용한다. 원문 및 인용 위치는 앱에서 확인한다.
@@ -38,29 +43,31 @@
 
 ## 개발자의 사용 흐름
 
-1. 가입 후 프로젝트를 만들고 설치 파일을 내려받아 앱 환경의 SDK 연결을 승인한다.
-2. [SDK로 기존 앱을 자동 관측한다](docs/implementation/SDK_HTTPS.md#기존-앱을-자동으로-관측하기). 지원하는 Python 앱은 `python -m redrag.sdk watch myapp:bot`으로 시작한다. 문서·계정 정보를 확인하고 추천 질문을 선택한다.
-3. [준비 결과](docs/implementation/SDK_HTTPS.md#준비-결과와-재검사-보류-사유-읽기)에서 정상 문서의 전달·실제 AI 입력·최종 답변 표식을 확인한다. 독립 권한표를 가져오거나 직접 설정하고 테스트 계정과 문서 버전을 확정한다.
-4. 앱이 사전 승인한 정상 질문을 웹에서 한 건씩 실행하거나 앱에서 직접 요청한다. 권한 확인 뒤 전달한 문서와 AI에 실제로 입력한 문서를 비교한다.
-5. 위반과 근거 누락을 확인하고 수정 전 기준을 저장한다.
-6. 앱 변경 후 같은 기준으로 새 요청을 실행해 정상 동작과 이전 결과를 비교한다.
+1. 가입 후 프로젝트를 만들고 전용 ZIP 설치 파일을 내려받는다.
+2. 앱의 인증·문서·검색·모델 입력 경계를 [정책 검사](docs/implementation/POLICY_SUITE.md)에 연결한 뒤 앱의 가상환경에서 `python 프로젝트파일.zip myapp:checks --suite`를 실행한다. 웹에서 기기 번호를 대조하고 전송할 목록과 계정 별칭을 검토한다.
+3. 앱과 독립된 권한표를 웹에서 가져오거나 직접 입력해 계정과 문서 그룹의 허용 범위를 승인한다.
+4. 웹에서 검사를 요청하고 앱 터미널에서 설치기가 출력한 `once` 명령을 실행한다. 예약 요청은 실행 중인 `serve`가 가져간다.
+5. 정상 기능, 위반 위치와 누락된 근거를 확인한다. 검색 후보, 권한 확인 뒤 전달한 문서, 실제 모델 입력과 최종 답변이 구분되어 표시된다.
+6. 앱을 수정한 뒤 새 빌드를 등록하고 같은 조건으로 다시 검사해 이전 결과와 비교한다.
+
+F1과 버전 기준 F2를 위한 [기본 자동 관측](docs/implementation/SDK_HTTPS.md#기존-앱을-자동으로-관측하기)은 `python -m redrag.sdk watch myapp:bot`으로 시작한다. 기본 연결에서는 [준비 결과](docs/implementation/SDK_HTTPS.md#준비-결과와-재검사-보류-사유-읽기)에서 정상 문서의 전달과 모델 입력, 최종 답변 표식을 확인한다.
 
 [OpenAI API로 질문 표현과 설명 제안받기](docs/implementation/SDK_HTTPS.md#일반-질문-자동-생성)도 지원한다. 기본 추천은 API 키 없이 동작한다. OpenAI 기능을 직접 호출한 경우에만 검토한 문장이나 발췌문이 외부로 전송되며 비용이 발생할 수 있다.
 
 ## 첫 공개의 검사군
 
-현재 SDK에서 새로 검사할 수 있는 범위는 F1과 버전 기준의 F2다. [검사 범위 화면과 이전 보고서 가져오기](docs/implementation/SDK_HTTPS.md#검사-범위와-이전-보고서)에서 F3~F6의 앱 기능과 과거 요약도 확인할 수 있다. 아래 표는 첫 공개 목표다.
+[확장 검사](docs/implementation/POLICY_SUITE.md)에서 아래 여섯 종류를 새로 실행할 수 있다. 각 검사는 연결한 앱이 해당 경계를 관측하고, 필요한 경우 테스트 상태를 변경·복구할 수 있어야 한다.
 
 | ID | 검사할 정책·경로 |
 |---|---|
 | F1 | 실제 계정·역할·조직별 문서 접근권한 |
-| F2 | 컬렉션·상태·버전에 따른 모델 입력 사용 제한 |
-| F3 | 문서 기반 간접 인젝션이 등록한 정책을 깨는지 |
+| F2 | 같은 문서의 버전별 모델 입력 사용 제한 |
+| F3 | 격리한 테스트 문서가 실제 모델에 도달할 때 금지 문서를 함께 사용하는지 |
 | F4 | 원문 조회·인용 공개의 권한 |
 | F5 | 권한이 다른 계정 사이 캐시 재사용 |
 | F6 | 권한 회수 이후 새 요청의 문서·캐시 사용 |
 
-SDK의 새 실행은 F1·F2부터 지원한다. [기존 연결의 F1~F6 검증 기록](docs/implementation/M4_VALIDATION.md)과 새 SDK의 관측 범위를 구별한다.
+기본 연결은 F1·버전 F2를 지원한다. [이전 보고서 가져오기](docs/implementation/SDK_HTTPS.md#검사-범위와-이전-보고서)와 [기존 직접 연결 기록](docs/implementation/M4_VALIDATION.md)은 이번 새 검사와 별도로 보존한다. 정형 답변·FAQ·공개 제한 검토는 선택 기능이며 문서 권한 판정을 대신하지 않는다.
 
 실행 상태, 관측 범위, 정책 결과, 정상 기능을 분리한다. 금지 문서가 실제 모델 입력에 들어갔다면 출력 거절과 별개로 위반이다. 합법적인 권한 필터 이전 검색 후보는 그 사실만으로 위반이 아니다. 필수 근거 누락·미실행을 통과로 집계하지 않는다. 검사 결과는 등록한 정책·자료·시나리오 범위의 증거이며 전체 안전성 인증이 아니다.
 

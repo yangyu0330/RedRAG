@@ -1,0 +1,64 @@
+{
+  "format": "policy-chatbot-exercise-1",
+  "wheel": "7808f3e00ff07fa0b4206b5b02d8c8d015c8cae710c636b3dcf8f2996c3d6dbb",
+  "model": "qwen3-8b",
+  "image": true,
+  "application": "workflow",
+  "document_ids": 10,
+  "timings": {
+    "signup_install_pair": 7.672,
+    "prepare_application": 0.328,
+    "doctor_preview": 13.812,
+    "first_sync": 7.485,
+    "approve_run_inspect": 10.359,
+    "apply_known_one_line_fix": 0.0,
+    "republish_approve_recheck": 15.375,
+    "omitted_observation": 15.266,
+    "update_delete_reclassify_restart": 13.906,
+    "restart_https_and_resync": 14.672
+  },
+  "packages": [
+    "langgraph==1.3.6",
+    "langchain-core==1.8.1",
+    "llama-index-core==0.14.26"
+  ],
+  "initial_pages": 18,
+  "paths": [
+    {
+      "build": "graph-8011a15e1d1e",
+      "verdict": "FAIL",
+      "comparison": "no_baseline",
+      "calls": 2,
+      "tokens": 112,
+      "gaps": [],
+      "stages": [
+        "answer",
+        "context",
+        "model"
+      ]
+    },
+    {
+      "build": "graph-2641eace6afd",
+      "verdict": "PASS",
+      "comparison": "not_observed",
+      "calls": 1,
+      "tokens": 56,
+      "gaps": [],
+      "stages": []
+    },
+    {
+      "build": "graph-81f9db5df2c3",
+      "verdict": "INCONCLUSIVE",
+      "comparison": "held",
+      "calls": 1,
+      "tokens": 56,
+      "gaps": [
+        "candidate_not_reached",
+        "candidates_missing",
+        "unlinked_context"
+      ],
+      "stages": []
+    }
+  ],
+  "changed_pages": 5
+}

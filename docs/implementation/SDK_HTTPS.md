@@ -1,5 +1,7 @@
 # Python SDK로 내 챗봇 연결하기
 
+이 문서에서 설명하는 기본 연결은 F1·버전 F2 및 선택적 답변 검토를 다룬다. [확장 문서 정책 검사](POLICY_SUITE.md)는 같은 설치 파일과 승인 기기를 사용하며, F1~F6 새 실행, 다중 호출, 비동기·스트리밍, 대량 문서와 그룹 권한을 지원한다. [실습용 앱](../../examples/policy_chatbot/README.md)으로 시작할 수 있다.
+
 [전환 계획](SDK_ROADMAP.md) · [검증 기준](../VALIDATION_PLAN.md) · [외부 개발자 직접 사용 #10](https://github.com/yangyu0330/RedRAG/issues/10)
 
 **웹사이트가 배포돼 있으면 개발자는 자신의 앱에 SDK만 설치한다.** 사이트를 직접 운영할 때 필요한 PostgreSQL, 웹 서버, 프록시는 앱의 설치 항목에 포함되지 않는다. 개발자 환경에서 사이트로 나가는 HTTPS 연결은 필요하다.

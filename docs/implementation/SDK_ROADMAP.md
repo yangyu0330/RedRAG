@@ -1,5 +1,7 @@
 # SDK 하나로 연결하는 RedRAG
 
+2026-12-27 [확장 검사](POLICY_SUITE.md)와 [로컬 수용 근거](RELEASE_ACCEPTANCE.md)를 참고한다. 아래 단계와 지원 한도는 기존 자동 연결이 도입되던 시기의 기록이다.
+
 2026-12-15 · [제품 목표](../PRODUCT_CHARTER.md) · [외부 개발자 사용 검증 #10](https://github.com/yangyu0330/RedRAG/issues/10) · 선행 #1, #11, [HTTPS 시험 배포 #21](https://github.com/yangyu0330/RedRAG/issues/21)
 
 개발자는 웹에서 프로젝트를 만들고 자기 앱의 Python 환경에서 SDK를 연결한다. 챗봇 주소, HTTP 요청 형식, 인증 헤더를 웹에 등록할 필요가 없다. SDK가 앱에서 사이트로 HTTPS 요청을 보낸다. 테스트 계정 로그인과 모델 호출은 개발자 앱에서 처리한다. 기존 직접 연결 코드는 과거 기록과 내부 호환을 위해 유지한다.

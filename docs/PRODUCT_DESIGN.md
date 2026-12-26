@@ -1,5 +1,7 @@
 # RedRAG 제품 설계
 
+2026-12-27 적용한 [확장 SDK 계약](implementation/POLICY_SUITE.md)은 기기가 요청을 가져와 앱에서 실행하고, 웹에서 독립 정책과 서명된 관측 자료를 대조한다. F3·F5·F6에는 앱 측 제어와 읽기 검증, 복구 잠금이 필요하다. [수용 결과](implementation/RELEASE_ACCEPTANCE.md)에서 실제로 확인한 범위를 구분한다.
+
 작성일: 2026-11-13. 연구 조사와 독립 비판을 거치는 설계 문서. 구현 완료나 효과 입증을 뜻하지 않는다. 목표는 [PRODUCT_CHARTER.md](PRODUCT_CHARTER.md)에 고정한다.
 
 ## 1. 제품 약속과 사용자

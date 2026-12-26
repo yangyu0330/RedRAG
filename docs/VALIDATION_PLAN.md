@@ -1,5 +1,7 @@
 # RedRAG 검증·연구 계획
 
+2026-12-27 [로컬 기술 수용](implementation/RELEASE_ACCEPTANCE.md)에서는 사용자가 지정한 직접 구성·다운로드 앱으로 정상·결함·수정·관측 누락을 구분한다. 실제 모델 실행, 동일 증거 재생, 기계가 만든 업무 데이터, 사람이 직접 사용한 기록은 분모를 섞지 않는다. 외부 모집과 상시 공개는 이번 검증에서 제외했다.
+
 작성일: 2026-11-13. 모든 수치는 설계 목표이며 측정 결과가 아니다. [고정 목표](PRODUCT_CHARTER.md)와 [제품 설계](PRODUCT_DESIGN.md)를 평가하는 계획이다. 2026-11-17 사용자 결정에 따라 1개월차는 [로컬·격리 검증](implementation/MONTH_1.md)에 집중한다. 이 문서의 외부 개발자·배포 기준은 삭제하지 않으며 충분한 로컬 개발 뒤 공개 전에 [#10](https://github.com/yangyu0330/RedRAG/issues/10)·[#21](https://github.com/yangyu0330/RedRAG/issues/21)로 검증한다.
 
 ## 1. 검증할 주장

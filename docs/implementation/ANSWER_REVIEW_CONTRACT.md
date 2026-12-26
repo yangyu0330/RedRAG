@@ -1,5 +1,7 @@
 # 자동 답변 검토의 데이터 계약과 수용 조건
 
+`korean-fields-3`은 요청에 독립적으로 묶인 단일 엔터티와 수치 항목이 있고 답변에 일치하는 단위가 명시된 경우 짧은 수치 응답도 대조한다. 단위 없는 숫자나 모호한 조건에서는 판정을 보류한다. [자유 형식과 미리 정의된 안내 카드 실험](../../experiments/release_qualification/README.md)의 분모를 분리한다. 이 기능은 문서 사용 권한 검사와 별도로 선택한다.
+
 2026-12-20 · [상용 서비스 P0](../P0_COMMERCIAL_READINESS.md)의 웹 연동 제안. 기존 [연결 SDK](SDK_HTTPS.md)와 [최종 답변 검토](ANSWER_PRIVACY.md)의 제품 동작은 그대로다.
 
 [현재 웹 연결과 결과 계약](ANSWER_REVIEW_LINKED.md)은 구조화 자료 대조, 서술형 검토, 그룹별 공개 후보와 소유자 이력을 지원한다. 아래의 범용 초안에는 미구현인 대량 원본 권한 동기화, 기기 간 철회와 장기 운영까지 포함한다. 현재 전송 형식은 [검토 결과 v1](../../contracts/answer-review/result.v1.json)을 사용한다. [설계 검증 근거](../research/2026-12-20-commercial-p0.md)와 [API 재검증](../research/2026-12-20-astra-light.md)에서 각각의 실험 범위를 확인한다.

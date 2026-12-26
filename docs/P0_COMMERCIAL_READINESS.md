@@ -1,5 +1,7 @@
 # RedRAG 상용 서비스 P0 설계와 출시 판단
 
+2026-12-27 [로컬 수용 결과](implementation/RELEASE_ACCEPTANCE.md)와 [재현 자료](../experiments/release_qualification/README.md)를 추가했다. 아래의 고객 수·답변 표본·정확도 기준은 여전히 상용 판단에 적용한다. 직접 구성한 앱의 실제 모델 응답이 고객 업무 표본 수에 포함되지는 않는다.
+
 2026-12-20 한국 시각 · [제품 목표](PRODUCT_CHARTER.md) · [사용자 흐름](ANSWER_REVIEW_DESIGN.md) · [연동 계약](implementation/ANSWER_REVIEW_CONTRACT.md) · [조사와 실험](research/2026-12-20-commercial-p0.md)
 
 **현재 판단은 상용 출시 보류다.** 가장 먼저 검증할 고객은 요금·반품 기한처럼 적용 조건이 명확한 기준표와 FAQ를 함께 운영하는 한국어 RAG 챗봇 개발자다. 고객이 기존 자료와 검토를 허용한 응답을 연결하면 “어떤 답변이 왜 의심스럽고, 어디를 확인하면 되며, 수정한 뒤 어떻게 달라졌는가”를 웹에서 확인할 수 있어야 한다. 이 문서의 우선순위와 숫자는 검증을 시작하기 위한 제안이다.
