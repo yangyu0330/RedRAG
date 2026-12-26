@@ -146,7 +146,7 @@ def _evidence(grammar, stage, entity):
     for excerpt in stage.sent:
         if excerpt.entity != entity:
             continue
-        parsed = grammar.parse(excerpt.text)
+        parsed = grammar.parse(grammar.scoped(excerpt.text, entity))
         incomplete |= bool(parsed.gaps or parsed.clarifications or parsed.refusals)
         for item in parsed.claims:
             by_field.setdefault(item.field, []).append((item.value, excerpt.ref))
@@ -242,14 +242,15 @@ class Reviewer:
                 answer = replace(answer, stages=None)
             else:
                 state = "cached" if stage.cache_hit else "linked"
-        requested = self.grammar.mentions(answer.question)
-        covered = self.grammar.question_covered(answer.question)
+        question = self.grammar.scoped(answer.question, run.entity, question=True)
+        requested = self.grammar.mentions(question)
+        covered = self.grammar.question_covered(question)
         base = (answer, self.grammar.fields)
         snapshot = self.book._snapshot
         if answer.state != "returned" or not answer.final.strip():
             return Report(*base, "not_reviewed", state, covered, requested, (), 0, 0, 0, (), snapshot)
         try:
-            final = self.grammar.parse(answer.final, answer.question)
+            final = self.grammar.parse(answer.final, question)
         except LocalError:
             return Report(*base, "budget_exceeded", state, covered, requested, (), 0, 0, 0, (), snapshot)
         inputs = generated = None
@@ -258,7 +259,7 @@ class Reviewer:
                 inputs = _evidence(self.grammar, stage, run.entity)
                 if stage.generated is not None:
                     generated = (final if stage.generated == answer.final
-                                 else self.grammar.parse(stage.generated, answer.question))
+                                 else self.grammar.parse(stage.generated, question))
             except LocalError:
                 state = "incomplete"
         models = {}

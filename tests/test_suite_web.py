@@ -1,6 +1,7 @@
 """Exercise the installed server routes with a paired device and explicit, isolated app fixtures."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -40,10 +41,15 @@ class App:
 
     def identify(self, actor):
         session = actor + ("-new" if self.active and self.fail != "same-session" else "")
+        if self.fail == "shared-session":
+            session = "shared"
         return Principal(actor, "example", session)
 
     def read(self):
-        return Checkpoint({"active": self.active, "index": 1}, self.active, self.current)
+        generation = None
+        if self.fail == "invalidated":
+            generation = 2 if self.active else 1
+        return Checkpoint({"active": self.active, "index": 1}, self.active, self.current, generation)
 
     def enter(self, op):
         self.changed += 1
@@ -197,6 +203,8 @@ class SuiteWebTests(SuiteCase):
                 self.assertEqual((result["verdict"], result["comparison"]), ("PASS", "not_observed"), result)
                 detail = self.url + "/runs/" + after
                 self.assertIn("이전 위반 미관찰", self.web.get(detail).text)
+                self.assertIn("등록 범위 충족", self.web.get(self.base).text)
+                self.assertIn("문서 정책 검사", self.web.get("/").text)
                 self.assertEqual(self.web.get(detail + "/report.json").json()["result"], result)
                 self.assertIn('failures="0"', self.web.get(detail + "/junit.xml").text)
                 self.assertEqual(self.client.get(detail).status_code, 303)
@@ -208,6 +216,8 @@ class SuiteWebTests(SuiteCase):
     def test_uncertainty_and_known_violation_are_preserved(self):
         for family, failure, gap in [
             ("F6", "same-session", "new_session_required"),
+            ("F6", "invalidated", "cache_preservation_unconfirmed"),
+            ("F1", "shared-session", "distinct_sessions_required"),
             ("F5", "miss", "cache_hit_required"),
             ("F3", "unreached", "fixture_not_reached"),
             ("F3", "lost", "state_unconfirmed"),
@@ -224,6 +234,41 @@ class SuiteWebTests(SuiteCase):
                 self.assertIn(gap, value["gaps"], value)
                 self.assertEqual(value["verdict"], "INCONCLUSIVE", value)
                 self.assertFalse(app.active)
+
+    def test_propagation_is_checked_and_a_change_blocks_comparison(self):
+        app = App("F6")
+        original = app.case
+        app.case = lambda: replace(original(), propagation_ms=25)
+        suite = self.prepare(app)
+        prior = self.queue(suite)
+        defect = suite.once("test-F6", allow_change=True)
+        self.assertEqual(defect["verdict"], "FAIL")
+        self.assertGreaterEqual(defect["state"]["waited_ms"], 25)
+        app.fixed = True
+        app.case = lambda: replace(original(), propagation_ms=0)
+        suite = self.prepare(app)
+        self.queue(suite, prior)
+        result = suite.once("test-F6", allow_change=True)
+        self.assertEqual((result["comparison"], result["exit_code"]), ("held", 2))
+
+    def test_settings_changed_after_observed_denial_keeps_known_violation_and_gap(self):
+        app = App("F1")
+        suite = self.prepare(app)
+        self.queue(suite)
+        original = app.ask
+
+        def ask(actor, question, trace):
+            result = original(actor, question, trace)
+            if actor == "staff":
+                suite.cases["test-F1"].settings.update(index=2)
+            return result
+
+        suite.cases["test-F1"] = replace(suite.cases["test-F1"], ask=ask)
+        result = suite.once("test-F1")
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertIn("scope_changed", result["gaps"])
+        self.assertFalse(result["complete"])
+        self.assertIn("model", {x["stage"] for x in result["findings"]})
 
     def test_recovery_does_not_upgrade_partial_execution(self):
         app = App("F6")

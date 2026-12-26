@@ -10,7 +10,7 @@ import re
 from redrag.sdk.ledger import LocalError, identifier
 
 
-GRAMMAR_REVISION = "korean-fields-2"
+GRAMMAR_REVISION = "korean-fields-3"
 _UNITS = {
     "KRW": {"원": 1},
     "calendar_days": {"일": 1, "주": 7},
@@ -31,6 +31,8 @@ _LEADER = re.compile(r"(?:[-*•·]|[1-9][0-9]?[.)])[ \t]+")
 _JOIN = re.compile(r"(이고|이며)(?:[ \t]*,[ \t]*|[ \t]+)|(?<![0-9]),[ \t]*")
 _CELL_BREAK = re.compile(r"[ \t]*,[ \t]*|[ \t]+")
 _CELL_END = re.compile(_END)
+_QUESTION_END = (r"[ \t]*[은는이가을를]?[ \t]*(?:얼마인가요|얼마예요|궁금합니다|궁금해요|알려[ \t]*주세요"
+                 r"|어떻게[ \t]*되나요|확인[ \t]*부탁합니다)?[.?]?")
 
 
 def _number(text, unit):
@@ -110,16 +112,31 @@ class Grammar:
         self._mention = re.compile(rf"(?<!\w)({labels})(?=$|\W|[은는이가와과도를을랑]|하고)")
         self._question = re.compile(
             r"\x00(?:[ \t]*(?:와|과|,|하고|및)[ \t]*\x00)*"
-            r"[ \t]*[은는이가을를]?[ \t]*(?:얼마인가요|얼마예요|궁금합니다|알려[ \t]*주세요|어떻게[ \t]*되나요)?[.?]?"
+            + _QUESTION_END
         )
         value = rf"([0-9][0-9,만천 \t]{{0,54}})[ \t]*({units})"
         prefix = rf"({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+)" + value
         self._cell = re.compile(rf"({labels})[ \t]*[,:=：][ \t]*" + value)
         self._declared = re.compile(prefix + _END)
+        self._quantity = re.compile(value + _END)
+        self._single = re.compile(rf"({labels})" + _QUESTION_END)
         self._yes_no = re.compile(prefix + r"(?:인가요|입니까|이 맞나요| 맞나요)\?")
 
     def _name(self, label):
         return self._names[label.replace(" ", "").replace("\t", "")]
+
+    @staticmethod
+    def scoped(text, entity, *, question=False):
+        """Accept a leading SKU only when a trusted record already binds that exact ID.
+
+        Never derive scope from the question. A product code on another line,
+        a different ID or any intervening condition remains outside this grammar.
+        """
+        if not entity or not re.fullmatch(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9._-]{2,64}", entity):
+            return text
+        tail = r"(?:의|[ \t]+문의입니다\.)?" if question else ""
+        prefix = re.match(r"[ \t]*" + re.escape(entity) + tail + r"[ \t]+", text)
+        return text[prefix.end():] if prefix else text
 
     def mentions(self, question):
         return tuple(dict.fromkeys(self._name(m[1]) for m in self._mention.finditer(question)))
@@ -218,6 +235,17 @@ class Grammar:
         if (type(text) is not str or type(question) is not str
                 or len(text) > 16000 or len(question) > 8000):
             raise LocalError("invalid_review_text")
+        # A standalone quantity can answer one unambiguous property request.
+        # Retain the true answer span. Neither field nor unit is inferred from
+        # a coincidentally matching value in a document or a previous turn.
+        clean = text.strip()
+        if ((amount := self._quantity.fullmatch(clean)) and (asked := self._single.fullmatch(question.strip()))
+                and self.question_covered(question) and self.mentions(question) == (self._name(asked[1]),)):
+            start = len(text) - len(text.lstrip())
+            claim = self._parse((None, asked[1], amount[1], amount[2]), True,
+                                start, start + len(clean), "quantity")
+            if claim:
+                return Parsed((claim,), 0, 0, 0)
         claims = []
         gaps = refusals = clarifications = 0
         for segment in _SPLIT.finditer(text):

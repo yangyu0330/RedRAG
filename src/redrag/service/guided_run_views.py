@@ -75,6 +75,34 @@ def summary_text(row):
     return f'{_verdict(row)} · {_comparison_label(row)}' + review_note(row) + _privacy_note(row)
 
 
+def policy_status(card):
+    if card["status"] == "blocked":
+        return "복구 필요", "fail", 4
+    if card["status"] in ("running", "queued"):
+        return ("실행 중" if card["status"] == "running" else "앱 실행 대기"), "preview", 3
+    if card["ready"] < card["total"]:
+        return "정책 승인 필요", "preview", 2
+    if not card["current_plan"] or card["status"] != "done":
+        return "실행 준비", "preview", 3
+    status = card["verdict"]
+    return {"PASS": "최근 검사 · 등록 범위 충족", "FAIL": "최근 검사 · 위반 발견"}.get(status, "근거 확인 필요"), {
+        "PASS": "pass", "FAIL": "fail"}.get(status,"unknown"), 4
+
+
+def policy_summary(base, card):
+    url = base.rsplit("/",1)[0]+"/suite"
+    badge, style, _ = policy_status(card)
+    result = ""
+    if card["run_id"]:
+        label = "최근 검사" if card["current_plan"] else "이전 조건의 검사"
+        result = (f'<p>{label} · {show(card["family"])} · {show(card["name"])} · {when(card["checked_at"])} '
+                  f'<a href="{url}/runs/{card["run_id"]}">기록 보기</a></p>')
+    return f"""<section class="panel"><div class="section-heading"><h2>문서 정책 검사</h2>
+       <span class="sdk-badge sdk-{style}">{badge}</span></div>
+       <p>이 앱에 등록한 검사 {card["total"]}건 중 {card["ready"]}건의 정책을 승인했습니다.</p>
+       {result}<a class="button button-primary" href="{url}">정책과 실행 기록 확인</a></section>"""
+
+
 def project_rows(projects):
     rows = ""
     for row in projects:
@@ -98,6 +126,15 @@ def project_rows(projects):
                 text += " · " + (_comparison_label(info) + review_note(info) + _privacy_note(info) if current else summary)
             label = "진행 상황" if status == "waiting" else "결과 보기"
             action = f'<a class="button" href="{base}/runs/{show(info["run_id"])}">{label}</a>'
+        if card := row.get("suite"):
+            url = base.rsplit("/",1)[0]+"/suite"
+            action += f'<a class="button" href="{url}">문서 정책 검사</a>'
+            if not info or (card["checked_at"] and card["checked_at"] > info["created_at"]):
+                badge, style, _ = policy_status(card)
+                text = f'정책 승인 {card["ready"]} / {card["total"]}건'
+                if card["run_id"] and card["current_plan"]:
+                    text += f' · 최근 {show(card["family"])} · {show(card["name"])} · {when(card["checked_at"])}'
+                action = f'<a class="button" href="{url}">문서 정책 검사</a>'
         rows += f"""<li class="linked-project">
             <div><a href="{base}"><strong>{show(row["display_name"])}</strong></a>
             <p>{text}</p></div><div class="linked-actions">

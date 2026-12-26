@@ -37,6 +37,8 @@ jobs:
       - name: Install locked development dependencies
         run: uv sync --locked --python 3.12.10
       - name: Run local contract and unit checks
+        env:
+          REDRAG_SUITE_LARGE: '1'
         run: uv run --locked python -m unittest discover -s tests -v
       - name: Check the synthetic policy example
         run: uv run --locked python examples/python/validate_policy.py examples/integration/policy.example.json
@@ -45,6 +47,9 @@ jobs:
       - name: Verify SDK installation, HTTPS pairing and normal recheck
         timeout-minutes: 5
         run: uv run --locked python -m tests.acceptance.sdk_https_flow
+      - name: Verify installed policy checks and local CI workflow
+        timeout-minutes: 5
+        run: uv run --locked python -m tests.acceptance.suite_release
       - name: Verify signed answer review and correction with the downloaded SDK
         timeout-minutes: 5
         run: uv run --locked python -m tests.acceptance.answer_review_https

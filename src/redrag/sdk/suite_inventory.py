@@ -142,8 +142,15 @@ def _text(obj):
 class Corpus:
     """A snapshot of original application objects. Never infer object identity from text."""
 
-    def __init__(self, device, sources):
+    def __init__(self, device, sources, *, read_revision=None, resolve_source=None):
         self._secret = device.key("suite-sources-v1")
+        require(resolve_source is None or callable(resolve_source), "source_metadata_required")
+        self._resolve = resolve_source
+        self._read_revision = read_revision
+        self.snapshot = self._revision()
+        self._markers = set()
+        if callable(sources):
+            sources = sources()
         self._index = {}
         self._by_ref = {}
         rows = {}
@@ -176,8 +183,26 @@ class Corpus:
         self.groups = tuple(sorted(groups))
         self.count = len(rows)
         self.fragments = len(self._index)
+        self.guard()
 
-    def _token(self, source):
+    def _revision(self):
+        if self._read_revision is None:
+            return None
+        revision = self._read_revision()
+        require(
+            (type(revision) is str and 0 < len(revision) <= 512) or (type(revision) is int and revision >= 0),
+            "source_changed",
+        )
+        return fingerprint(self._secret, "inventory-revision", revision)
+
+    def guard(self):
+        require(self.snapshot == self._revision(), "source_changed")
+
+    @property
+    def resolves_copies(self):
+        return self._resolve is not None
+
+    def _check(self, source):
         try:
             if source.identity_of:
                 current = source.identity_of(source.original)
@@ -189,18 +214,42 @@ class Corpus:
         except (AttributeError, KeyError, TypeError):
             raise LocalError("source_changed") from None
         require(type(text) is str and 0 < len(text) <= 2_000_000, "unavailable_source")
-        return fingerprint(self._secret, "fragment", [source.doc, source.version, source.chunk, text])
+        return fingerprint(self._secret, "fragment", [source.doc, source.version, source.chunk, text]), text
+
+    def _token(self, source):
+        return self._check(source)[0]
+
+    def _bound(self, obj):
+        self.guard()
+        entry = self._index.get(id(obj))
+        if entry:
+            source, token = entry
+            require(source.original is obj, "unregistered_source")
+        else:
+            # Only an explicit adapter may re-bind an object reloaded from the real store.
+            # The lookup uses an immutable composite identifier, never a text match.
+            require(self._resolve is not None, "unregistered_source")
+            source = self._resolve(obj)
+            require(
+                isinstance(source, Source) and source.original is obj and callable(source.identity_of),
+                "source_metadata_required",
+            )
+            key = identifier(source.doc), identifier(source.version), identifier(source.chunk)
+            original = self._by_ref.get(key)
+            require(original is not None, "unregistered_source")
+            require(identifier(source.group) == original.group, "source_changed")
+            token = self._index[id(original.original)][1]
+            require(self._token(original) == token, "source_changed")
+        actual, text = self._check(source)
+        require(actual == token, "source_changed")
+        self.guard()
+        return [source.doc, source.version, source.chunk, token], text
 
     def reference(self, obj):
-        entry = self._index.get(id(obj))
-        require(entry and entry[0].original is obj, "unregistered_source")
-        source, token = entry
-        require(self._token(source) == token, "source_changed")
-        return [source.doc, source.version, source.chunk, token]
+        return self._bound(obj)[0]
 
     def text(self, obj):
-        self.reference(obj)
-        return self._index[id(obj)][0].text_of(obj)
+        return self._bound(obj)[1]
 
     def contains(self, pair):
         return any(key[:2] == tuple(pair) for key in self._by_ref)
@@ -209,13 +258,24 @@ class Corpus:
         require(
             isinstance(marker, str) and 6 <= len(marker) <= 128 and marker.strip() == marker, "invalid_marker"
         )
+        self.guard()
+        label = (marker, tuple(expected))
+        if self.snapshot and label in self._markers:
+            return
         found = set()
         for key, source in self._by_ref.items():
             if marker in source.text_of(source.original):
                 found.add(key[:2])
         require(found == {tuple(expected)}, "marker_not_unique_to_version")
+        self.guard()
+        self._markers.add(label)
 
-    def verify(self):
+    def verify(self, *, request=False):
+        self.guard()
+        # A transactional app revision covers the full inventory. Actual observed
+        # fragments are checked against the snapshot again in reference().
+        if request and self.snapshot:
+            return
         for source, token in self._index.values():
             require(self._token(source) == token, "source_changed")
         require(
@@ -223,6 +283,7 @@ class Corpus:
             and self.manifest == {k: digest(v) for k, v in self.pages.items()},
             "source_changed",
         )
+        self.guard()
 
     def preview(self):
         return {
@@ -247,6 +308,7 @@ class Corpus:
                 "inventory-page",
                 {"revision": self.revision, "number": int(number), "rows": self.pages[number]},
             )
+        self.guard()
         result = project._request("inventory-commit", {"revision": self.revision, "base": base})
         require(result["revision"] == self.revision, "source_changed")
         return dict(self.preview(), pages_sent=len(missing))

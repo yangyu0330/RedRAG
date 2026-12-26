@@ -180,10 +180,10 @@ class LinkedProject:
     def report(self, run):
         return self._request("report", {"run": run})
 
-    def suite(self, documents, cases):
+    def suite(self, documents, cases, *, read_revision=None, resolve_source=None):
         """Bind ordinary app records, LangChain documents or LlamaIndex nodes to local policy tests."""
         from redrag.sdk.suite import Suite
-        return Suite(self, documents, cases)
+        return Suite(self, documents, cases, read_revision=read_revision, resolve_source=resolve_source)
 
     def preview_app(self, sources, *, project_metadata=None, settings=None):
         """Build an offline, pre-question preview. Review the return value before publishing it."""

@@ -88,6 +88,12 @@ class DisclosureTests(unittest.TestCase):
         self.assertEqual(price.items[0].shareable, (("wholesale", "v1", "price"),))
         self.assertEqual(price.counts()["restricted_matches"], 0)
         self.assertEqual(self.policy.review(replace(TURN, final="1만원")).state, "partial")
+        turn = replace(TURN, final="1만원")
+        quantity = self.policy.review(turn)
+        self.assertEqual(quantity, self.policy.review_with(Reviewer(self.book, FIELDS), turn)[1])
+        self.assertEqual(quantity.items[0].form, "quantity")
+        self.assertEqual(quantity.items[0].restricted, result.items[0].restricted)
+        self.assertEqual(self.policy.review(replace(TURN, final="10000")).items, ())
 
     def test_wrong_date_or_entity_cannot_match_but_one_policy_covers_other_rows(self):
         for value in (8000, 9000, 10001):

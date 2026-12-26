@@ -69,3 +69,13 @@ class ProjectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "^invalid_field_summary$") as error:
                 decode(raw, 2)
             self.assertIsNone(error.exception.__context__)
+
+    def test_short_quantity_is_single_and_bound_to_the_question(self):
+        payload=self.body("2천원", "배송비는?")
+        self.assertTrue(valid(payload,2))
+        self.assertEqual(payload["claims"][0]["basis"],"quantity")
+        self.assertFalse(valid(dict(payload,question_covered=False,execution="partial"),2))
+        self.assertFalse(valid(dict(payload,requested=[2],unanswered=[2],execution="partial"),2))
+        multi=self.body()
+        multi["claims"][0]["basis"]="quantity"
+        self.assertFalse(valid(multi,2))

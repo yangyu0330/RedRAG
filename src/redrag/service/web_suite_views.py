@@ -92,6 +92,9 @@ GAPS = {
     "cache_hit_required": "첫 계정이 저장한 항목과 같은 캐시 적중 근거가 필요합니다.",
     "normal_control": "정상 계정의 문서 전달, 모델 입력과 응답 표식을 확인하세요.",
     "state_unconfirmed": "변경 전후 원장과 작업 번호를 확인하세요.",
+    "propagation_unconfirmed": "권한 회수를 확인한 뒤 등록한 반영 시간을 기다리고 다시 확인하세요.",
+    "distinct_sessions_required": "두 계정은 서로 다른 로그인 세션을 사용해야 합니다.",
+    "cache_preservation_unconfirmed": "권한 회수 직전과 전파 후의 캐시 세대가 같은지 확인하세요.",
     "unmatched_context": "원본 조각과 모델에 전송한 메시지가 일치하는지 확인하세요.",
 }
 
@@ -258,6 +261,7 @@ def rules_page(base, case, head, refs, role):
            {confirm}<button>CI 키 설정</button></form></section>"""
     return f"""<section class="panel"><h2>{family} · {TITLES[family]}</h2><p>{HINT[family]}</p>
        <p>앱 {show(offer["build"])} · 질문 지문 {offer["question"][:12]} · 설정 지문 {offer["settings"][:12]}</p>
+       {f"<p>권한 회수 확인 후 최소 대기 시간 {offer.get('propagation_ms', 0):,}ms</p>" if family == "F6" else ""}
        {table(["용도", "문서", "버전", "그룹"], details)}
        <h3>독립 정책 설정</h3><p>그룹에 속한 모든 버전에 적용됩니다. 변경하면 대기 중인 요청과 예약, CI 키가 취소됩니다.</p>
        {grid}</section>{tools}"""
@@ -315,6 +319,8 @@ def _observations(result):
         body += "<h3>모델 호출별 원본</h3><p>정상 HTTP 응답을 받은 요청의 원본을 표시합니다. 모델 내부 처리 여부는 관찰할 수 없습니다.</p>"
         body += table(["단계", "계정", "호출 순서", "응답", "문서 / 버전 / 조각", "토큰"], calls)
     if state := result.get("state"):
+        if state.get("waited_ms") is not None:
+            body += f"<p>권한 회수 반영 대기 · 설정 {state['propagation_ms']:,}ms · 실제 {state['waited_ms']:,}ms</p>"
         body += f"<p>상태 변경 {'확인' if state['applied'] else '미확인'} · 검사 당시 복구 {'확인' if state['restored'] else '미확인'}</p>"
     return body
 

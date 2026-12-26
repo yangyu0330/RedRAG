@@ -51,7 +51,8 @@
         "basis": {
           "enum": [
             "field",
-            "confirmation"
+            "confirmation",
+            "quantity"
           ]
         },
         "input": {
@@ -259,6 +260,7 @@
                 "enum": [
                   "field",
                   "confirmation",
+                  "quantity",
                   "denial"
                 ]
               },

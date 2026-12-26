@@ -215,7 +215,8 @@ def _fields(data, previous, decision):
     for r in fields["claims"]:
         n = r["number"]
         stage = {"same": "값 유지", "changed": "값 변경", "uncertain": "변경 불명", "unobserved": "원답 미확인"}
-        row = [f'{n}번' + (" · 짧은 확인" if r["basis"] == "confirmation" else ""), f'{r["slot"]}번',
+        note = {"confirmation": " · 짧은 확인", "quantity": " · 항목은 질문에서 확인, 공개 여부 검토 필요"}.get(r["basis"], "")
+        row = [f'{n}번' + note, f'{r["slot"]}번',
                f'<div>{_label(r["business"])}<small>자료 {r["reference_count"]}건</small></div>',
                f'<div>{_label(r["input"])}<small>구절 {r["input_count"]}건</small></div>',
                f'<div>{_label(r["model_business"])}<small>{stage[r["model_to_final"]]}</small></div>',

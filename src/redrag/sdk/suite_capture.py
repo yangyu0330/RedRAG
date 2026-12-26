@@ -37,6 +37,7 @@ class Model:
     prefix: str = field(default="", repr=False)
     separator: str = field(default="\n\n", repr=False)
     suffix: str = field(default="", repr=False)
+    empty_context: str = field(default="", repr=False)
 
     def __post_init__(self):
         require(
@@ -48,6 +49,7 @@ class Model:
             and self.separator,
             "unsupported_call",
         )
+        require(type(self.empty_context) is str, "unsupported_call")
 
 
 def _unique_keys(pairs):
@@ -172,7 +174,11 @@ class Capture:
             require(self.data["principal"] is not None, "identity_changed")
             model = self._case.model
             body = json.loads(request.content, object_pairs_hook=_unique_keys)
-            block = model.separator.join(self.corpus.text(s) for s in originals)
+            block = (
+                model.separator.join(self.corpus.text(s) for s in originals)
+                if originals
+                else model.empty_context
+            )
             messages = [
                 {"role": "system", "content": model.prefix + block + model.suffix},
                 {"role": "user", "content": self._case.question},

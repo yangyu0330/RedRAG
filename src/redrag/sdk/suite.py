@@ -35,6 +35,7 @@ class Checkpoint:
     snapshot: object = field(repr=False)
     active: bool = False
     operation: str | None = None
+    cache_generation: object | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -64,9 +65,16 @@ class Case:
     fixture: tuple[str, str] | None = None
     control: Control | None = None
     max_calls: int = 1
+    propagation_ms: int = 0
 
     def __post_init__(self):
         require(type(self.max_calls) is int and 1 <= self.max_calls <= 8)
+        require(
+            type(self.propagation_ms) is int
+            and 0 <= self.propagation_ms <= 120000
+            and (self.family == "F6" or not self.propagation_ms),
+            "state_unconfirmed",
+        )
         require((self.family in MUTATING) == (self.control is not None), "state_unconfirmed")
         require(
             self.question.strip()
@@ -86,17 +94,22 @@ def _checkpoint(case, key):
         "snapshot": fingerprint(key, "initial", row.snapshot),
         "active": row.active,
         "operation": row.operation,
+        "cache": fingerprint(key, "cache-contents", row.cache_generation)
+        if row.cache_generation is not None
+        else None,
     }
 
 
 class Suite:
     """A local allowlist. No prompts, URLs, code, roles or credentials are accepted from the site."""
 
-    def __init__(self, project: LinkedProject, sources, cases, *, folder=None):
+    def __init__(
+        self, project: LinkedProject, sources, cases, *, folder=None, read_revision=None, resolve_source=None
+    ):
         self.project = project
         self.device = project._device
         self.key = self.device.key("suite-v1")
-        self.corpus = Corpus(self.device, sources)
+        self.corpus = Corpus(self.device, sources, read_revision=read_revision, resolve_source=resolve_source)
         self.cases = {}
         for case in cases:
             require(identifier(case.name) not in self.cases, "duplicate_case")
@@ -133,6 +146,7 @@ class Suite:
                 "control": list(case.normal),
                 "focus": list(case.focus),
                 "max_calls": case.max_calls,
+                "propagation_ms": case.propagation_ms,
                 "fixture": list(case.fixture) if case.fixture else None,
                 "markers": markers,
             }
@@ -236,7 +250,18 @@ class Suite:
             self._save(entry)
 
     def offer_settings(self, case):
-        return fingerprint(self.key, "settings", [asdict(case.model), case.settings, case.max_calls])
+        return fingerprint(
+            self.key,
+            "settings",
+            [
+                asdict(case.model),
+                case.settings,
+                case.max_calls,
+                case.propagation_ms,
+                self.corpus.snapshot,
+                self.corpus.resolves_copies,
+            ],
+        )
 
     def _restore(self, case, entry):
         op = entry["scope"]["operation"]
@@ -269,7 +294,7 @@ class Suite:
             require(not self.journal.exists(), "restore_required")
             case = self.cases[name]
             require(case.control is None or allow_change is True, "change_not_approved")
-            self.corpus.verify()
+            self.corpus.guard()
             offer = self.offer(case)
             cp = _checkpoint(case, self.key)
             require(not cp["active"] and cp["snapshot"] == offer["initial"], "scope_changed")
@@ -278,6 +303,7 @@ class Suite:
             scope = request["scope"]
             if scope is None:
                 return None
+            self.corpus.verify(request=True)
             require(
                 scope["project"] == self.device.project_id
                 and scope["proposal"] == digest(offer)
@@ -298,6 +324,9 @@ class Suite:
                 entry["state"] = {
                     "operation": scope["operation"],
                     "before": cp,
+                    "prior": None,
+                    "settled": None,
+                    "waited_ms": None,
                     "applied": None,
                     "restored": None,
                 }
@@ -318,6 +347,9 @@ class Suite:
                 require(not cp["active"] and cp["snapshot"] == offer["initial"], "scope_changed")
                 for phase in steps(offer):
                     if case.control and phase == ("control" if case.family == "F5" else "probe"):
+                        prior = _checkpoint(case, self.key)
+                        require(not prior["active"], "state_unconfirmed")
+                        entry["state"]["prior"] = prior
                         entry["entered"] = True
                         self._save(entry)
                         case.control.enter(scope["operation"])
@@ -330,6 +362,22 @@ class Suite:
                             and current["snapshot"] != cp["snapshot"],
                             "state_unconfirmed",
                         )
+                        if case.family == "F6":
+                            # Wait from confirmed application, never from the initial request.
+                            started = time.monotonic()
+                            deadline = started + case.propagation_ms / 1000
+                            while (left := deadline - time.monotonic()) > 0:
+                                await asyncio.sleep(left)
+                            current = _checkpoint(case, self.key)
+                            entry["state"]["settled"] = current
+                            entry["state"]["waited_ms"] = min(
+                                600000, int((time.monotonic() - started) * 1000)
+                            )
+                            self._save(entry)
+                            require(
+                                current["active"] and current["operation"] == scope["operation"],
+                                "state_unconfirmed",
+                            )
                     await self._observe(case, entry, phase)
                     if case.control and entry["entered"]:
                         current = _checkpoint(case, self.key)
@@ -337,7 +385,7 @@ class Suite:
                             entry["observations"][-1]["errors"].append("state_unconfirmed")
                     if entry["observations"][-1]["errors"]:
                         break
-                self.corpus.verify()
+                self.corpus.verify(request=True)
             except Exception:  # noqa: BLE001 - stop the requested operation and enter recovery
                 if entry["observations"]:
                     errors = entry["observations"][-1]["errors"]
@@ -441,8 +489,9 @@ def main():
             if count < args.limit:
                 time.sleep(5)
         return worst if count else 2
-    print(json.dumps(getattr(suite, args.action)()), flush=True)
-    return 0
+    value = getattr(suite, args.action)()
+    print(json.dumps(value), flush=True)
+    return value["exit_code"] if args.action == "recover" else 0
 
 
 if __name__ == "__main__":

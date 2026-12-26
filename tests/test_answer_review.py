@@ -164,6 +164,39 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.check("네.", "배송비와 반품 기한이 맞나요?").gaps, 1)
         self.assertEqual(self.check("배송 요금: 3,000원", "배송 요금은?").execution, "compared")
 
+    def test_single_quantity_requires_an_explicit_unit_and_one_unambiguous_property(self):
+        final = "  2천 원입니다. "
+        result = self.check(final, "배송 요금을 알려 주세요.")
+        (finding,) = result.findings
+        self.assertEqual((finding.claim.basis, finding.claim.value), ("quantity", 2000))
+        self.assertEqual(final[finding.claim.start:finding.claim.end], final.strip())
+        self.assertEqual((finding.business, result.execution), ("contradicted", "compared"))
+        self.assertEqual(self.check("2주", "반품 기한?").findings[0].business, "supported")
+        for question in ("배송비와 반품 기한은?", "배송비와 배송 요금은?", "배송비가 2천원 맞나요?",
+                         "sku2 배송비는?", "회원 배송비는?", "배송비와 환불액은?", "배송비는? 그중 일부는?",
+                         "배송비확인 부탁합니다.", "배송비 외에?", "총액은?", "배송비, 배송비는?"):
+            self.assertFalse(self.check("2000원", question).findings, question)
+        for text in ("2000", "2000일", "2천", "2000원 이상", "2000원?", "약 2000원", "2000원 3000원",
+                     "2000원. 아닙니다.", "2,00원", "이전에는 2천원", "2000원\n3000원", "2000 원 / 건"):
+            self.assertFalse(self.check(text, "배송비는?").findings, text)
+
+    def test_entity_prefix_requires_independent_scope_and_matches_exactly(self):
+        run = replace(RUN, entity="Sku-120")
+        passage = replace(FEE, entity=run.entity, text="Sku-120 배송비: 3000원")
+        stage = replace(STAGES, run=run, sent=(passage,), generated="3000원")
+        for q in ("Sku-120의 배송비는?", "Sku-120 배송비를 알려 주세요.", "Sku-120 문의입니다. 배송비가 궁금해요."):
+            result = self.check("3천 원", q, stage, run)
+            item, = result.findings
+            self.assertEqual(item.actual_input, "supported")
+            self.assertEqual(item.model_to_final, "same")
+            self.assertEqual(result.execution, "partial")  # no business source in this scope
+        for q in ("Sku-1 배송비는?", "Sku-1200 배송비는?", "sku-120 배송비는?", "Sku-120 회원 배송비는?",
+                  "Sku-120\n배송비는?", "Sku-120과 Sku-121 배송비는?"):
+            self.assertFalse(self.check("3000원", q, stage, run).findings)
+        changed = replace(passage, text="Sku-1200 배송비: 3000원")
+        report = self.check("3천 원", "배송비는?", replace(stage, sent=(changed,)), run)
+        self.assertEqual(report.findings[0].actual_input, "incomplete_input")
+
     def test_refusal_with_a_wrong_value_and_unanswered_question(self):
         result = self.check("안내할 수 없습니다. 배송비는 2000원입니다.")
         self.assertEqual(result.refusals, 1)

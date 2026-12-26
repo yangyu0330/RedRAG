@@ -17,7 +17,7 @@ from redrag.service.guided_ordinary import BUSY
 from redrag.service.guided_ordinary_views import can_queue, runner_panel
 from redrag.service.guided_plan import decisions
 from redrag.service.guided_questions import question_page
-from redrag.service.guided_run_views import history, run_view, stage_for
+from redrag.service.guided_run_views import history, policy_status, policy_summary, run_view, stage_for
 from redrag.service.guided_setup_views import ERRORS, preparation, rules
 from redrag.service.store import StoreError
 from redrag.service.web_forms import read_form
@@ -472,7 +472,14 @@ def install_guided(app, guided, workspace, require_user, ingress, bundle):
             panels = inventory + content + runner
         else:
             panels = runner + inventory + content
-        body = (_steps(stage) + coverage_panel(base, data) + recent + _watch(base, data["stamp"], message=message)
+        headline = ""
+        if card := data.get("suite"):
+            headline = policy_summary(base,card)
+            if not (data["tests"] or data["catalog"] or data["runner"]):
+                stage = policy_status(card)[2]
+                message = "앱의 정책 검사와 실행 기록이 바뀌면 자동으로 갱신됩니다."
+                panels = f'<details class="panel"><summary>기본 연결 안내와 설치 파일</summary>{panels}</details>'
+        body = (_steps(stage) + headline + coverage_panel(base, data) + recent + _watch(base, data["stamp"], message=message)
                 + panels + _privacy() + _devices(base, data))
         return _page(user, project_id, data["display_name"], f'<div class="stack">{body}</div>')
 

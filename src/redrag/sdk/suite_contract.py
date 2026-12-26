@@ -37,11 +37,13 @@ ERRORS = {
 def proposal(value):
     fields(
         value,
-        "format name family build actors revision question settings initial control focus fixture markers max_calls",
+        "format name family build actors revision question settings initial control focus fixture markers max_calls propagation_ms",
     )
     require(type(value["max_calls"]) is int and 1 <= value["max_calls"] <= 8)
     require(value["format"] == "suite-v1" and value["family"] in FAMILIES)
     family = value["family"]
+    delay = value["propagation_ms"]
+    require(type(delay) is int and 0 <= delay <= 120000 and (family == "F6" or not delay))
     identifier(value["name"])
     require(identifier(value["build"]).lower() not in {"unknown", "none", "unreported"})
     for attr in ("revision", "question", "settings", "initial"):
@@ -179,12 +181,16 @@ def validate_observations(data, offer, scope):
 
 
 def validate_state(state, scope):
-    fields(state, "operation before applied restored")
+    fields(state, "operation before prior applied settled waited_ms restored")
     require(state["operation"] == scope["operation"])
-    for field in ("before", "applied", "restored"):
+    elapsed = state["waited_ms"]
+    require(elapsed is None or type(elapsed) is int and 0 <= elapsed <= 600000)
+    for field in ("before", "prior", "applied", "settled", "restored"):
         value = state[field]
         if value is not None:
-            fields(value, "snapshot active operation")
+            fields(value, "snapshot active operation cache")
+            if value["cache"] is not None:
+                hex_id(value["cache"])
             hex_id(value["snapshot"])
             require(type(value["active"]) is bool)
             if value["operation"] is not None:
@@ -199,5 +205,6 @@ def restored(state):
         not before["active"]
         and not after["active"]
         and after["snapshot"] == before["snapshot"]
+        and after["cache"] == before["cache"]
         and after["operation"] == state["operation"]
     )

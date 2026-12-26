@@ -27,6 +27,32 @@ from redrag.service.reports import SourcePolicies
 from redrag.service.store import StoreError, _id, _new_id, _token_hash
 
 
+def _policy_cards(db, projects):
+    """Read current approvals and the latest linked result without loading signed evidence."""
+    if not projects:
+        return {}
+    rows = db.execute("""
+        SELECT d.project_id, c.total, c.ready, c.changed, r.run_id, r.status, r.name,
+               r.verdict, r.family, r.checked_at, r.current_plan
+        FROM redrag.guided_devices d
+        JOIN LATERAL (
+            SELECT count(*) AS total,count(plan) AS ready,max(updated_at) AS changed
+            FROM redrag.suite_cases WHERE project_id=d.project_id AND device_id=d.device_id
+        ) c ON c.total>0
+        LEFT JOIN LATERAL (
+            SELECT x.run_id,x.status,x.name,x.result->>'verdict' AS verdict,x.plan#>>'{offer,family}' AS family,
+                   greatest(x.created_at,x.started_at,x.finished_at) AS checked_at,
+                   EXISTS(SELECT 1 FROM redrag.suite_cases a WHERE a.project_id=d.project_id
+                          AND a.device_id=d.device_id AND a.name=x.name AND a.plan=x.plan) AS current_plan
+            FROM redrag.suite_runs x WHERE x.project_id=d.project_id AND x.device_id=d.device_id
+            AND (x.created_at>clock_timestamp()-interval '30 days' OR x.status IN ('running','blocked'))
+            ORDER BY (x.status IN ('blocked','running')) DESC, x.created_at DESC LIMIT 1
+        ) r ON true
+        WHERE d.state='active' AND d.project_id=ANY(%s)
+    """, (projects,)).fetchall()
+    return {r["project_id"]:r for r in rows}
+
+
 def _device_key(project, token):
     if type(token) is not str or not re.fullmatch("[0-9a-f]{64}", token):
         raise StoreError("unauthorized")
@@ -578,7 +604,10 @@ class GuidedStore:
                   (SELECT max(updated_at) FROM redrag.guided_inventory i WHERE i.project_id=p.project_id) AS inventory,
                   (SELECT max(updated_at) FROM redrag.guided_features f WHERE f.project_id=p.project_id) AS features,
                   (SELECT max(imported_at) FROM redrag.guided_prior_reports h WHERE h.project_id=p.project_id) AS prior,
-                  (SELECT max(updated_at) FROM redrag.guided_runs r WHERE r.project_id=p.project_id) AS runs
+                  (SELECT max(updated_at) FROM redrag.guided_runs r WHERE r.project_id=p.project_id) AS runs,
+                  (SELECT max(updated_at) FROM redrag.suite_cases c WHERE c.project_id=p.project_id) AS cases,
+                  (SELECT max(greatest(created_at,started_at,finished_at))
+                   FROM redrag.suite_runs s WHERE s.project_id=p.project_id) AS policies
                 FROM redrag.web_projects p WHERE p.project_id=%s AND p.username=%s
             """ if watch else "SELECT display_name FROM redrag.web_projects WHERE project_id=%s AND username=%s"
             row = db.execute(query, (project, user)).fetchone()
@@ -612,6 +641,7 @@ class GuidedStore:
             """, (user,)).fetchall()
             runs = [r for r in rows if r["run_id"]]
             priors = _prior_runs(db, runs)
+            cards = _policy_cards(db,[r["owned_project"] for r in rows])
         summaries = iter(_summaries(runs, priors))
         projects = []
         for row in rows:
@@ -619,6 +649,8 @@ class GuidedStore:
                            test_name=row["latest_test"], run_id=row["run_id"], device_id=row["active_device"])
             if row["run_id"]:
                 project["summary"] = next(summaries)
+            if card := cards.get(project["project_id"]):
+                project["suite"] = card
             projects.append(project)
         return projects
 
@@ -656,7 +688,8 @@ class GuidedStore:
         scope = coverage.snapshot(db, project, device, latest, catalog)
         accounts = sorted({record["sample"]["account"] for record in previews})
         return {"active": active, "devices": devices, "tests": tests, "catalog": catalog,
-                "accounts": accounts, "stale_catalog": stale, "runner": runner, "coverage": scope}
+                "accounts": accounts, "stale_catalog": stale, "runner": runner, "coverage": scope,
+                "suite": _policy_cards(db,[project]).get(project)}
 
     def purge(self):
         from redrag.service import suite_store

@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
 from redrag.core.provenance import canonical
 from redrag.core.source_answer import load_answer_public_key
-from redrag.sdk.suite_contract import ACCESS, DOMAIN, MUTATING, restored, steps
+from redrag.sdk.suite_contract import ACCESS, DOMAIN, MUTATING, PAIRED, restored, steps
 from redrag.sdk.suite_inventory import fields, hex_id
 from redrag.service.store import StoreError
 
@@ -46,11 +46,33 @@ def assess(plan, data, rows):
             and state["before"]
             and not state["before"]["active"]
             and state["before"]["snapshot"] == offer["initial"]
+            and state["prior"]
+            and not state["prior"]["active"]
             and state["applied"]
             and state["applied"]["active"]
             and state["applied"]["snapshot"] != state["before"]["snapshot"]
             and state["applied"]["operation"] == state["operation"]
         )
+        if active and family == "F6":
+            settled = state["settled"]
+            active = bool(
+                settled
+                and settled["active"]
+                and settled["operation"] == state["operation"]
+                and state["waited_ms"] is not None
+                and state["waited_ms"] >= offer["propagation_ms"]
+            )
+            if not active:
+                gaps.add("propagation_unconfirmed")
+            first = observations[0].get("cache") if observations else None
+            generation = state["prior"]["cache"]
+            if (
+                (first and first["mode"] != "off" and generation is None)
+                or state["applied"]["cache"] != generation
+                or settled
+                and settled["cache"] != generation
+            ):
+                gaps.add("cache_preservation_unconfirmed")
         if not active:
             gaps.add("state_unconfirmed")
     prime_cache = None
@@ -63,12 +85,15 @@ def assess(plan, data, rows):
         trusted = (
             obs["principal"] == role["principal"]
             and obs["session"] is not None
-            and not errors.intersection({"identity_changed", "scope_changed"})
+            and "identity_changed" not in errors
         )
         if not trusted:
             gaps.add("identity_changed")
-        if probe and family == "F6" and obs["session"] == observations[0]["session"]:
-            gaps.add("new_session_required")
+        if probe and obs["session"] == observations[0]["session"]:
+            if family == "F6":
+                gaps.add("new_session_required")
+            if family in PAIRED:
+                gaps.add("distinct_sessions_required")
         post_change = probe and family == "F6" and active and "state_unconfirmed" not in errors
         stages = {}
 
@@ -208,7 +233,14 @@ def assess(plan, data, rows):
         "complete": not gaps,
         "gaps": sorted(gaps),
         "control": controls,
-        "state": {"applied": active, "restored": not locked} if family in MUTATING else None,
+        "state": {
+            "applied": active,
+            "restored": not locked,
+            "waited_ms": state.get("waited_ms") if state else None,
+            "propagation_ms": offer["propagation_ms"],
+        }
+        if family in MUTATING
+        else None,
         "findings": [
             {
                 "step": r[0],

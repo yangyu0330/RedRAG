@@ -30,7 +30,7 @@
       "properties": {
         "number": {"type": "integer", "minimum": 1, "maximum": 64},
         "slot": {"$ref": "#/$defs/slot"},
-        "basis": {"enum": ["field", "confirmation"]},
+        "basis": {"enum": ["field", "confirmation", "quantity"]},
         "input": {"enum": ["supported", "contradicted", "source_conflict", "unobserved", "incomplete_input", "insufficient"]},
         "business": {"enum": ["supported", "contradicted", "source_conflict", "scope_missing", "missing", "stale", "too_many_sources"]},
         "model_business": {"enum": ["supported", "contradicted", "unresolved", "unobserved"]},

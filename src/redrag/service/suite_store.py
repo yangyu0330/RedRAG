@@ -248,7 +248,7 @@ def _finish(db, ref, action, body, packet, *, replaced=False):
         require(run["status"] == "blocked" and restored(body["state"]), "restore_required")
         before = run["packet"]["body"]["state"] if run["packet"] else None
         require(
-            before and all(before[k] == body["state"][k] for k in ("before", "applied", "operation")),
+            before and all(before[k] == body["state"][k] for k in before if k != "restored"),
             "restore_required",
         )
         # Recovery unblocks new work. It cannot turn a partial execution into a success.

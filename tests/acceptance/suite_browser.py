@@ -1,0 +1,99 @@
+"""Responsive UI acceptance on a fresh local HTTPS origin. Requires Playwright and Edge."""
+
+from pathlib import Path
+from time import monotonic
+
+from deploy.loopback import certificates
+
+
+def check(site, home, stack, base, before, after, folder):
+    from playwright.sync_api import sync_playwright
+
+    origin = str(site.base_url).rstrip("/")
+    assert origin.startswith("https://127.0.0.1:")
+    if stack:
+        *_, pin = certificates(stack[0].home / "certificates", caddy=True)
+    else:
+        *_, pin = certificates(home)
+    pages = {
+        "overview": base,
+        "policy": base + "/cases/campus",
+        "violation": base + "/runs/" + before,
+        "fixed": base + "/runs/" + after,
+        "usage": base + "/usage",
+        "team": base + "/team",
+        "billing": base + "/billing",
+        "guide": "/suite-guide",
+        "privacy": "/privacy",
+        "start": base.removesuffix("/suite") + "/start",
+    }
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    started = monotonic()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            channel="msedge", headless=True, args=["--ignore-certificate-errors-spki-list=" + pin]
+        )
+        try:
+            context = browser.new_context(locale="ko-KR", reduced_motion="reduce")
+            context.add_cookies(
+                [
+                    {"name": c.name, "value": c.value, "url": origin, "secure": True, "httpOnly": True}
+                    for c in site.cookies.jar
+                ]
+            )
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(type(e).__name__))
+            external = []
+
+            def only_local(route):
+                if not route.request.url.startswith(origin + "/"):
+                    external.append(route.request.resource_type)
+                    route.abort()
+                    return
+                route.continue_()
+
+            context.route("**/*", only_local)
+            overflow = []
+            for width in (1360, 390, 320):
+                page.set_viewport_size({"width": width, "height": 880})
+                for name, path in pages.items():
+                    response = page.goto(origin + path, wait_until="load")
+                    assert response.status == 200 and page.url == origin + path, (
+                        width,
+                        name,
+                        response.status,
+                    )
+                    assert page.locator("main h1").count() == 1
+                    if width != 320:
+                        page.screenshot(path=str(folder / f"{name}-{width}.png"))
+                    if page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"):
+                        overflow.append((name, width))
+                    if name == "policy":
+                        assert page.locator('[name="p0_0"]').input_value() == "allow"
+                    if name == "violation":
+                        assert "모델 입력" in page.locator("main").inner_text()
+                    if name == "fixed":
+                        assert "이전 위반 미관찰" in page.locator("main").inner_text()
+                    if width == 390 and name == "overview":
+                        toggle = page.locator(".nav-toggle")
+                        assert toggle.is_visible()
+                        toggle.click()
+                        assert toggle.get_attribute("aria-expanded") == "true"
+                        page.locator('nav a[href$="/suite/team"]').click()
+                        assert page.url == origin + base + "/team"
+            assert not overflow, overflow
+            assert not errors and not external, (errors, external)
+            print(
+                "Browser",
+                browser.version,
+                "views",
+                len(pages) * 3,
+                "in",
+                round(monotonic() - started, 2),
+                "s",
+                flush=True,
+            )
+        finally:
+            browser.close()

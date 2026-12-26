@@ -135,22 +135,26 @@ class DisclosureReview:
             return DisclosureReport("scope_mismatch")
         if answer.state != "returned" or not answer.final.strip():
             return DisclosureReport("not_reviewed")
+        question = self._grammar.scoped(answer.question, run.entity, question=True)
         if report is None:
             try:
-                parsed = self._grammar.parse(answer.final, answer.question)
+                parsed = self._grammar.parse(answer.final, question)
             except LocalError:
                 return DisclosureReport("budget_exceeded")
             claims = parsed.claims
-            covered = self._grammar.question_covered(answer.question)
+            covered = self._grammar.question_covered(question)
         else:
             if report.execution == "budget_exceeded":
                 return DisclosureReport("budget_exceeded")
             claims = tuple(f.claim for f in report.findings)
             covered = report.question_covered
             parsed = report
-        proposal = self._grammar.proposed_value(answer.question)
+        proposal = self._grammar.proposed_value(question)
         items = tuple(self._item(run, claim, proposal, covered, parts) for claim in claims)
         incomplete = (not covered or not items or parsed.gaps or parsed.clarifications or parsed.refusals
                       or len({i.field for i in items}) < len(items)
+                      # The property appears only in the question. Preserve the match
+                      # for inspection, without treating disclosure as fully resolved.
+                      or any(i.form == "quantity" for i in items)
                       or any(i.coverage != "compared" for i in items))
         return DisclosureReport("partial" if incomplete else "compared", items)

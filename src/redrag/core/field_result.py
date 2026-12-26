@@ -84,8 +84,8 @@ def valid(body, field_count):
         return False
     if not rows and not sum(other):
         return False
-    if (any(r["basis"] == "confirmation" for r in rows)
-            and (len(rows) != 1 or sum(other) or slots != asked)):
+    if (any(r["basis"] in {"confirmation", "quantity"} for r in rows)
+            and (len(rows) != 1 or sum(other) or slots != asked or not body["question_covered"])):
         return False
     complete = bool(asked and rows and body["question_covered"] and not body["unanswered"]
                     and not sum(other) and len(slots) == len(set(slots)) and body["stage"] == "linked"

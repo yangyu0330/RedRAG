@@ -161,3 +161,65 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(LocalError, "unregistered_source"):
             obs.cache("stored", key="q", entry="one", sources=[dict(self.app.rows[0])])
         self.assertIsNone(obs.data["cache"])
+
+    def test_reloaded_documents_require_declared_identity_including_group_and_bound_text(self):
+        doc = {"doc_id": "leaf", "version": "a", "chunk_id": "one", "group": "enrolled", "text": "common"}
+        other = {**doc, "doc_id": "another"}
+        c = Corpus(self.device, [doc, other], resolve_source=Source.from_app)
+        clone = dict(doc)
+        self.assertEqual(c.reference(doc), c.reference(clone))
+        self.assertEqual(c.text(clone), "common")
+        self.assertNotEqual(c.reference(doc), c.reference(dict(other)))
+        for change in ({"version": "b"}, {"group": "open"}, {"text": "changed"}, {"chunk_id": "two"}):
+            with self.subTest(change=change), self.assertRaises(LocalError):
+                c.reference({**clone, **change})
+        wrong = Corpus(self.device, [doc], resolve_source=lambda obj: Source.from_app(doc))
+        with self.assertRaisesRegex(LocalError, "source_metadata_required"):
+            wrong.reference(clone)
+        doc["text"] = "replaced"
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            c.reference(clone)
+
+    def test_transactional_revision_avoids_sibling_reads_but_rechecks_used_records(self):
+        revision = [1]
+        sibling = Mock(side_effect=lambda r: r["text"])
+        items = [self.app.sources[0], replace(self.app.sources[1], text_of=sibling)]
+        c = Corpus(self.device, lambda: iter(items), read_revision=lambda: revision[0])
+        c.marker("normal-18283", ("guide", "v2"))
+        sibling.reset_mock()
+        c.verify(request=True)
+        c.marker("normal-18283", ("guide", "v2"))
+        self.assertEqual(c.reference(self.app.rows[0])[:2], ["guide", "v2"])
+        sibling.assert_not_called()
+        self.app.rows[0]["text"] = "replaced"
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            c.reference(self.app.rows[0])
+        revision[0] += 1
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            c.verify(request=True)
+
+    def test_unstable_inventory_and_stale_unguarded_sibling_are_rejected(self):
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            Corpus(self.device, lambda: self.app.sources, read_revision=Mock(side_effect=["a", "b"]))
+        fallback = Corpus(self.device, self.app.sources)
+        self.app.rows[-1]["text"] = "changed sibling"
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            fallback.verify(request=True)
+
+    def test_explicit_empty_context_is_bound_to_zero_sources(self):
+        model = replace(self.case.model, empty_context="(none found)")
+        case = replace(self.case, model=model)
+        suite = Suite(self.project, self.app.sources, [case], folder=self.folder)
+        obs = Capture(suite.corpus, suite.key, case, {"operation": "x"}, "control")
+        obs.authenticated(self.app.identify("admin"))
+        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json={}))) as client:
+            messages = [
+                {"role": "system", "content": "(none found)"},
+                {"role": "user", "content": case.question},
+            ]
+            request = client.build_request(
+                "POST", model.endpoint, json={"messages": messages, "model": model.name}
+            )
+            obs.send(client, request, [])
+        self.assertEqual(obs.data["calls"][0]["refs"], [])
+        self.assertTrue(obs.data["calls"][0]["received"])
