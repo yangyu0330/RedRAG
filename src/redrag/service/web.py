@@ -135,6 +135,9 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
                 pass
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    if linked:
+        from redrag.service.suite_limits import Limits
+        app.state.request_limits = Limits(cookie_name)
 
     @app.middleware("http")
     async def local_request(request: Request, call_next):
@@ -150,8 +153,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
                                                   '/suite-recover','/suite-abandon','/suite-resolve'))):
             response=PlainTextResponse('Deployment is draining; new work is closed',status_code=503)
         else:
-            try:response = await call_next(request)
-            except Exception:response=PlainTextResponse('Workspace unavailable',status_code=503)
+            response = app.state.request_limits.check(request) if linked else None
+            if response is None:
+                try:response = await call_next(request)
+                except Exception:response=PlainTextResponse('Workspace unavailable',status_code=503)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         if linked and request.url.path.split("/")[3:4] == ["start"]:

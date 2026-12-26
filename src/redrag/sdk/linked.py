@@ -100,7 +100,7 @@ def _post(config, token, action, fields):
                                           "invalid_app_features", "invalid_prior_summary",
                                           "prior_report_conflict", "prior_report_limit", "suite_locked",
                                           "inventory_limit", "inventory_changed", "missing_page", "invalid_suite",
-                                          "invalid_assertion", "invalid_page", "case_changed", "suite_limit",
+                                          "invalid_assertion", "invalid_page", "case_changed", "suite_limit", "request_limit",
                                           "restore_required", "suite_expired", "budget_exceeded"}
                          else "connection_refused")
     return value

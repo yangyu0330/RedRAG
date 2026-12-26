@@ -113,6 +113,7 @@ def main(argv=None):
                        "connection_file_unavailable": "다운로드한 설정 파일이 있는 폴더에서 실행하세요.",
                        "already_connected": "이미 연결된 프로젝트입니다. 교체하려면 먼저 기존 연결을 해제하세요.",
                        "workspace_unavailable": "웹 실행 상태와 설정 파일을 확인하세요.",
+                       "request_limit": "연결 요청 한도에 도달했습니다. 1분 뒤 다시 연결하세요.",
                        "device_expired": "승인 대기 시간이 끝났습니다. 연결을 다시 시작하세요."}
             print(reasons.get(str(exc), "프로젝트와 설정 파일을 확인한 뒤 다시 연결하세요."), file=sys.stderr)
             return 2

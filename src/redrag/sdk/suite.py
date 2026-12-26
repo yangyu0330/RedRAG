@@ -562,6 +562,7 @@ if __name__ == "__main__":
             "budget_exceeded": "호출 한도와 남은 사용량을 확인하세요.",
             "suite_locked": "진행 중인 검사와 복구 기록을 확인하세요.",
             "workspace_unavailable": "서비스 연결과 로컬 인증서를 확인하세요.",
+            "request_limit": "1분 뒤 다시 시도하세요. 이미 수락한 검사는 recover로 먼저 확인하세요.",
             "unknown_case": "doctor로 등록한 검사 이름을 확인한 후 --case에 지정하세요.",
         }.get(str(exc), "전송을 중단했습니다. 앱의 자료·계정과 검사 연결 가이드를 확인하세요.")
         parser_error = "RedRAG · " + hint
