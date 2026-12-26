@@ -98,7 +98,10 @@ def _post(config, token, action, fields):
                                           "invalid_inventory", "questions_changed", "ordinary_busy",
                                           "ordinary_registration_changed", "invalid_ordinary_tests",
                                           "invalid_app_features", "invalid_prior_summary",
-                                          "prior_report_conflict", "prior_report_limit"}
+                                          "prior_report_conflict", "prior_report_limit", "suite_locked",
+                                          "inventory_limit", "inventory_changed", "missing_page", "invalid_suite",
+                                          "invalid_assertion", "invalid_page", "case_changed", "suite_limit",
+                                          "restore_required", "suite_expired", "budget_exceeded"}
                          else "connection_refused")
     return value
 
@@ -123,6 +126,13 @@ def connect(path, *, browser=True, reuse=False):
             return
         if state not in ("expired", "revoked"):
             raise LocalError("connection_refused")
+    journal = _folder() / (project + ".suite")
+    if journal.is_file():
+        try:
+            if not json.loads(journal.read_text("utf8"))["entry"].get("sealed"):
+                raise LocalError("restore_required")
+        except (KeyError, TypeError, ValueError, OSError):
+            raise LocalError("restore_required") from None
     signer = ec.generate_private_key(ec.SECP256R1())
     token = secrets.token_hex(32)
     device = Device(project, bytes.fromhex(token), signer)
@@ -169,6 +179,11 @@ class LinkedProject:
 
     def report(self, run):
         return self._request("report", {"run": run})
+
+    def suite(self, documents, cases):
+        """Bind ordinary app records, LangChain documents or LlamaIndex nodes to local policy tests."""
+        from redrag.sdk.suite import Suite
+        return Suite(self, documents, cases)
 
     def preview_app(self, sources, *, project_metadata=None, settings=None):
         """Build an offline, pre-question preview. Review the return value before publishing it."""

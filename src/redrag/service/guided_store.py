@@ -240,8 +240,13 @@ class GuidedStore:
             db.execute("DELETE FROM redrag.guided_devices WHERE project_id=%s AND state='pending'", (project,))
 
     def detach(self, user, project, device, *, delete=False):
+        from redrag.service import suite_store
         with self._project(project, user=user) as db:
             ref = (project, _id(device))
+            if db.execute("""SELECT 1 FROM redrag.suite_runs WHERE project_id=%s AND device_id=%s
+                          AND status IN ('running','blocked')""", ref).fetchone() and delete:
+                raise StoreError("state_restore_required")
+            suite_store.revoke(db, *ref)
             if delete:
                 cmd = "DELETE FROM redrag.guided_devices"
             else:
@@ -654,7 +659,9 @@ class GuidedStore:
                 "accounts": accounts, "stale_catalog": stale, "runner": runner, "coverage": scope}
 
     def purge(self):
+        from redrag.service import suite_store
         with self.store._connect() as db:
+            suite_store.purge(db)
             db.execute("DELETE FROM redrag.guided_runs WHERE created_at<=clock_timestamp()-interval '30 days'")
             db.execute("DELETE FROM redrag.guided_inventory WHERE updated_at<=clock_timestamp()-interval '30 days'")
             db.execute("DELETE FROM redrag.guided_ordinary WHERE last_poll<=clock_timestamp()-interval '1 day'")
@@ -668,6 +675,8 @@ class GuidedStore:
             db.execute("""
                 DELETE FROM redrag.guided_devices d
                 WHERE (state='pending' AND created_at<=clock_timestamp()-interval '5 minutes')
-                OR (state='revoked' AND NOT EXISTS (SELECT 1 FROM redrag.guided_tests t
+                OR (state='revoked' AND NOT EXISTS (SELECT 1 FROM redrag.suite_inventory i
+                    WHERE (i.project_id,i.device_id)=(d.project_id,d.device_id))
+                    AND NOT EXISTS (SELECT 1 FROM redrag.guided_tests t
                     WHERE (t.project_id,t.device_id)=(d.project_id,d.device_id)))
             """)

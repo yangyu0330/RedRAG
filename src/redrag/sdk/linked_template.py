@@ -9,6 +9,27 @@ from redrag.sdk.linked import LinkedProject
 from redrag.sdk.ordinary import OrdinaryRunner, OrdinaryTest
 
 
+def checks(project):
+    """F1~F6 정책 검사 연결. 실행할 때만 내 앱의 테스트 모듈을 가져옵니다.
+
+    myapp.policy_tests를 내 앱에서 이미 사용하는 테스트 모듈로 바꾸세요.
+    documents()는 실제 원본 객체를 반환합니다. 사전은 doc_id, version, group,
+    chunk_id, text를 포함합니다. LangChain Document는 앞 네 값을 metadata에 넣고
+    LlamaIndex 노드는 chunk_id 대신 node_id를 사용합니다.
+
+    cases()는 redrag.sdk.suite.Case 객체를 반환합니다. 실제 인증 결과와 검색 후보,
+    권한 확인 뒤 전달한 원본, 캐시, 모델 호출 및 반환을 기록하는 방법은
+    웹의 정책 검사 연결 가이드를 확인하세요. 이 파일에 인증키를 적지 마세요.
+
+    python -m redrag.sdk.suite redrag_integration:checks PROJECT_ID_PLACEHOLDER doctor
+    python -m redrag.sdk.suite redrag_integration:checks PROJECT_ID_PLACEHOLDER preview
+    python -m redrag.sdk.suite redrag_integration:checks PROJECT_ID_PLACEHOLDER publish
+    """
+    from myapp.policy_tests import cases, documents
+
+    return project.suite(documents(), cases())
+
+
 def preview_app(sources, *, project_metadata=None, settings=None):
     """질문이나 테스트 계정 없이 앱과 문서의 표시 정보를 먼저 준비합니다.
 

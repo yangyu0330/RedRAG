@@ -204,6 +204,9 @@ class Store:
             "042_guided_questions.sql",
             "043_guided_ordinary.sql",
             "044_guided_coverage.sql",
+            "045_suite.sql",
+            "046_team.sql",
+            "047_billing.sql",
         )
         with self._connect() as db:
             db.execute("SELECT pg_advisory_xact_lock(%s, %s)", _MIGRATION_LOCK)

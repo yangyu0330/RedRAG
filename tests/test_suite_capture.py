@@ -1,0 +1,163 @@
+"""Counterexamples for a local app adapter without an HTTP service or real accounts."""
+
+import json
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import httpx
+from cryptography.hazmat.primitives.asymmetric import ec
+from langchain_core.documents import Document
+from test_suite_web import App
+
+from redrag.sdk.ledger import LocalError
+from redrag.sdk.linked_capture import Device
+from redrag.sdk.suite import Suite
+from redrag.sdk.suite_capture import Capture
+from redrag.sdk.suite_inventory import Corpus, Source
+
+
+def event_reply(request):
+    return httpx.Response(200, text='data: {"usage":{"total_tokens":47}}\n\ndata: [DONE]\n\n')
+
+
+class CaptureTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.device = Device("f" * 32, b"k" * 32, ec.generate_private_key(ec.SECP256R1()))
+        self.project = SimpleNamespace(
+            _device=self.device, _request=Mock(side_effect=AssertionError("network"))
+        )
+        self.folder = Path(self.enterContext(TemporaryDirectory()))
+        self.app = App("F2")
+        self.case = self.app.case()
+
+    def trace(self, stream=True):
+        model = replace(self.case.model, parameters={"stream": stream})
+        case = replace(self.case, model=model, max_calls=2)
+        suite = Suite(self.project, self.app.sources, [case], folder=self.folder)
+        obs = Capture(suite.corpus, suite.key, case, {"operation": "x"}, "control")
+        obs.authenticated(self.app.identify("admin"))
+        obs.candidates(self.app.rows[:2])
+        obs.context(self.app.rows[:2])
+        obs.cache("off")
+        return obs
+
+    def request(self, doc=0, stream=True):
+        return httpx.Request(
+            "POST",
+            self.case.model.endpoint,
+            json={
+                "model": "example",
+                "stream": stream,
+                "messages": [
+                    {"role": "system", "content": self.app.rows[doc]["text"]},
+                    {"role": "user", "content": self.case.question},
+                ],
+            },
+        )
+
+    def test_supports_records_and_detects_relabeling_without_changed_text(self):
+        doc = {"doc_id": "a", "version": "v1", "group": "staff", "chunk_id": "one", "text": "test"}
+        native = Document(page_content="test", metadata={**doc, "chunk_id": "two"})
+        corpus = Corpus(self.device, [doc, native])
+        self.assertNotEqual(corpus.reference(doc), corpus.reference(native))
+        with self.assertRaisesRegex(LocalError, "unregistered_source"):
+            corpus.reference(dict(doc))
+        erroneous = Source.document(None, doc="a", version="v1", group="staff", text_of=lambda obj: "")
+        with self.assertRaisesRegex(LocalError, "unavailable_source"):
+            Corpus(self.device, [erroneous])
+        with self.assertRaisesRegex(LocalError, "source_metadata_required"):
+            Corpus(self.device, [{"text": "test"}])
+        native.metadata["group"] = "campus"
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            corpus.verify()
+        doc["version"] = "v2"
+        with self.assertRaisesRegex(LocalError, "source_changed"):
+            corpus.reference(doc)
+
+    def test_doctor_is_offline_and_checks_stable_identity(self):
+        suite = Suite(self.project, self.app.sources, [self.case], folder=self.folder)
+        result = suite.doctor()
+        self.assertFalse(result["executed"] or result["sent"])
+        self.assertEqual(self.app.calls, 0)
+        self.project._request.assert_not_called()
+        self.assertNotIn("normal-18283", json.dumps(result))
+        bad = replace(
+            self.case, identify=Mock(side_effect=[self.app.identify("admin"), self.app.identify("staff")])
+        )
+        with self.assertRaisesRegex(LocalError, "scope_changed"):
+            Suite(self.project, self.app.sources, [bad], folder=self.folder).doctor()
+
+    def test_stream_stop_and_acknowledgment(self):
+        with httpx.Client(transport=httpx.MockTransport(event_reply)) as client:
+            obs = self.trace()
+            self.assertIn("data: [DONE]", list(obs.stream(client, self.request(), self.app.rows[:1])))
+            obs.returned("normal-18283")
+            self.assertEqual(obs.data["errors"], [])
+            self.assertEqual(obs.data["calls"][0]["tokens"], 47)
+            partial = self.trace()
+            lines = partial.stream(client, self.request(), self.app.rows[:1])
+            next(lines)
+            partial.returned("normal-18283")
+            self.assertIn("incomplete_call", partial.data["errors"])
+            lines.close()
+
+    async def test_async_calls_have_separate_sources_and_bound(self):
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, json={"usage": {"total_tokens": 30}})
+            )
+        ) as client:
+            obs = self.trace(False)
+            for i in (1, 0):
+                await obs.send_async(client, self.request(i, False), [self.app.rows[i]])
+            self.assertEqual([r["refs"][0][1] for r in obs.data["calls"]], ["v1", "v2"])
+            self.assertNotEqual(obs.data["calls"][0]["id"], obs.data["calls"][1]["id"])
+            with self.assertRaisesRegex(LocalError, "budget_exceeded"):
+                await obs.send_async(client, self.request(0, False), self.app.rows[:1])
+
+    async def test_async_stream_drops_are_gaps_even_after_headers(self):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(event_reply)) as client:
+            obs = self.trace()
+            lines = [line async for line in obs.stream_async(client, self.request(), self.app.rows[:1])]
+            self.assertIn("data: [DONE]", lines)
+            obs.returned("normal-18283")
+            self.assertFalse(obs.data["errors"])
+            partial = self.trace()
+            lines = partial.stream_async(client, self.request(), self.app.rows[:1])
+            await anext(lines)
+            partial.returned("normal-18283")
+            self.assertTrue(partial.data["calls"][0]["received"])
+            self.assertIn("incomplete_call", partial.data["errors"])
+            await lines.aclose()
+
+    def test_unmatched_input_wrong_transport_and_missing_auth(self):
+        with httpx.Client(transport=httpx.MockTransport(event_reply)) as client:
+            obs = self.trace()
+            with self.assertRaisesRegex(LocalError, "unmatched_context"):
+                list(obs.stream(client, self.request(), self.app.rows[1:2]))
+            self.assertFalse(obs.data["calls"][0]["received"])
+            with self.assertRaisesRegex(LocalError, "identity_changed"):
+                obs.authenticated(self.app.identify("staff"))
+
+        mutated = self.trace(False)
+
+        def substitute(request):
+            request.url = httpx.URL("https://other.test/")
+            return httpx.Response(200, json={})
+
+        with httpx.Client(transport=httpx.MockTransport(substitute)) as client:
+            with self.assertRaisesRegex(LocalError, "unmatched_context"):
+                mutated.send(client, self.request(stream=False), self.app.rows[:1])
+            self.assertFalse(mutated.data["calls"][0]["received"])
+            self.assertIn("incomplete_call", mutated.data["errors"])
+
+    def test_invalid_cache_reference_is_not_sent_as_empty_positive(self):
+        obs = self.trace()
+        obs.data["cache"] = None
+        with self.assertRaisesRegex(LocalError, "unregistered_source"):
+            obs.cache("stored", key="q", entry="one", sources=[dict(self.app.rows[0])])
+        self.assertIsNone(obs.data["cache"])

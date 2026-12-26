@@ -2,6 +2,10 @@ param(
     [Parameter(Position=0)][ValidateSet('local','aws','use','release')][string]$Environment = 'local',
     [Parameter(Position=1)][string]$Action = 'status',
     [string]$Url,
+    [int]$Port,
+    [string]$ProfileName,
+    [string]$Archive,
+    [string]$KeyFile,
     [switch]$NoOpen
 )
 $ErrorActionPreference = 'Stop'
@@ -12,6 +16,13 @@ if (-not (Test-Path -LiteralPath $redragPython)) {
 $redragArguments = @('-m', 'deploy.environments', $Environment, $Action)
 if ($Environment -eq 'release') {
     $redragArguments = @('-X', 'utf8', '-m', 'deploy.release', $Action)
+    if ($ProfileName -or $Action -in @('backup','restore','monitor','reset')) {
+        $redragArguments = @('-X', 'utf8', '-m', 'deploy.local_ops', $Action)
+        if ($ProfileName) { $redragArguments += @('--profile', $ProfileName) }
+        if ($Archive) { $redragArguments += @('--archive', (Resolve-Path -LiteralPath $Archive).Path) }
+        if ($KeyFile) { $redragArguments += @('--key-file', (Resolve-Path -LiteralPath $KeyFile).Path) }
+    }
+    if ($Port) { $redragArguments += @('--port', $Port) }
 }
 if ($Url) { $redragArguments += @('--url', $Url) }
 if ($NoOpen) { $redragArguments += '--no-open' }

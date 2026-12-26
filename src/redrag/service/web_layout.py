@@ -39,16 +39,22 @@ def _document(title: str, content: str, *, status: int = 200) -> HTMLResponse:
     )
 
 
-def _project_nav(project_id: str | None, section: str, linked: bool = False) -> str:
+def _project_nav(project_id: str | None, section: str, linked: bool = False, role: str = "owner") -> str:
     current = ' aria-current="page"' if project_id is None else ""
     links = f'<a class="nav-link" href="/"{current}>모든 프로젝트</a>'
+    if linked:
+        links += '<a class="nav-link" href="/shared">초대와 공유</a>'
     toggle = ""
     if project_id is not None:
         selected_label = "개요"
         root = f"/projects/{quote(project_id, safe='')}"
         items = []
-        navigation = (("start", "/start", "내 앱 검사"),) if linked else _PROJECT_NAV
+        navigation = (("start", "/start", "내 앱 검사"), ("suite", "/suite", "정책 검사 · F1–F6"),
+                      ("team", "/suite/team", "팀과 알림"), ("usage", "/suite/usage", "사용량과 지원")
+                      ) if linked else _PROJECT_NAV
         for key, path, label in navigation:
+            if linked and role != "owner" and key in ("start","usage"):
+                continue
             if key == section:
                 selected_label = label
             current = ' aria-current="location"' if key == section else ""
@@ -69,6 +75,7 @@ def page(
     section: str = "overview",
     description: str = "",
     linked: bool = False,
+    role: str = "owner",
 ) -> HTMLResponse:
     intro = f'<p class="page-description">{escape(description)}</p>' if description else ""
     main = (
@@ -86,7 +93,7 @@ def page(
         '<div class="workspace-bar"><a class="help-link" href="/guide">사용 가이드</a>'
         f'<div class="workspace-user"><span class="user-name">{escape(user)}</span>'
         '<form action="/logout" method="post"><button type="submit">로그아웃</button></form></div></div>'
-        f'{_project_nav(project_id, section, linked)}{main}</div>',
+        f'{_project_nav(project_id, section, linked, role)}{main}</div>',
         status=status,
     )
 

@@ -71,6 +71,8 @@ class WebStore:
 
     @staticmethod
     def _revoke_devices(db, username):
+        from redrag.service.suite_team import revoke_access
+        revoke_access(db, username)
         db.execute("""
             UPDATE redrag.guided_devices SET state='revoked', token_hash=NULL
             WHERE project_id IN (SELECT project_id FROM redrag.web_projects WHERE username=%s)

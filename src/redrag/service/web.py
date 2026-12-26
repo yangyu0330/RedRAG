@@ -89,6 +89,10 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @asynccontextmanager
     async def lifespan(_app):
+        _app.state.maintenance = {"retention": time.monotonic()}
+        if linked:
+            _app.state.maintenance["schedules"] = time.monotonic()
+
         async def retention():
             while True:
                 try:
@@ -98,14 +102,32 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
                         await run_in_threadpool(archives.purge_expired)
                         await run_in_threadpool(source_reviews.purge_expired)
                         await run_in_threadpool(publication_reviews.purge_expired)
-                except psycopg.Error:
+                    _app.state.maintenance["retention"] = time.monotonic()
+                except (psycopg.Error, ValueError):
+                    _app.state.maintenance["retention"] = None
                     logging.getLogger(__name__).warning("Workspace retention sweep failed")
-                await asyncio.sleep(3600)
+                await asyncio.sleep(3600 if _app.state.maintenance["retention"] else 60)
+
+        async def scheduled_checks():
+            from redrag.service.suite_jobs import tick
+            while True:
+                await asyncio.sleep(30)
+                if draining is None or not draining():
+                    try:
+                        await run_in_threadpool(tick, store)
+                        _app.state.maintenance["schedules"] = time.monotonic()
+                    except (psycopg.Error, ValueError):
+                        _app.state.maintenance["schedules"] = None
+                        logging.getLogger(__name__).warning("Scheduled checks unavailable")
 
         task = asyncio.create_task(retention())
+        scheduler = asyncio.create_task(scheduled_checks()) if linked else None
         try:
             yield
         finally:
+            if scheduler:
+                scheduler.cancel()
+                await asyncio.gather(scheduler, return_exceptions=True)
             task.cancel()
             try:
                 await task
@@ -124,7 +146,8 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
             response = PlainTextResponse("Invalid origin", status_code=403)
         elif (draining is not None and draining() and request.method not in {'GET','HEAD'}
                 and request.url.path not in {'/login','/logout'}
-                and not request.url.path.endswith(('/cancel','/recover','/control/verify'))):
+                and not request.url.path.endswith(('/cancel','/recover','/control/verify','/suite-finish',
+                                                  '/suite-recover','/suite-abandon','/suite-resolve'))):
             response=PlainTextResponse('Deployment is draining; new work is closed',status_code=503)
         else:
             try:response = await call_next(request)
@@ -141,6 +164,15 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @app.exception_handler(StoreError)
     async def store_error(_request: Request, error: StoreError):
+        if linked and error.code in {"billing_conflict","billing_pending"}:
+            return _page("주문 상태 확인", '<p>금액과 기존 주문, 이용권 만료일을 다시 확인하세요.</p>'
+                         '<a href="/">프로젝트로 이동</a>',status=409)
+        if linked and error.code in {"suite_locked", "suite_limit", "invalid_alias", "invalid_suite",
+                                     "case_changed", "inventory_changed", "suite_device_required",
+                                     "control_not_allowed", "restriction_required", "invalid_username"}:
+            from redrag.service.web_suite_views import PROBLEMS
+            return _page("검사 설정을 확인하세요", '<p role="alert">' + PROBLEMS.get(error.code,
+                         '입력 항목과 선택한 계정·문서를 확인하세요.') + '</p><a href="/">프로젝트로 돌아가기</a>', status=409)
         if error.code=='control_unverified':
             return _page('앱 서버 제어 확인 필요','<p>앱 연결 화면에서 제어 확인의 유효 기한과 등록 연결을 확인한 뒤 현재 요청에서 다시 시작하거나 복구하세요. 기존 잠금과 미확정 요청을 유지합니다.</p>',status=409)
         if error.code.startswith("state_"):
@@ -242,7 +274,18 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @app.get('/healthz')
     def health():
-        with store._connect() as db:db.execute('SELECT 1').fetchone()
+        limits = {"schedules": 120, "retention": 3900}
+        state = getattr(app.state, "maintenance", {})
+        if (draining and draining()) or any(
+                t is None or time.monotonic() - t > limits[k] for k,t in state.items()):
+            return JSONResponse({"status":"unavailable"},status_code=503)
+        try:
+            with store._connect() as db:
+                row = db.execute("SELECT draining FROM redrag.deployment_control WHERE singleton").fetchone()
+                if not row or row["draining"]:
+                    return JSONResponse({"status":"unavailable"},status_code=503)
+        except psycopg.Error:
+            return JSONResponse({"status":"unavailable"},status_code=503)
         return JSONResponse({'status':'ready'})
 
     @app.get("/login")

@@ -84,10 +84,10 @@ class Release:
             raise SetupError("로컬 배포 설정이 일치하지 않습니다.")
         return name
 
-    def compose(self, revision, *args):
+    def compose(self, revision, *args, data=b""):
         return command("docker", "compose", "--project-name", self.check_profile(),
                        "--env-file", self.home / "compose.env", "--file", self.home / "compose.json",
-                       *args, revision=revision, timeout=240)
+                       *args, revision=revision, timeout=240, data=data)
 
     def client(self):
         ca = self.home / "runtime" / "workspace-ca.pem"
@@ -144,16 +144,28 @@ class Release:
             open_browser(self.home, self.origin, pin)
 
 
+def local_port():
+    """Reuse the loopback port chosen for this checkout, independently of other worktrees."""
+    if not HOME.exists():
+        return 18793
+    saved = json.loads((HOME / "deployment.json").read_bytes())
+    origin = re.fullmatch(r"https://127\.0\.0\.1:([0-9]{4,5})", saved.get("origin", ""))
+    if not origin:
+        raise SetupError("로컬 HTTPS 포트를 확인하세요.")
+    return int(origin[1])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build", "up", "open", "status", "down"))
     parser.add_argument("--no-open", action="store_true")
+    parser.add_argument("--port", type=int)
     args = parser.parse_args()
     try:
         with environments.locked():
             loopback.require_local_engine()
             revision = current_revision()
-            site = Release()
+            site = Release(port=args.port if args.port is not None else local_port())
             if args.action == "build":
                 build(revision)
             elif args.action == "down":

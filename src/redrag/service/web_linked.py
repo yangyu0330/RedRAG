@@ -91,13 +91,14 @@ class SetupBundle:
 def linked_guide():
     return page("내 챗봇 연결 준비", """
         <div class="stack"><section class="panel"><h2>내 앱에서 기존 테스트를 실행할 수 있나요?</h2>
-        <p>Python 3.12, HTTPX의 비스트리밍 응답과 원본 문서를 사용하는 개발용 챗봇부터 지원합니다.
+        <p>기본 연결은 Python 3.12, HTTPX의 비스트리밍 응답과 원본 문서를 사용하는 개발용 챗봇부터 지원합니다.
         확인한 조합은 Python 3.12.10, LangChain Core 1.8.1, HTTPX 0.28.1입니다.</p>
         <ul class="sdk-notes"><li>본인이 관리하는 테스트 앱에서 로그인한 사용자를 확인할 수 있어야 합니다.</li>
         <li>문서 ID와 버전이 있는 원본 목록을 준비하세요. 제목과 설명으로 정상 질문을 추천받을 수 있습니다.
         정상 답변의 표식은 질문에 없고 허용 문서 한 버전에만 있어야 합니다.</li>
         <li>계정 비교에는 권한이 다른 두 계정, 버전 비교에는 같은 문서의 서로 다른 두 버전이 필요합니다.</li>
-        <li>모델 요청은 system 문맥과 user 질문 한 쌍입니다. 콜백만 있는 앱과 스트리밍 응답은 지원 범위 밖입니다.</li></ul>
+        <li>모델 요청은 system 문맥과 user 질문 한 쌍입니다. 기본 자동 연결에서는 콜백만 있는 앱과 스트리밍 응답을 지원하지 않습니다.</li></ul>
+        <p>비동기·스트리밍, 대량 자료, 캐시·권한 회수 검사는 <a href="/suite-guide">정책 검사 연동</a>을 참고하세요.</p>
         <h2>자동 답변 검토</h2>
         <p>고객에게 반환하는 답변을 실제 모델 입력과 별도로 승인한 업무 자료에 각각 대조합니다.
         예를 들어 모델 원답이 맞았는데 앱이 배송비를 변경했다면 최종 답변 가공 단계를 점검할 수 있습니다.</p>
@@ -141,6 +142,7 @@ def _registration(recover, error="", *, retry_after=None):
              '<p>이전 로그인과 앱 연결을 해제합니다. 진행 중인 검사는 취소되며 기존 결과는 보관됩니다.</p>') if recover else ""
     response = page(heading, f"""<section class="panel linked-entry">
         <p>RedRAG 사이트에서 사용할 계정입니다. 챗봇의 테스트 계정은 앱에서 확인합니다.</p>
+        <p><a href="/privacy">전송 자료와 보관·삭제 안내</a></p>
         {notice}<form action="{target}" method="post">
         <label>사용자 이름<input name="username" required autocomplete="username" maxlength="64"
           pattern="[A-Za-z0-9][A-Za-z0-9_.\\-]*" placeholder="영문·숫자로 시작하는 별칭"></label>
@@ -176,6 +178,9 @@ async def _payload(request):
 
 
 def _app_request(guided, action, project, token, payload):
+    if action.startswith(("suite-", "inventory-")):
+        from redrag.service.suite_store import from_device
+        return from_device(guided, project, token, action, payload)
     if action == "pair" and set(payload) == {"public_key"}:
         return guided.pair(project, token, payload["public_key"])
     if action == "status" and not payload:
@@ -265,4 +270,6 @@ def install_linked(app, store, workspace, require_user, cookie_name, ingress, bu
 
     app.include_router(router)
     install_guided(app, guided, workspace, require_user, ingress, bundle)
+    from redrag.service.web_suites import install_suites
+    install_suites(app, store, require_user, ingress)
     return guided

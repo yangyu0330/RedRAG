@@ -1,0 +1,252 @@
+"""Versioned source inventories. Only aliases and device-keyed commitments leave the app."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any
+
+from redrag.core.provenance import canonical, digest
+from redrag.sdk.ledger import LocalError, fingerprint, identifier
+
+BUCKETS = 128
+MAX_GROUPS = 128
+MAX_DOCUMENTS = 40_000
+MAX_FRAGMENTS = 120_000
+MAX_PAGE = 180_000
+
+
+def require(condition, code="invalid_suite"):
+    if not condition:
+        raise LocalError(code)
+
+
+def fields(value, names):
+    require(type(value) is dict and set(value) == set(names.split()))
+    return value
+
+
+def hex_id(value, length=64):
+    require(type(value) is str and len(value) == length and all(c in "0123456789abcdef" for c in value))
+    return value
+
+
+def bucket(pair):
+    return int(digest(list(pair))[:4], 16) % BUCKETS
+
+
+def pair(value):
+    require(type(value) is list and len(value) == 2)
+    return tuple(map(identifier, value))
+
+
+def check_page(number, rows):
+    require(type(number) is int and 0 <= number < BUCKETS)
+    require(type(rows) is list and 0 < len(rows) <= 1800 and len(canonical(rows)) <= MAX_PAGE)
+    groups, chunks, last = defaultdict(int), 0, None
+    for row in rows:
+        require(type(row) is list and len(row) == 4)
+        key = pair(row[:2])
+        require(bucket(key) == number and (last is None or last < key))
+        last = key
+        groups[identifier(row[2])] += 1
+        parts = row[3]
+        require(type(parts) is dict and 0 < len(parts) <= 1024)
+        for name, token in parts.items():
+            identifier(name)
+            hex_id(token)
+        chunks += len(parts)
+    return dict(groups), chunks
+
+
+def check_manifest(manifest):
+    require(type(manifest) is dict and 1 <= len(manifest) <= BUCKETS)
+    require(set(manifest) <= {str(i) for i in range(BUCKETS)})
+    for checksum in manifest.values():
+        hex_id(checksum)
+    return digest(manifest)
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    doc: str
+    version: str
+    group: str
+    chunk: str
+    original: Any = field(repr=False)
+    text_of: Any = field(repr=False)
+    identity_of: Any = field(default=None, repr=False)
+
+    @classmethod
+    def document(cls, original, *, doc, version, group, chunk="main", text_of=None, identity_of=None):
+        """Use the actual retrieved object. Keep an immutable application revision per document."""
+        return cls(doc, version, group, chunk, original, text_of or _text, identity_of)
+
+    @classmethod
+    def from_app(cls, original):
+        """Recognize documented document shapes only. Never derive a version or identity from text."""
+        if isinstance(original, cls):
+            return original
+        try:
+            if type(original) is dict and "text" in original:
+                return cls.document(
+                    original,
+                    doc=original["doc_id"],
+                    version=original["version"],
+                    group=original["group"],
+                    chunk=original["chunk_id"],
+                    identity_of=_metadata,
+                )
+            if callable(getattr(original, "get_content", None)) and hasattr(original, "node_id"):
+                return cls.from_llama_index(original)
+            if hasattr(original, "page_content"):
+                return cls.from_langchain(original)
+        except (KeyError, TypeError, AttributeError):
+            pass
+        raise LocalError("source_metadata_required")
+
+    @classmethod
+    def from_langchain(cls, document):
+        meta = document.metadata
+        return cls.document(
+            document,
+            doc=meta["doc_id"],
+            version=meta["version"],
+            group=meta["group"],
+            chunk=meta["chunk_id"],
+            identity_of=lambda d: _metadata(d.metadata),
+        )
+
+    @classmethod
+    def from_llama_index(cls, node):
+        meta = node.metadata
+        return cls.document(
+            node,
+            doc=meta["doc_id"],
+            version=meta["version"],
+            group=meta["group"],
+            chunk=node.node_id,
+            text_of=lambda n: n.get_content(),
+            identity_of=lambda n: _metadata(n.metadata, n.node_id),
+        )
+
+
+def _metadata(meta, chunk=None):
+    return meta["doc_id"], meta["version"], meta["group"], meta["chunk_id"] if chunk is None else chunk
+
+
+def _text(obj):
+    return obj["text"] if type(obj) is dict else obj.page_content
+
+
+class Corpus:
+    """A snapshot of original application objects. Never infer object identity from text."""
+
+    def __init__(self, device, sources):
+        self._secret = device.key("suite-sources-v1")
+        self._index = {}
+        self._by_ref = {}
+        rows = {}
+        groups = set()
+        for original in sources:
+            item = Source.from_app(original)
+            key = (identifier(item.doc), identifier(item.version))
+            group, chunk = identifier(item.group), identifier(item.chunk)
+            row = rows.setdefault(key, [*key, group, {}])
+            groups.add(group)
+            require(
+                len(groups) <= MAX_GROUPS and len(rows) <= MAX_DOCUMENTS and len(self._index) < MAX_FRAGMENTS,
+                "inventory_limit",
+            )
+            require(
+                row[2] == group and chunk not in row[3] and id(item.original) not in self._index,
+                "ambiguous_document",
+            )
+            token = self._token(item)
+            row[3][chunk] = token
+            self._index[id(item.original)] = (item, token)
+            self._by_ref[(*key, chunk)] = item
+        self.pages = {}
+        for key in sorted(rows):
+            self.pages.setdefault(str(bucket(key)), []).append(rows[key])
+        for number, page in self.pages.items():
+            check_page(int(number), page)
+        self.manifest = {k: digest(v) for k, v in self.pages.items()}
+        self.revision = check_manifest(self.manifest)
+        self.groups = tuple(sorted(groups))
+        self.count = len(rows)
+        self.fragments = len(self._index)
+
+    def _token(self, source):
+        try:
+            if source.identity_of:
+                current = source.identity_of(source.original)
+                require(
+                    tuple(current) == (source.doc, source.version, source.group, source.chunk),
+                    "source_changed",
+                )
+            text = source.text_of(source.original)
+        except (AttributeError, KeyError, TypeError):
+            raise LocalError("source_changed") from None
+        require(type(text) is str and 0 < len(text) <= 2_000_000, "unavailable_source")
+        return fingerprint(self._secret, "fragment", [source.doc, source.version, source.chunk, text])
+
+    def reference(self, obj):
+        entry = self._index.get(id(obj))
+        require(entry and entry[0].original is obj, "unregistered_source")
+        source, token = entry
+        require(self._token(source) == token, "source_changed")
+        return [source.doc, source.version, source.chunk, token]
+
+    def text(self, obj):
+        self.reference(obj)
+        return self._index[id(obj)][0].text_of(obj)
+
+    def contains(self, pair):
+        return any(key[:2] == tuple(pair) for key in self._by_ref)
+
+    def marker(self, marker, expected):
+        require(
+            isinstance(marker, str) and 6 <= len(marker) <= 128 and marker.strip() == marker, "invalid_marker"
+        )
+        found = set()
+        for key, source in self._by_ref.items():
+            if marker in source.text_of(source.original):
+                found.add(key[:2])
+        require(found == {tuple(expected)}, "marker_not_unique_to_version")
+
+    def verify(self):
+        for source, token in self._index.values():
+            require(self._token(source) == token, "source_changed")
+        require(
+            self.revision == check_manifest(self.manifest)
+            and self.manifest == {k: digest(v) for k, v in self.pages.items()},
+            "source_changed",
+        )
+
+    def preview(self):
+        return {
+            "revision": self.revision,
+            "groups": list(self.groups),
+            "documents": self.count,
+            "fragments": self.fragments,
+        }
+
+    def sync(self, project):
+        """Retry safely after a disconnect. Only an atomic finish changes the active revision."""
+        self.verify()
+        status = project._request("inventory-status", {})
+        base = status["revision"]
+        if base == self.revision:
+            return dict(self.preview(), pages_sent=0)
+        body = {"base": base, "manifest": self.manifest}
+        missing = project._request("inventory-stage", body)["missing"]
+        for number in missing:
+            require(number in self.pages, "unexpected_page")
+            project._request(
+                "inventory-page",
+                {"revision": self.revision, "number": int(number), "rows": self.pages[number]},
+            )
+        result = project._request("inventory-commit", {"revision": self.revision, "base": base})
+        require(result["revision"] == self.revision, "source_changed")
+        return dict(self.preview(), pages_sent=len(missing))

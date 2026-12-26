@@ -71,7 +71,7 @@ def coverage_panel(base, data):
                              "표식 미확인" if check.get("marker") is None else "준비 완료")
                     status = f'<a href="{path_for(base, info)}">{label} · 기준 확인</a>'
         else:
-            supported = "새 실행 미지원"
+            supported = "기본 연결에서 새 실행 미지원"
             enabled = flags["features"][family] if flags and not scope["stale"] else None
             state = "여부 미확인" if enabled is None else "앱 기능 있음" if enabled else "앱 기능 없음"
             status = f'{FEATURES[family]} · {state}'
@@ -85,9 +85,10 @@ def coverage_panel(base, data):
         note = f'<p>앱 기능은 개발자가 앱 버전 {show(flags["app"])}에 등록한 내용입니다.</p>'
     return f"""<details class="panel linked-plan">
         <summary>F1~F6 검사 범위 · 새 검사 준비 {len(ready)}종 · 과거 요약 {len(scope["prior"])}건</summary>
-        <p>이 SDK는 F1과 F2를 새로 검사합니다. 실행 완료는 정책 판정과 구분합니다.
-        F3~F6는 이전 보고서 요약을 조회할 수 있습니다.</p>
-        {table(["항목", "현재 SDK", "앱과 준비 상태", "최근 기록"], rows)}
+        <p>기본 연결은 F1과 F2를 검사합니다. 대량 자료나 F3~F6의 새 실행은
+        <a href="{base.rsplit('/', 1)[0]}/suite">정책 검사</a>에서 별도 승인한 앱 실행기를 사용하세요.
+        이 표의 과거 요약은 새 결과에 포함하지 않습니다.</p>
+        {table(["항목", "기본 연결", "앱과 준비 상태", "최근 기록"], rows)}
         {note}<p>F2는 버전별 AI 사용 기준만 다룹니다. F6는 문서 권한 회수에 관한 항목입니다.
         토큰 만료나 교체 결과는 포함하지 않습니다.</p>
         {_prior_lines(scope["prior"])}

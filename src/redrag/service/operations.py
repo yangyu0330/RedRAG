@@ -78,12 +78,14 @@ def database_target(runtime,container):
     return database,user,port if details['network_mode']=='host' else '5432'
 
 
-def seal_backup(dump:bytes,keys:dict[str,bytes],current:str,key:bytes,*,state_baselines=None)->bytes:
+def seal_backup(dump:bytes,keys:dict[str,bytes],current:str,key:bytes,*,state_baselines=None,local_archive=None)->bytes:
     if not dump.startswith(b'PGDMP') or len(dump)>MAX_DUMP_BYTES or len(key)!=32:
         raise StoreError('invalid_backup')
     frame={'format':'redrag-backup-1','created_unix':int(time.time()),'database_sha256':hashlib.sha256(dump).hexdigest(),
         'vault_keys':{name:base64.b64encode(value).decode('ascii') for name,value in keys.items()},'current_key':current,
         'state_baselines':state_baselines or []}
+    if local_archive is not None:
+        frame['local_archive']=local_archive
     memory=io.BytesIO()
     with zipfile.ZipFile(memory,'w',compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('manifest.json',json.dumps(frame));archive.writestr('database.dump',dump)
@@ -124,6 +126,7 @@ def backup(runtime,path,key_file,container='redrag-m5-db',*,connections=None,inv
             if not db.execute('SELECT draining FROM redrag.deployment_control WHERE singleton').fetchone()['draining']:
                 raise StoreError('backup_requires_confirmed_drain')
             if db.execute("SELECT 1 FROM redrag.state_operations WHERE phase<>'restored' LIMIT 1").fetchone():raise StoreError('state_cleanup_required')
+            if db.execute("SELECT 1 FROM redrag.suite_runs WHERE status IN ('running','blocked') LIMIT 1").fetchone():raise StoreError('state_cleanup_required')
             for row in db.execute('SELECT DISTINCT key_revision,key_fingerprint FROM redrag.vault_entries').fetchall():
                 key=runtime.vault._keys.get(row['key_revision'])
                 if key is None or hashlib.sha256(b'redrag-vault-key-v1\0'+key).digest()!=bytes(row['key_fingerprint']):raise StoreError('key_unavailable')
@@ -185,6 +188,7 @@ def restore(runtime,config_file,path,key_file,container='redrag-m5-db'):
     runtime.quarantine_file.touch(exist_ok=True)
     attempt=secrets.token_hex(16)
     dump,keys,current,manifest=open_backup(Path(path).read_bytes(),Path(key_file).read_bytes(),include_manifest=True)
+    if 'local_archive' in manifest:raise StoreError('local_archive_requires_local_restore')
     # Persist the NEW attempt before any DB change. An old baseline file plus
     # an old marker carried inside the dump must never stand in for this run.
     intent=runtime.drain_file.with_name('restore-intent.json')
@@ -229,10 +233,21 @@ def restore(runtime,config_file,path,key_file,container='redrag-m5-db'):
     # Revocation after the backup must not be undone by restoring old sessions,
     # CI tokens or short-lived target control proofs. Re-enroll these explicitly.
     with runtime.store._connect() as db:
+        sanitize_restore(db,attempt,manifest['database_sha256'])
+    return {'database_sha256':hashlib.sha256(dump).hexdigest(),'vault_key_revisions':len(keys),'draining':True}
+
+
+def sanitize_restore(db, attempt, checksum):
+        """Invalidate every restored credential and bind the acknowledgement to this restore."""
         from redrag.service.admission import close_admission
         close_admission(db)
         db.execute('DELETE FROM redrag.web_sessions')
         db.execute("DELETE FROM redrag.web_user_recovery")
+        from redrag.service.suite_team import revoke_access
+        revoke_access(db)
+        # Later refunds and pending transfers are unknown. Require a fresh reconciliation.
+        db.execute("UPDATE redrag.suite_config SET plan_until=NULL,sandbox_until=NULL")
+        db.execute("UPDATE redrag.suite_orders SET status='void' WHERE status='pending'")
         db.execute("UPDATE redrag.guided_devices SET state='revoked',token_hash=NULL")
         db.execute("UPDATE redrag.guided_runs SET status='cancelled',updated_at=clock_timestamp() WHERE status='waiting'")
         # Password and legacy owner-token revocations after T0 are unknown.
@@ -250,8 +265,7 @@ def restore(runtime,config_file,path,key_file,container='redrag-m5-db'):
         # A baseline file alone cannot authorize leaving quarantine after a
         # failure here, nor can a marker copied from an earlier restore.
         db.execute('UPDATE redrag.deployment_control SET restore_attempt=%s,restore_digest=%s,sanitized_at=clock_timestamp() WHERE singleton',
-            (attempt,manifest['database_sha256']))
-    return {'database_sha256':hashlib.sha256(dump).hexdigest(),'vault_key_revisions':len(keys),'draining':True}
+            (attempt,checksum))
 
 
 def drain(runtime,connections,seconds=60):
