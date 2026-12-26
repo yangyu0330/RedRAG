@@ -25,6 +25,7 @@ def check(site, home, stack, base, before, after, folder):
         "billing": base + "/billing",
         "guide": "/suite-guide",
         "privacy": "/privacy",
+        "account": "/account/data",
         "start": base.removesuffix("/suite") + "/start",
     }
     folder = Path(folder)

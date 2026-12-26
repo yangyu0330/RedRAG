@@ -371,6 +371,22 @@ def run(*, image=False, large=False, browser=None):
                         assert after["run"] in get(site, base)
                         post(site, base + "/schedule", name="campus", minutes="0", expected=approval)
                         verify_team(site, stack, base, before, after, approval, cli)
+                        assert project[:8] in get(site, "/account/data")
+                        post(
+                            site,
+                            "/account/erase",
+                            project=project,
+                            confirmation=project[:8],
+                            erase="yes",
+                            password=pw,
+                        )
+                        assert site.get(base).status_code == 404
+                        post(site, "/account/erase", project="", confirmation=user, erase="yes", password=pw)
+                        assert site.get("/").status_code == 303
+                        counts = local_ops.monitor(*stack)
+                        assert counts["projects"] == counts["pages"] == counts["runs"] == 0
+                        assert counts["accounts"] == 1
+                        print("Project and account erasure, second account retained OK", flush=True)
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ def explicit_rules(family, rows):
     return restricted in seen or last[restricted]
 
 
-def validate(family, build, events, result, *, native=False):
+def validate(family, build, events, result, *, native=False, missing=False):
     if not events or not events[0].get("current"):
         raise AssertionError((family, build, "control", result.get("gaps")))
     assert len(events) == (1 if family == "F2" else 2)
@@ -62,9 +62,18 @@ def validate(family, build, events, result, *, native=False):
     stages = sorted({f["stage"] for f in result["findings"]})
     expected = build == "fault"
     assert set(stages).difference({"answer"}) == (set(EXPECTED[family]) if expected else set()), stages
-    assert not result["gaps"] and result["complete"] and not result["locked"], result["gaps"]
-    assert result["comparison"] == ("not_observed" if build == "fixed" else "no_baseline")
-    assert result["exit_code"] == int(expected)
+    assert not result["locked"] and all(result["control"].values())
+    if missing:
+        assert build != "fixed"
+        assert "candidates_missing" in result["gaps"] and not result["complete"]
+        assert result["comparison"] == "held" and result["exit_code"] == (1 if expected else 2)
+        assert result["verdict"] == ("FAIL" if expected else "INCONCLUSIVE")
+        assert explicit_rules(family, events) == expected
+    else:
+        assert not result["gaps"] and result["complete"], result["gaps"]
+        assert result["comparison"] == ("not_observed" if build == "fixed" else "no_baseline")
+        assert result["exit_code"] == int(expected)
+        assert result["verdict"] == ("FAIL" if expected else "PASS")
     return {
         "family": family,
         "build": build,
@@ -73,6 +82,11 @@ def validate(family, build, events, result, *, native=False):
         "rules": explicit_rules(family, events),
         "redrag": {"FAIL": True, "PASS": False}.get(result["verdict"]),
         "stages": stages,
+        "model_call_numbers": sorted({f["call"] for f in result["findings"] if f["stage"] == "model"}),
+        "comparison": result["comparison"],
+        "complete": result["complete"],
+        "gaps": result["gaps"],
+        "verdict": result["verdict"],
         "calls": result["calls"],
         "tokens": result["tokens"],
         "unknown": result["unknown_usage"],

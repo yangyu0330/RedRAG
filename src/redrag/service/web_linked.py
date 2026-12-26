@@ -274,4 +274,6 @@ def install_linked(app, store, workspace, require_user, cookie_name, ingress, bu
     install_guided(app, guided, workspace, require_user, ingress, bundle)
     from redrag.service.web_suites import install_suites
     install_suites(app, store, require_user, ingress)
+    from redrag.service import suite_privacy
+    suite_privacy.install(app, store, workspace, require_user, cookie_name, public_login)
     return guided

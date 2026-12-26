@@ -179,7 +179,7 @@ def install(site, base, folder, wheel, python):
     return python
 
 
-def check(site, base, kind, call, streams):
+def check(site, base, kind, call, streams, outages):
     previous = {}
     records = []
     for build in BUILDS:
@@ -224,13 +224,37 @@ def check(site, base, kind, call, streams):
             streams.append(packet["events"])
             records.append(dict(row, app=kind, seconds=elapsed, configure_seconds=configure))
             print(kind, family, build, packet["result"]["verdict"], elapsed, "s", flush=True)
+            if build in ("normal", "fault"):
+                # The test-only app drops telemetry on this fresh execution.
+                # Keep this arm separate from the matched Promptfoo comparison.
+                missing_url = post(
+                    site, base + "/queue", name=family, expected=approval, prior=previous[family], **options
+                )
+                start = monotonic()
+                missing = call("missing", family)
+                duration = round(monotonic() - start, 3)
+                report = json.loads(get(site, missing_url + "/report.json"))
+                assert report["result"] == missing["result"]
+                assert report["run"] != previous[family]
+                junit = get(site, missing_url + "/junit.xml")
+                assert ('failures="1"' if build == "fault" else 'errors="1"') in junit
+                outage = validate(
+                    family,
+                    build,
+                    missing["events"],
+                    missing["result"],
+                    native=kind in ("chatservice", "ragchatbot"),
+                    missing=True,
+                )
+                outages.append(dict(outage, app=kind, seconds=duration))
+                print(kind, family, build, "missing", outage["verdict"], duration, "s", flush=True)
             setup = monotonic()
     return records
 
 
 def run(service, repos, kinds, output, tools=None):
     precheck(repos)
-    details, records, streams = {}, [], []
+    details, records, streams, outages = {}, [], [], []
     with TemporaryDirectory() as tmp:
         home = Path(tmp).resolve()
         folder = home / "app"
@@ -253,7 +277,9 @@ def run(service, repos, kinds, output, tools=None):
                 print(kind, "paired", elapsed, "s", flush=True)
                 with runner(python, folder, project, kind, repos) as (call, seconds):
                     details[kind] = {"install_pair": elapsed, "startup": seconds}
-                    records.extend(check(site, f"/projects/{project}/suite", kind, call, streams))
+                    records.extend(check(site, f"/projects/{project}/suite", kind, call, streams, outages))
+            assert len(records) == sum(3 * len(FAMILIES[k]) for k in kinds)
+            assert len(outages) == sum(2 * len(FAMILIES[k]) for k in kinds)
             artifact = {
                 "wheel": sha256(wheel.read_bytes()).hexdigest(),
                 "revisions": HASHES,
@@ -265,6 +291,15 @@ def run(service, repos, kinds, output, tools=None):
                 "tokens": sum(r["tokens"] for r in records),
                 "unknown": sum(r["unknown"] for r in records),
                 "records": records,
+                "omitted": {
+                    "stage": "candidates",
+                    "checks": len(outages),
+                    "totals": counts(outages)["redrag"],
+                    "requests": sum(r["calls"] for r in outages),
+                    "tokens": sum(r["tokens"] for r in outages),
+                    "unknown": sum(r["unknown"] for r in outages),
+                    "records": outages,
+                },
             }
     print(json.dumps(artifact["totals"]), flush=True)
     if tools:

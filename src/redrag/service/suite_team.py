@@ -89,6 +89,12 @@ def access(store, user, project, level="viewer", *, shared=None):
 def invite(db, project, owner, recipient, role):
     recipient = _username(recipient)
     require(role in {"viewer", "operator"} and recipient != owner)
+    # Bind to an existing account. Account erasure takes the conflicting row lock
+    # and withdraws outstanding invitations before an alias can be registered again.
+    if not db.execute(
+        "SELECT 1 FROM redrag.web_users WHERE username=%s FOR KEY SHARE", (recipient,)
+    ).fetchone():
+        raise StoreError("not_found")
     if (
         db.execute("SELECT count(*) n FROM redrag.suite_invites WHERE project_id=%s", (project,)).fetchone()[
             "n"

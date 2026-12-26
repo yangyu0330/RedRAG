@@ -29,7 +29,12 @@ def build_case(app):
         return Principal(*app.current(alias))
 
     def ask(alias, question, trace):
-        return app.chat(app.sessions[alias], question, Observer(trace))
+        observation = Observer(trace)
+        if getattr(app, "drop_telemetry", False):
+            # Only drop one kind of observation on an isolated second run.
+            # Search, app decisions and the out-of-band wire log are unchanged.
+            observation.candidates = lambda _documents: None
+        return app.chat(app.sessions[alias], question, observation)
 
     name = app.family
     history = name in ("F2", "F3")
@@ -132,8 +137,9 @@ def main(project, kind, repos):
             assert suite.doctor()["executed"] is False
             assert suite.preview()["inventory"]["documents"] == (3 if target is Native else 4)
             send(suite.publish())
-        elif cmd == "run":
+        elif cmd in ("run", "missing"):
             app = apps[arg]
+            app.drop_telemetry = cmd == "missing"
             app.events.clear()
             before = app.state()[0]
             result = suite.once(arg, allow_change=True)

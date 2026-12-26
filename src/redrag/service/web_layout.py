@@ -44,6 +44,7 @@ def _project_nav(project_id: str | None, section: str, linked: bool = False, rol
     links = f'<a class="nav-link" href="/"{current}>모든 프로젝트</a>'
     if linked:
         links += '<a class="nav-link" href="/shared">초대와 공유</a>'
+        links += '<a class="nav-link" href="/account/data">내 데이터</a>'
     toggle = ""
     if project_id is not None:
         selected_label = "개요"
