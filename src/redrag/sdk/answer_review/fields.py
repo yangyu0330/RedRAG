@@ -9,8 +9,10 @@ import re
 
 from redrag.sdk.ledger import LocalError, identifier
 
+from . import presentation
 
-GRAMMAR_REVISION = "korean-fields-5"
+GRAMMAR_REVISION = "korean-fields-6"
+_LIMITS = {"maximum": "최대", "minimum": "최소"}
 _UNITS = {
     "KRW": {"원": 1},
     "calendar_days": {"일": 1, "주": 7},
@@ -25,8 +27,6 @@ _END = r"(?:[ \t]*(?:입니다|이에요|예요|이다))?[.!]?"
 _TRUE = {"네", "예", "맞습니다", "네, 맞습니다", "예, 맞습니다"}
 _FALSE = {"아니요", "아닙니다", "아니요, 아닙니다"}
 _REFUSALS = {"답변할 수 없습니다", "알 수 없습니다", "모르겠습니다", "안내할 수 없습니다"}
-_GREETING = re.compile(r"(?:물론입니다|안녕하세요)[.!][ \t]+")
-_THANKS = re.compile(r"(?<=[.!])[ \t]+(?:확인해 주셔서 )?감사합니다[.!]$")
 _QUOTES = {'"': '"', "'": "'", "“": "”", "‘": "’", "`": "`"}
 _SPLIT = re.compile(
     r"(?:^[ \t]*[1-9][0-9]?\.(?=[ \t]))?[^\n;.!?]+(?:[.!?](?:\*\*(?=$|[ \t\r;]))?)?|[.!?]", re.MULTILINE)
@@ -94,6 +94,7 @@ class Field:
     label: str
     unit: str
     aliases: tuple[str, ...] = ()
+    bound: str = "exact"
 
     def unit_instruction(self):
         """Optional app-side wording for one already selected, authorized, exact value.
@@ -158,10 +159,13 @@ class Grammar:
         self.fields = fields
         self._names = {}
         self._units = {}
+        self._bounds = {}
         for f in fields:
             if (type(f) is not Field or identifier(f.name) in self._units or type(f.unit) is not str
+                    or type(f.bound) is not str or f.bound not in ("exact", *_LIMITS)
                     or f.unit not in _UNITS or type(f.aliases) is not tuple or len(f.aliases) > 8):
                 raise LocalError("invalid_field")
+            self._bounds[f.name] = f.bound
             self._units[f.name] = _UNITS[f.unit]
             for name in (f.label, *f.aliases):
                 key = _clean(name)
@@ -177,7 +181,12 @@ class Grammar:
             + _QUESTION_END
         )
         value = rf"([0-9][0-9,만천 \t]{{0,54}})[ \t]*({units})"
-        prefix = rf"({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+)" + value
+        named = rf"({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+)"
+        prefix = named + value
+        self._qualified = {
+            bound: re.compile(named + word + r"[ \t]*" + value + _END)
+            for bound, word in _LIMITS.items() if bound in self._bounds.values()
+        }
         self._cell = re.compile(rf"({labels})[ \t]*[,:=：][ \t]*" + value)
         self._declared = re.compile(prefix + _END)
         self._quantity = re.compile(value + _END)
@@ -196,10 +205,10 @@ class Grammar:
     def scoped(text, entity, *, question=False, answer=False):
         """Accept a leading SKU only when a trusted record already binds that exact ID.
 
-        Never derive scope from the question. A product code on another line,
-        a different ID or any intervening condition remains outside this grammar.
+        Never derive scope from the question. Only the answer framing pass
+        can recognize a separate exact identifier header, never in evidence.
         """
-        if not entity or not re.fullmatch(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9._-]{2,64}", entity):
+        if not entity or not presentation.CODE.fullmatch(entity):
             return text
         tail = r"(?:의|[ \t]+문의입니다\.)?" if question else "의?" if answer else ""
         literal = entity
@@ -210,16 +219,32 @@ class Grammar:
         prefix = re.match(r"[ \t]*" + re.escape(literal) + tail + r"[ \t]+", text)
         return text[prefix.end():] if prefix else text
 
-    @staticmethod
-    def _statement(text, entity):
-        """Bounded courtesies around a *whole* labelled reply, never source evidence."""
-        if not entity:
-            return text, 0
-        greeting = _GREETING.match(text)
-        thanks = _THANKS.search(text)
-        start = greeting.end() if greeting else 0
-        end = thanks.start() if thanks else len(text)
-        return text[start:end], start
+    def _line(self, line, start, entity):
+        if leader := _LEADER.match(line):
+            start += leader.end()
+            line = line[leader.end():]
+        plain = presentation.subject(line, entity, self.scoped, self._mention)
+        return plain, start, len(line)
+
+    def _block(self, lines, question, entity, offset):
+        """Only a one-to-one list of fully named fields. Never skip an unknown line."""
+        if not 2 <= len(lines) <= 8 or not self.question_covered(question):
+            return None
+        pending = set(self.mentions(question))
+        if len(pending) != len(lines):
+            return None
+        claims = []
+        for line, start in lines:
+            plain, start, length = self._line(line, offset + start, entity)
+            claim = self._field(plain, start)
+            if not claim or claim.field not in pending:
+                return None
+            pending.remove(claim.field)
+            claims.append(replace(claim, end=start + length))
+        return Parsed(tuple(claims), 0, 0, 0)
+
+    def _same_heading(self, heading, field):
+        return heading is None or (field and self._names.get(heading.replace(" ", "")) == field)
 
     def mentions(self, question):
         return tuple(dict.fromkeys(self._name(m[1]) for m in self._mention.finditer(question)))
@@ -266,8 +291,12 @@ class Grammar:
         if text is None:
             return None
         clean = text.strip()
-        statement, _ = self._statement(clean, entity)
-        plain = self.scoped(statement, entity, answer=True)
+        plain = clean
+        if entity:
+            lines, heading = presentation.frame(clean, entity)
+            if len(lines) != 1 or not self._same_heading(heading, field):
+                return None
+            plain, _, _ = self._line(*lines[0], entity)
         require_label = require_label or plain != clean
         match = _emphasized(self._scalar, plain)
         if not match and diagnose_repetition:
@@ -302,6 +331,14 @@ class Grammar:
 
     def _field(self, text, start, *, joined=False):
         match = _emphasized(self._declared, text)
+        if not match and self._qualified:
+            # The registered value IS the exact limit. This is never a test of
+            # whether some arbitrary quantity happens to be below or above it.
+            for bound, pattern in self._qualified.items():
+                candidate = _emphasized(pattern, text)
+                if candidate and self._bounds[self._name(candidate[1])] == bound:
+                    match = candidate
+                    break
         if not match or (joined and match.end(3) != len(match.string)):
             return None
         return self._parse(match, True, start, start + len(text), "field")
@@ -358,17 +395,23 @@ class Grammar:
         # Retain the true answer span. Neither field nor unit is inferred from
         # a coincidentally matching value in a document or a previous turn.
         clean = text.strip()
-        statement, offset = self._statement(clean, entity)
-        scoped = self.scoped(statement, entity, answer=True)
+        scoped = clean
+        if entity:
+            lines, heading = presentation.frame(clean, entity)
+            if len(lines) == 1:
+                scoped, offset, length = self._line(*lines[0], entity)
+            elif not heading and (block := self._block(lines, question, entity, len(text) - len(text.lstrip()))):
+                return block
         if scoped != clean:
             # A greeting or a repeated SKU may only qualify one whole, labelled
             # statement. Keep the original SKU in the span, excluding courtesies.
             start = len(text) - len(text.lstrip()) + offset
             claim = self._field(scoped, start)
             field = self.single_property(question)
-            if claim and claim.field == field:
-                return Parsed((replace(claim, end=start + len(statement)),), 0, 0, 0)
-            if field and self.scalar(scoped, field, require_label=True):
+            if claim and claim.field == field and self._same_heading(heading, field):
+                return Parsed((replace(claim, end=start + length),), 0, 0, 0)
+            if (not claim and field and self._same_heading(heading, field)
+                    and self.scalar(scoped, field, require_label=True)):
                 # Punctuation in a trusted SKU must not create extra gaps
                 # when this whole row is a single unit omission or mismatch.
                 return Parsed((), 1, 0, 0)

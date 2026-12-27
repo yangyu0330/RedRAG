@@ -167,10 +167,21 @@ class AutoTests(unittest.TestCase):
         source = folder / "approved.csv"
         source.write_text("id,version,group,sku,start,end,amount\na,v1,shop,product7,2026-01-01,,3173\n", "utf8")
         path.write_text(json.dumps(data), "utf8")
+        with from_file(self.binding, path) as initial:
+            q = next(q for q in drafts(self.binding.preview()) if q.version == "b")
+            plain = Capture(self.device, **self.binding.test(q, "OFFICE", review=initial).request)
+        field = data["table"]["fields"][0]
+        field["bound"] = "max"
+        path.write_text(json.dumps(data), "utf8")
+        with self.assertRaisesRegex(LocalError, "invalid_review_file"), from_file(self.binding, path):
+            pass
+        field["bound"] = "maximum"
+        path.write_text(json.dumps(data), "utf8")
         with from_file(self.binding, path) as policy:
             draft = next(q for q in drafts(self.binding.preview()) if q.version == "b")
             test = self.binding.test(draft, "OFFICE", review=policy)
             cap = Capture(self.device, **test.request)
+            self.assertNotEqual(plain.sample["review"]["binding"], cap.sample["review"]["binding"])
             self.assertEqual(cap.sample["review"]["fields"], 1)
             self.assertTrue(cap.sample["review"]["disclosure"])
             self.assertNotIn("product7", json.dumps(cap.sample))

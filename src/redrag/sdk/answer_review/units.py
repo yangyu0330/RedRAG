@@ -49,6 +49,12 @@ def _link(ref, approved):
 
 def inspect_units(grammar, book, answer, question, parsed, state, sources):
     """Only a single unqualified field and an exact integer can get this advice."""
+    # A real final claim can produce a diagnostic only if a different,
+    # observed model output lost or changed the unit before display.
+    if parsed.claims and (
+        state != "linked" or answer.stages.generated is None or answer.stages.generated == answer.final
+    ):
+        return None
     field = grammar.single_property(question)
     if not field:
         return None

@@ -54,11 +54,12 @@ def _table(config, source, root, stamps, stack):
         raise ValueError
     fields, columns = [], []
     for field in config["fields"]:
-        _keys(field, ("name", "label", "unit", "column"), ("aliases",))
+        _keys(field, ("name", "label", "unit", "column"), ("aliases", "bound"))
         aliases = field.get("aliases", [])
         if type(aliases) is not list:
             raise ValueError
-        fields.append(Field(field["name"], field["label"], field["unit"], tuple(aliases)))
+        fields.append(Field(field["name"], field["label"], field["unit"], tuple(aliases),
+                            bound=field.get("bound", "exact")))
         columns.append((field["name"], field["column"]))
     table = Table(**mapping, columns=tuple(columns))
     book = stack.enter_context(ReferenceBook(project=source["project"], collection=source["collection"],

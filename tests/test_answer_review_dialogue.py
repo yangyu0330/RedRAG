@@ -1,0 +1,204 @@
+"""A presentation change must not repair an incomplete or ambiguous answer."""
+
+import json
+import unittest
+from dataclasses import replace
+
+from test_answer_review import DOC, FEE, FIELDS, QUESTION, RUN, STAGES
+
+from redrag.core.field_result import valid
+from redrag.sdk.answer_review import (
+    Answer,
+    DisclosureReview,
+    DisclosureRule,
+    Document,
+    Excerpt,
+    Field,
+    Manifest,
+    Page,
+    Part,
+    ReferenceBook,
+    Reviewer,
+)
+from redrag.sdk.answer_review.fields import Grammar
+from redrag.sdk.answer_review.projection import project
+from redrag.sdk.ledger import LocalError
+from redrag.service.answer_review_views import _fields
+
+ASK = "배송비가 얼마인가요?"
+
+
+class DialogueTests(unittest.TestCase):
+    def setUp(self):
+        self.book = ReferenceBook(project="shop", collection="rules", groups=("general",))
+        self.addCleanup(self.book.close)
+        self.book.sync(Manifest(1, None, 1, 1, 1, 1, 2), [Page(1, (DOC,))])
+        self.reviewer = Reviewer(self.book, FIELDS)
+
+    def inspect(self, text, question=ASK, *, state="returned", stage=STAGES):
+        review = self.reviewer.review(Answer(RUN, question, text, replace(stage, generated=text), state))
+        self.assertTrue(valid(project(review), len(FIELDS)))
+        return review
+
+    def test_named_heading_has_to_match_a_single_requested_field(self):
+        for opening in (
+            "아래는 관련 정보입니다.\n\n",
+            "다음은 해당 상품의 배송 요금입니다.  \r\n",
+            "아래는 배송비에 대한 안내입니다.\n",
+            "안녕하세요, ",
+            "물론입니다. 해당 상품의 ",
+        ):
+            body = "**배송비**: 1,250원입니다."
+            text = f"  {opening}{body}\n문의해 주셔서 감사합니다.  "
+            if "\n" not in opening:
+                text = f"  {opening}{body} 감사합니다! "
+            report = self.inspect(text)
+            self.assertEqual(report.execution, "compared", text)
+            (finding,) = report.findings
+            self.assertEqual(finding.business, "contradicted")
+            self.assertEqual(finding.model_to_final, "same")
+            self.assertIn(body, text[finding.claim.start : finding.claim.end])
+            self.assertNotIn("감사합니다", text[finding.claim.start : finding.claim.end])
+            self.assertNotIn("1,250", json.dumps(project(report), ensure_ascii=False))
+            self.assertIsNone(FIELDS[0].unit_instruction_for(text, entity=RUN.entity))
+            self.assertEqual(self.inspect(text, state="partial").execution, "not_reviewed")
+
+    def test_original_spans_on_quoted_items_and_bound_heading(self):
+        sku = "Box.14"
+        grammar = Grammar(FIELDS)
+        body = "**Box.14 배송비: 3,000원**"
+        text = f"\n  아래는 관련 정보입니다.  \r\n\r\n - {body}  \r\n감사합니다!"
+        parsed = grammar.parse(text, ASK, entity=sku)
+        (claim,) = parsed.claims
+        self.assertEqual((claim.field, claim.value, parsed.gaps), ("fee", 3000, 0))
+        self.assertEqual(text[claim.start : claim.end], body)
+        parsed = grammar.parse("- **제품 코드**: Box.14\n- 배송비는 3천 원입니다.", ASK, entity=sku)
+        self.assertEqual((parsed.gaps, parsed.claims[0].value), (0, 3000))
+        for key in ("BOX.14", "Box.140", "박스14", "Box-14", "Box.14회원", "Box.14의", "Box.15", "Box.14."):
+            item = f"- **제품 코드**: {key}\n- 배송비는 3,000원입니다."
+            self.assertGreater(grammar.parse(item, ASK, entity=sku).gaps, 0, key)
+        for quoted in ("'Box.14'", "“Box.14”", '"Box.14"'):
+            text = f"안녕하세요, {quoted}의 배송비가 2000원입니다."
+            self.assertEqual(grammar.parse(text, ASK, entity=sku).claims[0].value, 2000)
+            self.assertFalse(grammar.parse(text, ASK, entity="Box.15").claims)
+
+    def test_multiple_columns_are_matched_once_in_answer_order(self):
+        a, b = "**반품 기한**: 14일", "배송 요금은 **2,700원**입니다."
+        text = f"안녕하세요!\n  - {a}\n  - {b}\n감사합니다."
+        report = self.inspect(text, QUESTION)
+        self.assertEqual(report.execution, "compared")
+        self.assertEqual([r.business for r in report.findings], ["supported", "contradicted"])
+        self.assertEqual([text[r.claim.start : r.claim.end] for r in report.findings], [a, b])
+        for other in (
+            text.replace(a, b),
+            text.replace(a, ""),
+            text.replace("14일", "14영업일"),
+            text.replace("감사합니다.", "감사합니다. 회원에 한합니다."),
+            text.replace("안녕하세요!", "다음은 배송비에 대한 안내입니다."),
+            text.replace("안녕하세요!", "일부 지역만 해당됩니다."),
+            text.replace(b, b + " 단, 세금 별도입니다."),
+        ):
+            self.assertEqual(self.inspect(other, QUESTION).execution, "partial", other)
+        self.assertEqual(self.inspect(text).execution, "partial")
+
+    def test_extra_facts_conditions_and_unbalanced_markup_stay_unresolved(self):
+        for reply in (
+            "안녕하세요, 3000원입니다.",
+            "아래는 관련 정보입니다.\n3000원입니다.",
+            "아래는 반품 기한입니다.\n배송비: 3000원",
+            "해당 상품의 회원 배송비는 3000원입니다.",
+            "해당 상품의 배송비는 3000원일 수 있습니다.",
+            "배송비는 3000원입니다.\n자세한 내용이 필요하시면 회원만 문의해 주세요.",
+            "배송비는 3000원입니다.\n조건에 따라 다릅니다.",
+            "배송비는 3000원입니다.\n감사합니다.\n추가 비용이 있습니다.",
+            "안녕하세요!\n배송비: 3**00**0원",
+            "안녕하세요!\n배송비: 3,000원**",
+            "안녕하세요!\n배송비는 3000원 이상입니다.",
+            "아래는 관련 정보입니다.\n다른 상품의 배송비는 3000원입니다.",
+            "안녕하세요, 배송비는 3000원이 아닙니다.",
+            "아래는 관련 정보입니다.\n배송비는 3000원입니다.\n모르겠습니다.",
+            "아래는 관련 정보입니다.\n배송비는 3000원입니다.\n배송비는 2000원입니다.",
+        ):
+            self.assertEqual(self.inspect(reply).execution, "partial", reply)
+        result = self.inspect("아래는 반품 기한입니다.\n배송비는 2000원입니다.\n미확인입니다.")
+        self.assertEqual(result.execution, "partial")
+        self.assertEqual(result.findings[0].business, "contradicted")
+        rendered = _fields({"fields": project(result)}, {}, lambda *_: "")
+        self.assertIn("다음 검사 전 확인할 사항", rendered)
+        self.assertIn("불일치는 아래에 남습니다", rendered)
+        self.assertNotIn("2000", rendered)
+        partial = self.inspect("배송비: 2000원", state="partial")
+        self.assertIn("수신", _fields({"fields": project(partial)}, {}, lambda *_: ""))
+        compared = self.inspect("배송비: 3000원")
+        self.assertNotIn("다음 검사 전", _fields({"fields": project(compared)}, {}, lambda *_: ""))
+
+    def test_omissions_still_need_a_unit_and_courtesies_never_rewrite_input_evidence(self):
+        text = "아래는 관련 정보입니다.\n- **배송비**: 2000\n문의해 주셔서 감사합니다."
+        self.assertEqual(self.inspect(text).unit_review.reason, "input_unclear")
+        report = self.inspect(text, stage=replace(STAGES, sent=(FEE,)))
+        self.assertFalse(report.findings)
+        self.assertEqual(report.unit_review.reason, "numbers_only")
+        self.assertEqual(report.execution, "partial")
+        explicit = text.replace("2000", "2,000원")
+        stage = replace(STAGES, sent=(replace(FEE, text=explicit),))
+        partial = self.inspect(explicit, stage=stage)
+        self.assertEqual(partial.execution, "partial")
+        self.assertEqual(partial.findings[0].business, "contradicted")
+        self.assertEqual(partial.findings[0].actual_input, "incomplete_input")
+        self.assertIsNone(FIELDS[0].unit_instruction_for(explicit, entity=RUN.entity))
+
+    def test_named_limits_are_explicit_per_column_and_always_exact(self):
+        limits = (
+            Field("fee", "포인트 한도", "items", bound="maximum"),
+            Field("return_days", "신청 수량", "items", bound="minimum"),
+        )
+        grammar = Grammar(limits)
+        for label, word, number in (("포인트 한도", "최대", 3000), ("신청 수량", "최소", 14)):
+            for reply in (f"{label}: {word} {number}개", f"**{label}**: {word} **{number}개**입니다."):
+                claim = grammar.parse(reply, label + "?", entity="shop11").claims[0]
+                self.assertEqual(claim.relation(number), "supported")
+                self.assertEqual(claim.relation(number - 1), "contradicted")
+                self.assertEqual(claim.relation(number + 1), "contradicted")
+        for reply in (
+            "포인트 한도: 최소 3000개",
+            "신청 수량은 최대 14개입니다.",
+            "신청 수량: 최소 14일",
+            "포인트 한도: 3000개 이하",
+            "포인트 한도: 최대 약 3000개",
+            "최대 3000개",
+            "포인트 한도: 최대 20~30개",
+            "포인트 한도: 최대 30개 이상",
+            "포인트 한도: 최대 30개 (회원)",
+            "포인트 한도: 최대 30개부터",
+        ):
+            self.assertFalse(grammar.parse(reply, "포인트 한도?", entity="shop11").claims, reply)
+        self.assertFalse(Grammar(FIELDS).parse("배송비는 최대 3000원입니다.", ASK, entity="sku").claims)
+        for value in (True, None, "max", "MAXIMUM", "최대", ["maximum"]):
+            with self.assertRaises(LocalError):
+                Grammar((Field("fee", "포인트 한도", "items", bound=value),))
+
+    def test_disclosure_and_reference_use_same_approved_direction(self):
+        fields = (Field("qty", "구매 한도", "items", bound="maximum"),)
+        part = Part("v2", "part", "Box7", "qty", 4, RUN.effective, None)
+        doc = Document("guide", "general", (part,))
+        with ReferenceBook(project="shop", collection="rules", groups=("general",)) as book:
+            book.sync(Manifest(1, None, 1, 1, 1, 1, 1), [Page(1, (doc,))])
+            reviewer = Reviewer(book, fields)
+            disclosure = DisclosureReview(
+                book,
+                fields,
+                subject=RUN.subject,
+                conditions=RUN.conditions,
+                rules=(DisclosureRule("general", "qty", "restricted"),),
+            )
+            run = replace(RUN, entity="Box7")
+            sent = Excerpt(("guide", "v2", "part"), "Box7", "Box7 구매 한도: 4개")
+            for n in (3, 4, 5):
+                reply = f"안녕하세요, Box7의 구매 한도는 최대 {n}개입니다."
+                stage = replace(STAGES, run=run, sent=(sent,), retrieved=(sent.ref,), generated=reply)
+                answer = Answer(run, "Box7 구매 한도는?", reply, stage)
+                result, sharing = disclosure.review_with(reviewer, answer)
+                self.assertEqual(sharing.items, disclosure.review(answer).items)
+                self.assertEqual(result.execution, "compared")
+                self.assertEqual(result.findings[0].business, "supported" if n == 4 else "contradicted")
+                self.assertEqual(result.findings[0].actual_input, result.findings[0].business)

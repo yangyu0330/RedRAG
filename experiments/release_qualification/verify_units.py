@@ -2,7 +2,6 @@
 
 from collections import Counter
 
-from redrag.sdk.answer_review.fields import GRAMMAR_REVISION
 from redrag.sdk.answer_review.units import DIAGNOSTIC_REVISION
 
 from . import (
@@ -17,13 +16,17 @@ from . import (
 )
 from . import field_qualification as base
 
+# Immutable v5 experiments are replayed under their recorded reviewer.
+# Newer grammar runs have a separate paired audit on the same corpus hashes.
+HISTORICAL_GRAMMAR = "korean-fields-5"
+
 
 def _sum(rows):
     return sum(map(Counter, rows), Counter())
 
 
 def verify_paired(data, historical):
-    assert data["format"] == unit_review.FORMAT and data["grammar"] == GRAMMAR_REVISION
+    assert data["format"] == unit_review.FORMAT and data["grammar"] == HISTORICAL_GRAMMAR
     assert data["diagnostics"] == DIAGNOSTIC_REVISION
     assert data["original"]["score"] == historical
     a, b = data["original"], data["intervention"]
@@ -215,7 +218,7 @@ def verify_literal(prior, current):
 
 def _verify_groups(workload, runs):
     current = runs[-1]
-    assert current["grammar"] == GRAMMAR_REVISION
+    assert current["grammar"] == HISTORICAL_GRAMMAR
     assert current["manifest"] == workload.contract()
     validation = Counter(current["counts"]["evaluation"])
     assert validation["tp"] > 0 and validation["tn"] > 0
@@ -275,7 +278,7 @@ def verify_limits(result, neutral):
     assert n == scores["total"] - scores["complete"]
     assert set(result["limits"]) == {str(v) for v in response_limits.LIMITS}
     for limit, run in result["limits"].items():
-        assert run["grammar"] == GRAMMAR_REVISION
+        assert run["grammar"] == HISTORICAL_GRAMMAR
         assert len(run["manifest"]) == len(run["corpus"]) == 64
         row, review = Counter(run["total"]), Counter(run["review"])
         assert 0 <= row["same_text"] <= row["same_prefix"] <= n

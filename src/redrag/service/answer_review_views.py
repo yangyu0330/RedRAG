@@ -86,6 +86,13 @@ def instruction_for(approved_row, product_id):
         source_entity_field는 앱 원본에서 대상 키를 읽는 속성 이름입니다. 모든 선택 질문에 같은 범위를 적용합니다.</p>
         <p>표를 쓰면 같은 폴더의 CSV를 문서별로 모으고 열 이름과 단위, 전체 문서 수와 버전 수를 맞추세요.
         공개 범위를 대조할 때만 rules에 계정별 그룹과 열을 등록합니다. 값을 하나씩 입력할 필요가 없습니다.</p>
+        <details><summary>상한·하한과 여러 항목을 대조하는 방법</summary>
+        <p>한도 자체를 기록한 열에만 <code>table.fields</code>의 해당 항목에
+        <code>"bound": "maximum"</code> 또는 <code>"bound": "minimum"</code>을 추가하세요.
+        기본값은 <code>exact</code>입니다. 상한이 5개라면 ‘최대 4개’는 불일치입니다.
+        기준을 바꿀 때에는 다시 승인해야 합니다.</p>
+        <p>여러 항목은 한 줄에 한 항목씩 이름과 단위를 명시하세요. 상품 코드를 붙일 때는 등록한
+        코드와 대소문자까지 일치해야 합니다. 추가 조건이나 예외는 담당자가 원문에서 확인하세요.</p></details>
         <details><summary>수치 답변의 단위 확인하기</summary>
         <p>금액은 원, 수량은 개, 기간은 일·영업일·개월로 구분합니다. 답변에 단위가 없으면 업무 판정을 보류합니다.
         한 항목을 물었고 모델이 받은 한 구절과 승인된 기준이 확인되면 숫자의 차이만 따로 표시합니다.</p>
@@ -211,6 +218,37 @@ def _previous_business(before, after):
     return {slot: value for slot, value in first.items() if slot in second}
 
 
+def _next_review(fields):
+    """Suggest only checks warranted by signed counts. No source or reply text."""
+    if fields["execution"] == "compared" or fields.get("unit_review"):
+        return ""
+    steps = []
+    if fields["execution"] == "not_reviewed":
+        steps.append("응답이 끝까지 수신됐는지와 종료 상태를 앱의 요청 기록에서 확인하세요.")
+    elif fields["execution"] == "budget_exceeded":
+        steps.append("검토 길이와 항목 수 한도를 확인하고, 나눈 질문은 별도 검사로 등록하세요.")
+    else:
+        if not fields["question_covered"]:
+            steps.append("질문에 쓴 항목명과 단위를 설정의 열 이름·별칭과 대조하세요.")
+        if fields["gaps"]:
+            steps.append("등록한 상품 코드와 단위가 유지됐는지, 추가 조건이나 예외가 있는지 원문에서 확인하세요.")
+        slots = [claim["slot"] for claim in fields["claims"]]
+        if len(set(slots)) < len(slots):
+            steps.append("같은 열에 답이 여러 번 나옵니다. 서로 다른 조건이나 값이 섞였는지 확인하세요.")
+        if fields["refusals"] or fields["clarifications"]:
+            steps.append("거절이나 되묻기가 의도한 동작인지 확인하세요. 거절해도 모델 입력은 별도로 점검합니다.")
+        if fields["stage"] not in ("linked", "cached"):
+            steps.append("같은 요청의 모델 전송 기록과 최종 응답을 연결하세요.")
+        if any(c["input"] in ("insufficient", "incomplete_input", "source_conflict") for c in fields["claims"]):
+            steps.append("실제로 보낸 구절의 문서·버전과 항목별 값이 하나로 정해지는지 확인하세요.")
+    if not steps:
+        return ""
+    note = ("<p>보류된 부분이 있어도 확인한 업무 기준 불일치는 아래에 남습니다.</p>"
+            if any(c["business"] == "contradicted" for c in fields["claims"]) else "")
+    return ('<details class="review-guide"><summary>다음 검사 전 확인할 사항</summary>' + note
+            + "<ul>" + "".join(f"<li>{step}</li>" for step in steps) + "</ul></details>")
+
+
 def _fields(data, previous, decision):
     fields = data.get("fields")
     if not fields:
@@ -260,7 +298,7 @@ def _fields(data, previous, decision):
             계정의 공개 범위와 실제 표현을 확인하세요.</p>"""
         markup += table(["답변 순서", "제한 값", "공유 가능", "미지정", "질문", "대조 범위", "직접 검토"], disclosures)
     return (f'<h4>정형 항목 · {STATE[fields["execution"]]}</h4>'
-            + "".join(f'<p class="review-warning">{f}</p>' for f in flags) + markup)
+            + "".join(f'<p class="review-warning">{f}</p>' for f in flags) + _next_review(fields) + markup)
 
 
 def _check_note(prose, plan):

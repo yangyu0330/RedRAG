@@ -131,6 +131,8 @@ def present(kind, build, n, sent, generated, complete):
 def generate(path, upstream, stop, *, workload=None):
     workload = workload or sys.modules[__name__]
     token_limit = getattr(workload, "MAX_TOKENS", 28)
+    model = getattr(workload, "MODEL", MODE)
+    assert model in (MODE, "redrag-qwen25")
     assert token_limit in (28, 96)
     url = os.environ["REDRAG_LOCAL_MODEL_ORIGIN"]
     assert url == "http://127.0.0.1:18976"
@@ -154,7 +156,7 @@ def generate(path, upstream, stop, *, workload=None):
             assert (doc, context) == (sku, text)
             prompt = workload.prompt_for(kind, n, context)
             req = {
-                "model": MODE,
+                "model": model,
                 "temperature": 0,
                 "max_tokens": token_limit,
                 "stream": False,
@@ -170,7 +172,7 @@ def generate(path, upstream, stop, *, workload=None):
             if response.status_code != 200:
                 raise RuntimeError("loopback_model_unavailable")
             body = response.json()
-            assert body["model"] == MODE
+            assert body["model"] == model
             (choice,) = body["choices"]
             generated = choice["message"]["content"]
             assert isinstance(generated, str)

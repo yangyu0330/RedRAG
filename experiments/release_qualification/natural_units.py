@@ -141,7 +141,7 @@ def grade(path, development=False, neutral=False):
     return grade_cases(path, workload, fmt, label_answer, development=development)
 
 
-def grade_cases(path, workload, fmt, label, *, development=False):
+def grade_cases(path, workload, fmt, label, *, development=False, observe=None):
     from redrag.sdk.answer_review import (
         Document,
         Excerpt,
@@ -196,7 +196,10 @@ def grade_cases(path, workload, fmt, label, *, development=False):
                 q = workload.question(kind, n)
                 value = label(kind, n, row["answer"], row["complete"])
                 _, column, correct = getattr(workload, "inputs", inputs)(kind, n)
-                run = Run("sentences", kind, 1, f"case-{n}", "first", build, sku, base.DAY, "member", "qwen3")
+                conditions = getattr(workload, "MODEL", "qwen3")
+                run = Run(
+                    "sentences", kind, 1, f"case-{n}", "first", build, sku, base.DAY, "member", conditions
+                )
                 excerpt = Excerpt((sku, build, "part"), sku, text)
                 report = reviewer.review(base.observed_answer(run, q, row, excerpt))
                 alert = any(f.business == "contradicted" for f in report.findings)
@@ -229,6 +232,8 @@ def grade_cases(path, workload, fmt, label, *, development=False):
                         and report.findings[0].claim.field == fields[n % len(fields)].name
                         and report.findings[0].claim.value == value
                     )
+                if observe is not None:
+                    observe((kind, build, n), outcomes)
                 split = "development" if n // BATCH % 2 == 0 else "evaluation"
                 for name in ("all", kind, column[2], split):
                     groups.setdefault(name, Counter()).update(outcomes)
