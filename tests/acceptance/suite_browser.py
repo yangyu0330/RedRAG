@@ -7,14 +7,6 @@ from deploy.loopback import certificates
 
 
 def check(site, home, stack, base, before, after, folder):
-    from playwright.sync_api import sync_playwright
-
-    origin = str(site.base_url).rstrip("/")
-    assert origin.startswith("https://127.0.0.1:")
-    if stack:
-        *_, pin = certificates(stack[0].home / "certificates", caddy=True)
-    else:
-        *_, pin = certificates(home)
     pages = {
         "overview": base,
         "policy": base + "/cases/campus",
@@ -29,6 +21,19 @@ def check(site, home, stack, base, before, after, folder):
         "shared": "/shared",
         "start": base.removesuffix("/suite") + "/start",
     }
+    visit(site, home, stack, pages, folder, base=base)
+
+
+def visit(site, home, stack, pages, folder, *, base=None, inspect=None):
+    """Verify the pinned loopback origin and viewport on all acceptance pages."""
+    from playwright.sync_api import sync_playwright
+
+    origin = str(site.base_url).rstrip("/")
+    assert origin.startswith("https://127.0.0.1:")
+    if stack:
+        *_, pin = certificates(stack[0].home / "certificates", caddy=True)
+    else:
+        *_, pin = certificates(home)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     started = monotonic()
@@ -73,7 +78,9 @@ def check(site, home, stack, base, before, after, folder):
                     if name == "account":
                         page.locator("main details").first.locator("summary").click()
                         assert page.locator('input[name="confirmation"]').is_visible()
-                    if width != 320:
+                    if inspect:
+                        inspect(page, name, width, folder)
+                    elif width != 320:
                         page.screenshot(path=str(folder / f"{name}-{width}.png"))
                     if page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"):
                         overflow.append((name, width))

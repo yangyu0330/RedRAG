@@ -236,6 +236,78 @@
         "clarifications": {
           "$ref": "#/$defs/count"
         },
+        "unit_review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "final",
+            "model",
+            "reason",
+            "business",
+            "input",
+            "model_to_final",
+            "source"
+          ],
+          "properties": {
+            "final": {
+              "enum": [
+                "missing",
+                "unexpected",
+                "explicit"
+              ]
+            },
+            "model": {
+              "enum": [
+                "missing",
+                "unexpected",
+                "explicit",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "enum": [
+                "scope_missing",
+                "not_linked",
+                "unit_mismatch",
+                "model_unclear",
+                "input_unclear",
+                "reference_unclear",
+                "source_binding",
+                "numbers_only"
+              ]
+            },
+            "business": {
+              "enum": [
+                "unknown",
+                "equal",
+                "different"
+              ]
+            },
+            "input": {
+              "enum": [
+                "unknown",
+                "equal",
+                "different"
+              ]
+            },
+            "model_to_final": {
+              "enum": [
+                "unknown",
+                "equal",
+                "different"
+              ]
+            },
+            "source": {
+              "enum": [
+                "unknown",
+                "same_part",
+                "other_document",
+                "other_version",
+                "other_part"
+              ]
+            }
+          }
+        },
         "claims": {
           "type": "array",
           "maxItems": 64,

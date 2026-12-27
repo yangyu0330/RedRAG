@@ -4,13 +4,16 @@ No application calls. Caller-supplied trace boundaries are observations, not
 independently attested provenance, an access decision, or proof of root cause.
 """
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
 
+from redrag.core.field_result import unit_counts
 from redrag.sdk.ledger import LocalError, identifier
 
 from .fields import Claim, Grammar
 from .sources import ReferenceBook, Selection
+from .units import UnitReview, inspect_units
 
 
 @dataclass(frozen=True, repr=False)
@@ -126,16 +129,37 @@ class Report:
     clarifications: int
     findings: tuple[Finding, ...]
     _snapshot: object
+    unit_review: UnitReview | None = None
 
     def counts(self):
         """Bounded aggregate for local display. No free text, metadata, aliases or values."""
+        u = self.unit_review
         return dict(execution=self.execution, stage_state=self.stage_state, question_covered=self.question_covered,
                     requested=len(self.requested), unanswered=len(self.unanswered),
                     gaps=self.gaps, refusals=self.refusals, clarifications=self.clarifications,
                     claims=len(self.findings),
                     business_conflicts=sum(x.business == "contradicted" for x in self.findings),
                     model_conflicts=sum(x.model_business == "contradicted" for x in self.findings),
-                    input_conflicts=sum(x.actual_input == "contradicted" for x in self.findings))
+                    input_conflicts=sum(x.actual_input == "contradicted" for x in self.findings),
+                    **unit_counts(u.codes() if u else None))
+
+
+def summarize_units(reports):
+    """Consume one local Report per attempt. Keep only counters and no identifiers.
+
+    The caller selects a cohort of distinct attempts. A comparison is neither
+    proof of access nor an assertion that an answer is correct. Other gaps stay
+    in the total so that unknown replies cannot disappear from the denominator.
+    """
+    totals = Counter(records=0, compared=0, held=0, **unit_counts())
+    for report in reports:
+        if type(report) is not Report:
+            raise LocalError("report_required")
+        totals["records"] += 1
+        totals["compared" if report.execution == "compared" else "held"] += 1
+        if report.unit_review:
+            totals.update(unit_counts(report.unit_review.codes()))
+    return dict(totals)
 
 
 def _evidence(grammar, stage, entity):
@@ -250,7 +274,7 @@ class Reviewer:
         if answer.state != "returned" or not answer.final.strip():
             return Report(*base, "not_reviewed", state, covered, requested, (), 0, 0, 0, (), snapshot)
         try:
-            final = self.grammar.parse(answer.final, question)
+            final = self.grammar.parse(answer.final, question, entity=run.entity)
         except LocalError:
             return Report(*base, "budget_exceeded", state, covered, requested, (), 0, 0, 0, (), snapshot)
         inputs = generated = None
@@ -259,7 +283,7 @@ class Reviewer:
                 inputs = _evidence(self.grammar, stage, run.entity)
                 if stage.generated is not None:
                     generated = (final if stage.generated == answer.final
-                                 else self.grammar.parse(stage.generated, question))
+                                 else self.grammar.parse(stage.generated, question, entity=run.entity))
             except LocalError:
                 state = "incomplete"
         models = {}
@@ -287,8 +311,9 @@ class Reviewer:
                    or final.clarifications or len(set(c.field for c in final.claims)) < len(final.claims)
                    or state != "linked" or any("source_binding" in f.inspect or f.reference.state != "resolved"
                        or f.actual_input not in ("supported", "contradicted") for f in findings))
+        units = inspect_units(self.grammar, self.book, answer, question, final, state, sources)
         return Report(*base, "partial" if partial else "compared", state, covered, requested, missing,
-                      final.gaps, final.refusals, final.clarifications, tuple(findings), snapshot)
+                      final.gaps, final.refusals, final.clarifications, tuple(findings), snapshot, units)
 
     def compare(self, before, after):
         """Compare only changed builds over a single still-approved in-memory snapshot."""

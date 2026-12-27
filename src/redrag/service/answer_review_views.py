@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 
 from redrag.core.answer_review import counts
+from redrag.service.unit_review_views import unit_changes, unit_note, unit_panel
 from redrag.service.web_runs import show, table
 from redrag.service.web_sdk_views import _snippet
 
@@ -71,6 +72,12 @@ def _guide(sample):
                                fields=[dict(name="fee", label="배송비", unit="KRW", column="shipping")],
                                rules=[]))
     prose = dict(prose=dict(file="approved.jsonl", count=0, max_calls=9, provider="openai", rules=[]))
+    unit_example = """from redrag.sdk.answer_review import Field
+
+field = Field("fee", "배송비", "KRW")
+
+def instruction_for(approved_row, product_id):
+    return field.unit_instruction_for(approved_row, entity=product_id)"""
     return f"""<details class="review-guide"><summary>자동 답변 검토 연결 · 표와 서술형 자료</summary>
         <p>현재 계정의 앱에서 사용할 설정입니다. 회사가 검토를 허용한 자료만 사용하세요.
         아래 예시를 저장소 밖의 개인 폴더에 redrag-review.json으로 저장합니다.</p>
@@ -79,6 +86,14 @@ def _guide(sample):
         source_entity_field는 앱 원본에서 대상 키를 읽는 속성 이름입니다. 모든 선택 질문에 같은 범위를 적용합니다.</p>
         <p>표를 쓰면 같은 폴더의 CSV를 문서별로 모으고 열 이름과 단위, 전체 문서 수와 버전 수를 맞추세요.
         공개 범위를 대조할 때만 rules에 계정별 그룹과 열을 등록합니다. 값을 하나씩 입력할 필요가 없습니다.</p>
+        <details><summary>수치 답변의 단위 확인하기</summary>
+        <p>금액은 원, 수량은 개, 기간은 일·영업일·개월로 구분합니다. 답변에 단위가 없으면 업무 판정을 보류합니다.
+        한 항목을 물었고 모델이 받은 한 구절과 승인된 기준이 확인되면 숫자의 차이만 따로 표시합니다.</p>
+        <p>연결한 앱에서 열람이 승인된 한 행을 안내하는 경우에만 다음 예시를 적용하세요.
+        열 이름과 단위는 위 설정에 맞춥니다. 검사기는 질문이나 답변을 바꾸지 않습니다.</p>
+        {_snippet(unit_example)}
+        <p>기존 앱에서 선택한 원문 한 행과 상품 코드를 사용합니다. 결과가 None이면 이 지시를 적용하지 마세요.
+        생성 지시가 바뀌면 새 설정으로 기준 검사를 시작하세요.</p></details>
         {_snippet(json.dumps([dict(group="pricing", field="fee", sharing="restricted")]))}
         <p>서술형을 쓰면 아래 prose 항목을 설정 최상위에 추가합니다. 표를 쓰지 않으면 table을 제거하세요.
         해당 대상·시점·권한으로 승인한 자료만 같은 폴더에 저장하고 count에 전체 구절 수를 입력하세요.</p>
@@ -130,6 +145,8 @@ def review_summary(c):
             parts.append(f'{label} {_metric(c, key)}')
     if c["held"]:
         parts.append(f'대조 미완료 {c["held"]}건')
+    if units := unit_note(c):
+        parts.append(units)
     if c.get("narrative_lowered"):
         parts.append(f'재검토로 우선순위 낮춤 {c["narrative_lowered"]}건')
     if c.get("narrative_insufficient"):
@@ -202,10 +219,10 @@ def _fields(data, previous, decision):
     flags = []
     if not fields["question_covered"]:
         flags.append("질문 일부를 해석하지 못했습니다.")
-    if fields["unanswered"]:
+    if fields["unanswered"] and not fields.get("unit_review"):
         flags.append("답이 확인되지 않은 항목 · " + ", ".join(str(n) + "번" for n in fields["unanswered"]))
     for name, label in (("gaps", "해석 보류"), ("refusals", "거절"), ("clarifications", "되묻기")):
-        if fields[name]:
+        if fields[name] and not (name == "gaps" and fields.get("unit_review")):
             flags.append(f'{label} {fields[name]}곳')
     if data.get("stage") == "cached":
         flags.append("캐시된 답변이라 이번 모델 입력과 원답은 확인할 수 없습니다.")
@@ -225,7 +242,11 @@ def _fields(data, previous, decision):
             old = previous.get(r["slot"])
             row.insert(2, _label(old) if old else "비교 보류")
         rows.append(row)
-    markup = table(headers, rows) if rows else "<p>이 답변에서 대조할 정형 주장을 찾지 못했습니다.</p>"
+    markup = unit_panel(fields)
+    if rows:
+        markup += table(headers, rows)
+    elif not markup:
+        markup = "<p>이 답변에서 대조할 정형 주장을 찾지 못했습니다.</p>"
     disclosures = []
     for n, item in enumerate(data.get("disclosure", []), 1):
         question = {"same_proposal": "질문에 같은 값 있음", "unclear": "질문 확인 필요",
@@ -320,11 +341,18 @@ def review_panel(run, before, report, link):
         request = show(attempt["request"]["scope"]["request_id"])
         verdict = comparison.get("answer_fields", {}).get(actor)
         compare = f'<p class="review-compare">{CHANGE[verdict]}</p>' if verdict else ""
+        if (verdict == "not_comparable"
+                and "condition_changed:transport" in comparison.get("condition_change_reasons", ())):
+            compare += (
+                "<p>검사에서 모델 호출 조건의 변경이 확인됐습니다. 생성 지시, 모델과 매개변수, 호출 주소를 점검하세요. "
+                "의도한 변경이라면 새 설정을 기준으로 다시 검사하세요. 이번 답변의 대조 결과는 아래에서 따로 볼 수 있습니다.</p>"
+            )
         prior = None
         if (before and verdict and verdict != "not_comparable"
                 and before["frozen"].get("review", {}).get(actor) == plans[actor]):
             earlier = before["attempts"][actor].get("result") or {}
             prior = _previous_business(earlier.get("review", {}), data)
+            compare += unit_changes(earlier.get("review", {}), data)
             if prior and verdict == "incomplete":
                 compare += "<p>두 답변에서 한 번씩 확인한 같은 열의 업무 기준만 나란히 표시합니다. 전체 수정 여부는 보류합니다.</p>"
 
@@ -361,6 +389,7 @@ def review_panel(run, before, report, link):
     return f"""<section id="answer-review" class="panel linked-plan answer-review">
         <p class="sdk-overline">최종 답변 수신 {totals["received"]}/{totals["planned"]}건 · 대조 미완료 {totals["held"]}건</p>
         <h2>답변 검토</h2><dl class="review-metrics">{tiles}</dl>{checks}{visibility}
+        {f'<p>{unit_note(totals)}</p>' if unit_note(totals) else ''}
         <p>수치는 확인한 주장만 집계합니다. 대조하지 못한 항목은 0건이어도 판단할 수 없습니다.
         문서 사용 위반과 실제 유출 여부는 별도로 확인하세요.
         점검 위치는 원인을 좁히기 위한 제안입니다.</p>

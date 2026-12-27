@@ -3,6 +3,7 @@
 import re
 
 from . import grounding
+from .field_result import unit_counts
 from .field_result import valid as valid_fields
 from .provenance import canonical
 
@@ -181,6 +182,8 @@ def agrees_with_receipts(data, observation, transport):
     if not transport or not event["complete"] or event["outcome"] != "response" or not event["request"]:
         return False
     size = len(event["documents"])
+    if data.get("fields", {}).get("unit_review", {}).get("reason") == "numbers_only" and size != 1:
+        return False
     if any(c["input_count"] > size for c in data.get("fields", {}).get("claims", [])):
         return False
     prose = data.get("prose", {})
@@ -243,6 +246,7 @@ def counts(report):
                  business_checked=0, input_checked=0, restricted_checked=0, narrative_checked=0,
                  visibility_checked=0, overlap_checked=0,
                  owner_reviewed=0, owner_confirmed=0, owner_uncertain=0,
+                 **unit_counts(),
                  fields_planned=sum(bool(p["fields"]) for p in plans.values()),
                  disclosure_planned=sum(p["disclosure"] for p in plans.values()),
                  prose_planned=sum(p["prose"] != "off" for p in plans.values()),
@@ -262,6 +266,9 @@ def counts(report):
         # Receipt of the final reply says nothing about the coverage of an
         # individual check. In particular a failed API call is not zero alerts.
         field_rows = fields.get("claims", [])
+        unit = fields.get("unit_review", {})
+        for key, count in unit_counts(unit).items():
+            stats[key] += count
         prose_rows = prose.get("claims", [])
         check = prose.get("countercheck", {})
         incomplete = any(check.get(k) in CHECK_ERRORS for k in ("reason", "challenge"))

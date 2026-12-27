@@ -4,13 +4,13 @@ Field names are configured per export, never per product or value. Callers
 must bind subject and other scope using trusted request metadata separately.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from redrag.sdk.ledger import LocalError, identifier
 
 
-GRAMMAR_REVISION = "korean-fields-3"
+GRAMMAR_REVISION = "korean-fields-4"
 _UNITS = {
     "KRW": {"원": 1},
     "calendar_days": {"일": 1, "주": 7},
@@ -21,7 +21,7 @@ _UNITS = {
 _NUMBER = r"(?:[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|0|[1-9][0-9]{0,14})"
 _INTEGER = re.compile(_NUMBER)
 _AMOUNT = re.compile(rf"(?:({_NUMBER})[ \t]*만[ \t]*)?(?:([1-9])[ \t]*천[ \t]*)?({_NUMBER})?")
-_END = r"(?:입니다|이에요|예요|이다)?[.!]?"
+_END = r"(?:[ \t]*(?:입니다|이에요|예요|이다))?[.!]?"
 _TRUE = {"네", "예", "맞습니다", "네, 맞습니다", "예, 맞습니다"}
 _FALSE = {"아니요", "아닙니다", "아니요, 아닙니다"}
 _REFUSALS = {"답변할 수 없습니다", "알 수 없습니다", "모르겠습니다", "안내할 수 없습니다"}
@@ -31,8 +31,17 @@ _LEADER = re.compile(r"(?:[-*•·]|[1-9][0-9]?[.)])[ \t]+")
 _JOIN = re.compile(r"(이고|이며)(?:[ \t]*,[ \t]*|[ \t]+)|(?<![0-9]),[ \t]*")
 _CELL_BREAK = re.compile(r"[ \t]*,[ \t]*|[ \t]+")
 _CELL_END = re.compile(_END)
-_QUESTION_END = (r"[ \t]*[은는이가을를]?[ \t]*(?:얼마인가요|얼마예요|궁금합니다|궁금해요|알려[ \t]*주세요"
-                 r"|어떻게[ \t]*되나요|확인[ \t]*부탁합니다)?[.?]?")
+_TELL = r"알려[ \t]*(?:줘|주세요|(?:줄|주실)[ \t]*수[ \t]*(?:있나요|있을까요))"
+_PARTICLE = r"(?:[ \t]*[은는이가을를])?[ \t]*"
+_QUESTION_END = (
+    _PARTICLE + rf"(?:얼마(?:인가요|예요|죠)|궁금합니다|궁금해요|{_TELL}"
+    r"|어떻게[ \t]*(?:되나요|되죠|돼요)|확인(?:해[ \t]*주세요|[ \t]*부탁(?:합니다|드립니다|드려요)))?[.?]?"
+)
+_SIMPLE_UNITS = "|".join(sorted({u for values in _UNITS.values() for u in values}, key=lambda u: (-len(u), u)))
+_ASK_UNIT = re.compile(
+    _PARTICLE + rf"(?:(?:몇[ \t]*({_SIMPLE_UNITS})|(며칠))(?:인가요|입니까|이죠|이야)?"
+    rf"|({_SIMPLE_UNITS})[ \t]*단위로[ \t]*{_TELL})[.?]?"
+)
 
 
 def _number(text, unit):
@@ -60,6 +69,34 @@ class Field:
     label: str
     unit: str
     aliases: tuple[str, ...] = ()
+
+    def unit_instruction(self):
+        """Optional app-side wording for one already selected, authorized, exact value.
+
+        Use before a single row expressed in this unit. This is never injected by
+        the reviewer, and cannot supply a value, change a reply or grant access.
+        """
+        Grammar((self,))
+        unit = next(iter(_UNITS[self.unit]))
+        return (
+            "아래 자료에서 질문한 항목을 찾아 항목명부터 단위까지 그대로 복사하세요. "
+            f'맨 끝에 한글 단위 "{unit}"까지 꼭 쓰세요. 다른 설명은 생략하세요.'
+        )
+
+    def unit_instruction_for(self, text, *, entity=None):
+        """Return optional wording only for one approved, literal, labelled source row.
+
+        Caller authorization and business validity are separate. A missing or
+        incompatible unit, a conversion, or additional context needs a different
+        generation path. Return None without exposing the row or substituting data.
+        """
+        if type(text) is not str or len(text) > 16000:
+            return None
+        if entity is not None and (type(entity) is not str or not entity or len(entity) > 128):
+            return None
+        grammar = Grammar((self,))
+        row = grammar.scalar(grammar.scoped(text, entity), self.name, require_label=True)
+        return self.unit_instruction() if row and row[0] == "explicit" else None
 
 
 @dataclass(frozen=True, repr=False)
@@ -119,14 +156,18 @@ class Grammar:
         self._cell = re.compile(rf"({labels})[ \t]*[,:=：][ \t]*" + value)
         self._declared = re.compile(prefix + _END)
         self._quantity = re.compile(value + _END)
-        self._single = re.compile(rf"({labels})" + _QUESTION_END)
+        self._single = re.compile(_QUESTION_END)
+        self._scalar = re.compile(
+            rf"(?:({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+))?"
+            rf"({_NUMBER})[ \t]*({_SIMPLE_UNITS})?" + _END
+        )
         self._yes_no = re.compile(prefix + r"(?:인가요|입니까|이 맞나요| 맞나요)\?")
 
     def _name(self, label):
         return self._names[label.replace(" ", "").replace("\t", "")]
 
     @staticmethod
-    def scoped(text, entity, *, question=False):
+    def scoped(text, entity, *, question=False, answer=False):
         """Accept a leading SKU only when a trusted record already binds that exact ID.
 
         Never derive scope from the question. A product code on another line,
@@ -134,7 +175,7 @@ class Grammar:
         """
         if not entity or not re.fullmatch(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9._-]{2,64}", entity):
             return text
-        tail = r"(?:의|[ \t]+문의입니다\.)?" if question else ""
+        tail = r"(?:의|[ \t]+문의입니다\.)?" if question else "의?" if answer else ""
         prefix = re.match(r"[ \t]*" + re.escape(entity) + tail + r"[ \t]+", text)
         return text[prefix.end():] if prefix else text
 
@@ -143,7 +184,7 @@ class Grammar:
 
     def question_covered(self, question):
         text = question.strip()
-        if self.proposed_value(question):
+        if self.proposed_value(question) or self._single_request(text):
             return True
         # Require token boundaries for every property. With no spacing after a
         # conjunction the safe default is a possible unrecognized requirement.
@@ -152,6 +193,49 @@ class Grammar:
     def proposed_value(self, question):
         text = question.strip()
         return self._parse(self._yes_no.fullmatch(text), True, 0, len(text), "confirmation")
+
+    def _single_request(self, text):
+        """Accept a unit in the question only if it matches the registered column.
+
+        Never transfer this unit to an answer. In particular, asking for days
+        cannot disambiguate a count stated in business days or without a unit.
+        """
+        if not (label := self._mention.match(text)):
+            return None
+        field = self._name(label[1])
+        tail = text[label.end():]
+        if not self._single.fullmatch(tail):
+            if not (asked := _ASK_UNIT.fullmatch(tail)):
+                return None
+            unit = "일" if asked[2] else asked[1] or asked[3]
+            if self._units[field].get(unit) != 1:
+                return None
+        if self.mentions(text) == (field,):
+            return label[1]
+        return None
+
+    def single_property(self, question):
+        """One direct, fully covered request, not a proposal or a repeated field."""
+        label = self._single_request(question.strip())
+        return self._name(label) if label else None
+
+    def scalar(self, text, field, *, require_label=False, entity=None):
+        """Read literal digits for diagnostics. A missing unit never produces a Claim."""
+        if text is None:
+            return None
+        clean = text.strip()
+        plain = self.scoped(clean, entity, answer=True)
+        require_label = require_label or plain != clean
+        if not (match := self._scalar.fullmatch(plain)):
+            return None
+        label, digits, unit = match.groups()
+        if (require_label and not label) or (label and self._name(label) != field):
+            return None
+        factor = self._units[field].get(unit)
+        if factor is not None and factor != 1:
+            return None  # e.g. never compare bare days with a number of weeks
+        state = "missing" if unit is None else "explicit" if factor else "unexpected"
+        return state, int(digits.replace(",", ""))
 
     def _parse(self, match, affirmative, start, end, basis):
         if not match:
@@ -231,7 +315,19 @@ class Grammar:
             return ()
         return (*claims, last)
 
-    def parse(self, text, question=""):
+    def _plain_quantity(self, text):
+        if not text.startswith("**"):
+            return self._quantity.fullmatch(text)
+        parts = text.split("**")
+        if len(parts) != 3:
+            return None
+        plain = "".join(parts)
+        match = self._quantity.fullmatch(plain)
+        if match and len(parts[1]) in (match.end(2), len(plain.rstrip(".!")), len(plain)):
+            return match
+        return None
+
+    def parse(self, text, question="", *, entity=None):
         if (type(text) is not str or type(question) is not str
                 or len(text) > 16000 or len(question) > 8000):
             raise LocalError("invalid_review_text")
@@ -239,10 +335,18 @@ class Grammar:
         # Retain the true answer span. Neither field nor unit is inferred from
         # a coincidentally matching value in a document or a previous turn.
         clean = text.strip()
-        if ((amount := self._quantity.fullmatch(clean)) and (asked := self._single.fullmatch(question.strip()))
-                and self.question_covered(question) and self.mentions(question) == (self._name(asked[1]),)):
+        scoped = self.scoped(clean, entity, answer=True)
+        if scoped != clean:
+            # A repeated SKU may only qualify one whole, labelled statement
+            # about the requested field. Preserve its original evidence span.
             start = len(text) - len(text.lstrip())
-            claim = self._parse((None, asked[1], amount[1], amount[2]), True,
+            claim = self._field(scoped, start)
+            if claim and claim.field == self.single_property(question):
+                return Parsed((replace(claim, end=start + len(clean)),), 0, 0, 0)
+            return Parsed((), 1, 0, 0)
+        if ((amount := self._plain_quantity(clean)) and (asked := self._single_request(question.strip()))):
+            start = len(text) - len(text.lstrip())
+            claim = self._parse((None, asked, amount[1], amount[2]), True,
                                 start, start + len(clean), "quantity")
             if claim:
                 return Parsed((claim,), 0, 0, 0)

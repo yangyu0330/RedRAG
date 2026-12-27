@@ -22,6 +22,8 @@ def _field_payload(report):
                              model_to_final=f.model_to_final, input_count=len(f.input_refs),
                              reference_count=len(f.reference.refs), inspect=list(f.inspect))
                         for i, f in enumerate(report.findings, 1)])
+    if report.unit_review is not None:
+        body["unit_review"] = report.unit_review.codes()
     return body
 
 

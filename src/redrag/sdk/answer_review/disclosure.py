@@ -138,7 +138,7 @@ class DisclosureReview:
         question = self._grammar.scoped(answer.question, run.entity, question=True)
         if report is None:
             try:
-                parsed = self._grammar.parse(answer.final, question)
+                parsed = self._grammar.parse(answer.final, question, entity=run.entity)
             except LocalError:
                 return DisclosureReport("budget_exceeded")
             claims = parsed.claims

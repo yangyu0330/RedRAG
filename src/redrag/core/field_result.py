@@ -60,6 +60,69 @@ def _claim(row, stage):
     return hints == ["stage_record"]
 
 
+def unit_counts(observation=None):
+    """Keep the local SDK, HTML and CI counters identical.
+
+    A displayed claim with a real unit is already counted in the field review.
+    Model-only omissions never count a second time as numeric hints.
+    """
+    unit = observation or {}
+    final, model = unit.get("final"), unit.get("model")
+    numeric = final == "missing" and unit.get("reason") == "numbers_only"
+    different = numeric and unit.get("business") == "different"
+    # A version difference is a lead to inspect. Do not date a version or
+    # diagnose an outdated index from an opaque reference alone.
+    check_version = (different and unit["source"] == "other_version"
+                     and unit["input"] == unit["model_to_final"] == "equal")
+    return dict(missing_units=int(final == "missing"), unexpected_units=int(final == "unexpected"),
+                model_missing_units=int(model == "missing"), model_unexpected_units=int(model == "unexpected"),
+                display_unit_losses=int(model == "explicit" and final == "missing"),
+                display_unit_additions=int(model == "missing" and final == "explicit"),
+                numeric_checks=int(numeric), numeric_differences=int(different),
+                numeric_input_matches=int(numeric and unit["input"] == "equal"),
+                numeric_version_checks=int(check_version))
+
+
+def _unit_review(body):
+    """Numeric equality is advisory. It cannot fill a missing claim or an evidence gap."""
+    review = body["unit_review"]
+    final, model, reason = review["final"], review["model"], review["reason"]
+    rows = body["claims"]
+    if (body["final"] != "returned" or not body["question_covered"] or len(body["requested"]) != 1
+            or body["refusals"] or body["clarifications"]):
+        return False
+    if final == "explicit":
+        if (model not in ("missing", "unexpected") or body["gaps"] or len(rows) != 1
+                or rows[0]["slot"] != body["requested"][0] or rows[0]["basis"] == "confirmation"
+                or rows[0]["model_business"] != "unobserved"):
+            return False
+    elif rows or body["execution"] != "partial" or body["gaps"] != 1:
+        return False
+    if body["stage"] != "linked" and (model != "unknown" or reason not in ("scope_missing", "not_linked")):
+        return False
+    wrong_unit = "unexpected" in (model, final)
+    numbers = [review[key] for key in ("business", "input", "model_to_final", "source")]
+    if reason != "numbers_only":
+        if any(value != "unknown" for value in numbers):
+            return False
+        if reason in ("scope_missing", "not_linked"):
+            return True
+        if wrong_unit or reason == "unit_mismatch":
+            return wrong_unit and reason == "unit_mismatch"
+        return (model == "unknown") == (reason == "model_unclear")
+    if wrong_unit or model == "unknown" or "unknown" in numbers:
+        return False
+    if review["source"] == "same_part" and review["business"] != review["input"]:
+        return False
+    if rows:
+        row = rows[0]
+        expected = {"equal": "supported", "different": "contradicted"}
+        if (body["execution"] != "compared" or row["input_count"] != 1 or row["reference_count"] != 1
+                or any(row[k] != expected[review[k]] for k in ("business", "input"))):
+            return False
+    return True
+
+
 def valid(body, field_count):
     """Validate closed shape and cross-field constraints against an approved field count."""
     if (type(field_count) is not int or not 1 <= field_count <= 32
@@ -77,6 +140,8 @@ def valid(body, field_count):
     if any(type(i) is not int for i in other) or sum(other) + len(rows) > 64:
         return False
     if (body["final"] != "returned") != (state == "not_reviewed"):
+        return False
+    if "unit_review" in body and not _unit_review(body):
         return False
     if state in ("not_reviewed", "budget_exceeded"):
         return not rows and not sum(other) and not body["unanswered"]
