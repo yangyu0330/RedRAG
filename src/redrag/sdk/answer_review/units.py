@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+DIAGNOSTIC_REVISION = "unit-observations-2"
+
 
 @dataclass(frozen=True)
 class UnitReview:
@@ -50,11 +52,15 @@ def inspect_units(grammar, book, answer, question, parsed, state, sources):
     field = grammar.single_property(question)
     if not field:
         return None
-    final = grammar.scalar(answer.final, field, entity=answer.run.entity)
+
+    def observed(text):
+        return grammar.scalar(text, field, entity=answer.run.entity, diagnose_repetition=True)
+
+    final = observed(answer.final)
     if not final or parsed.refusals or parsed.clarifications:
         return None
     stage = answer.stages
-    model = grammar.scalar(stage.generated, field, entity=answer.run.entity) if state == "linked" else None
+    model = observed(stage.generated) if state == "linked" else None
     if final[0] == "explicit":
         # Keep real final claims, including real contradictions, intact when the
         # displayed response restored a unit that the original model text lacked.

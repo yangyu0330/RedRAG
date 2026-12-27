@@ -169,6 +169,50 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(unobserved.unit_review.reason, "not_linked")
         self.assertTrue(valid(project(unobserved), 2))
 
+    def test_doubled_unit_is_flagged_in_both_stages_and_never_auto_repaired(self):
+        request = "반품 기한이 며칠인가요?"
+        for text in ("20일일", "반품 기한은 20일 일입니다.", "**20일일**"):
+            report = self.inspect(text, request, sent=(DAYS,), raw=text)
+            self.assertFalse(report.findings)
+            self.assertEqual(report.execution, "partial")
+            body = project(report)
+            note = body["unit_review"]
+            self.assertEqual((note["final"], note["model"]), ("unexpected", "unexpected"))
+            self.assertEqual(note["reason"], "unit_mismatch")
+            self.assertEqual(stats(body)["numeric_checks"], 0)
+            self.assertEqual((note["business"], note["input"]), ("unknown", "unknown"))
+            self.assertIn("중복", unit_panel(body))
+        # A formatter can replace an invalid original with a different explicit value.
+        explicit = self.inspect("반품 기한: 21일", request, sent=(DAYS,), raw="20일일")
+        self.assertEqual(explicit.execution, "compared")
+        self.assertEqual(explicit.findings[0].business, "contradicted")
+        body = project(explicit)
+        self.assertEqual(body["claims"][0]["model_business"], "unobserved")
+        self.assertEqual(body["unit_review"]["model"], "unexpected")
+        self.assertEqual(stats(body)["model_unexpected_units"], 1)
+        self.assertEqual(stats(body)["numeric_checks"], 0)
+        self.assertNotIn("20일일", unit_panel(body))
+
+    def test_diagnosing_repetition_cannot_expand_the_claim_or_source_grammar(self):
+        for code, unit in (
+            ("KRW", "원"),
+            ("items", "개"),
+            ("business_days", "영업일"),
+            ("calendar_days", "일"),
+            ("months", "개월"),
+        ):
+            field = Field("sample", "항목", code)
+            grammar = Grammar((field,))
+            repeated = f"항목: 45{unit}{unit}"
+            self.assertEqual(
+                grammar.scalar(repeated, "sample", diagnose_repetition=True), ("unexpected", None)
+            )
+            self.assertIsNone(grammar.scalar(repeated, "sample"))
+            self.assertFalse(grammar.parse(repeated, "항목은?").claims)
+            self.assertIsNone(field.unit_instruction_for(repeated))
+            for extra in ("이 맞나요?", " 이상", " 3개", "일 경우", "이 아닙니다.", unit):
+                self.assertIsNone(grammar.scalar(repeated + extra, "sample", diagnose_repetition=True))
+
     def test_explicit_wrong_unit_is_not_a_numeric_comparison(self):
         for text in ("14원", "반품 기한: 14영업일", "14개", "14개월"):
             body = project(self.inspect(text, "반품 기한은?", sent=(DAYS,), raw=text))

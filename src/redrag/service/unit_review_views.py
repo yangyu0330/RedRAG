@@ -10,7 +10,7 @@ _REASONS = {
     "input_unclear": "모델에 보낸 한 항목의 원문과 단위를 확인하세요. 여러 자료나 환산이 필요한 값은 대조하지 않습니다.",
     "reference_unclear": "상품과 적용일에 맞는 기준 자료를 하나로 확정할 수 없습니다.",
     "source_binding": "같은 문서·버전·조각의 수치가 서로 다릅니다. 원본 연결을 먼저 점검하세요.",
-    "unit_mismatch": "기준과 다른 단위가 있습니다. 구분이 필요한 단위를 임의로 환산하지 않습니다.",
+    "unit_mismatch": "단위가 기준과 다르거나 중복됐는지 확인하세요. 단위를 임의로 바꾸거나 지우지 않습니다.",
 }
 _RELATIONS = {"equal": "같음", "different": "다름"}
 
@@ -122,7 +122,9 @@ def unit_panel(fields):
         return ""
     if u["final"] == "explicit":
         headline = "최종 답변에 단위가 표시됐습니다"
-        message = "모델 원답" + ("에 단위가 없습니다." if u["model"] == "missing" else "의 단위가 다릅니다.")
+        message = "모델 원답" + (
+            "에 단위가 없습니다." if u["model"] == "missing" else "의 단위 표기가 올바르지 않습니다."
+        )
         message += " 앱에서 단위를 붙인 과정과 아래 최종 답변 대조를 구분해 보세요."
     elif u["final"] == "unexpected":
         headline = "최종 답변의 단위가 다릅니다"

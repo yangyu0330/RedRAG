@@ -182,9 +182,10 @@ class Grammar:
         self._declared = re.compile(prefix + _END)
         self._quantity = re.compile(value + _END)
         self._single = re.compile(_QUESTION_END)
-        self._scalar = re.compile(
-            rf"(?:({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+))?"
-            rf"({_NUMBER})[ \t]*({_SIMPLE_UNITS})?" + _END
+        scalar = rf"(?:({labels})(?:[ \t]*[은는이가:=：][ \t]*|[ \t]+))?({_NUMBER})[ \t]*"
+        self._scalar = re.compile(scalar + rf"({_SIMPLE_UNITS})?" + _END)
+        self._repeated_unit = re.compile(
+            scalar + rf"((?P<unit>{_SIMPLE_UNITS})[ \t]*(?P=unit))" + _END
         )
         self._yes_no = re.compile(prefix + r"(?:인가요|입니까|이 맞나요| 맞나요)\?")
 
@@ -260,7 +261,7 @@ class Grammar:
         label = self._single_request(question.strip())
         return self._name(label) if label else None
 
-    def scalar(self, text, field, *, require_label=False, entity=None):
+    def scalar(self, text, field, *, require_label=False, entity=None, diagnose_repetition=False):
         """Read literal digits for diagnostics. A missing unit never produces a Claim."""
         if text is None:
             return None
@@ -268,11 +269,17 @@ class Grammar:
         statement, _ = self._statement(clean, entity)
         plain = self.scoped(statement, entity, answer=True)
         require_label = require_label or plain != clean
-        if not (match := _emphasized(self._scalar, plain)):
+        match = _emphasized(self._scalar, plain)
+        if not match and diagnose_repetition:
+            match = _emphasized(self._repeated_unit, plain)
+        if not match:
             return None
-        label, digits, unit = match.groups()
+        label, digits, unit = match[1], match[2], match[3]
         if (require_label and not label) or (label and self._name(label) != field):
             return None
+        if match.re is self._repeated_unit:
+            # This is an invalid unit, never an amount with one copy removed.
+            return "unexpected", None
         factor = self._units[field].get(unit)
         if factor is not None and factor != 1:
             return None  # e.g. never compare bare days with a number of weeks

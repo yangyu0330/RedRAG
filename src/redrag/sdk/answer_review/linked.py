@@ -18,6 +18,7 @@ from .narrative import (
 )
 from .projection import _field_payload
 from .review import Answer, Excerpt, Reviewer, Run, Stages
+from .units import DIAGNOSTIC_REVISION
 
 
 @dataclass(frozen=True, repr=False)
@@ -209,7 +210,7 @@ class LinkedReview:
             mode, model, self._faq_binding(key), self._max_calls,
             [asdict(r) for r in self._prose_rules],
             [_EXTRACT, _COMPARE, _PARTS, _CHECK, QUANTITY_REVISION] if self._faq else None,
-        ] + ([GRAMMAR_REVISION] if fields else []) + assessment)
+        ] + ([GRAMMAR_REVISION, DIAGNOSTIC_REVISION] if fields else []) + assessment)
         plan = dict(format=wire.PLAN, binding=binding, fields=len(fields),
                     disclosure=bool(self._rules), prose=mode)
         if self._pools:
