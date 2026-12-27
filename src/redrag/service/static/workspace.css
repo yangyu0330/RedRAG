@@ -735,10 +735,18 @@ details > .sdk-start { margin-top: 1rem; }
 .unit-checks dd { margin: 0; font-weight: 650; color: var(--ink); }
 .unit-checks .unit-different { border-color: #d3a662; background: #fff1d5; }
 .unit-different dd { color: #804100; }
+.unit-history { min-width: 0; background: #fffbf2; border-color: #e9cd9c; }
+.unit-history summary { font-weight: 650; color: #643b0b; }
+.unit-history p, .unit-history span { color: var(--secondary); font-size: .9rem; }
+.unit-history ul { margin: 0; padding: 0; list-style: none; }
+.unit-history li { padding: .65rem 0; border-top: 1px solid #e7dcc6; overflow-wrap: anywhere; }
+.unit-history span { display: block; margin-top: .2rem; }
 @media (max-width: 28rem) {
   .unit-review { padding: .8rem; }
   .unit-checks div { padding: .4rem .1rem; text-align: center; }
   .unit-checks dt { font-size: .75rem; letter-spacing: -.03em; }
+  .unit-history .unit-checks { grid-template-columns: 1fr; }
+  .unit-history .unit-checks div { display: flex; align-items: center; justify-content: space-between; padding: .25rem .6rem; }
 }
 .review-compare { border-color: #5394ad; }
 @media (max-width: 47rem) {

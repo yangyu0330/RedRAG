@@ -21,6 +21,18 @@ def screenshots(folder, display):
     from tests.acceptance.suite_browser import visit
 
     def inspect(page, name, width, destination):
+        if name == "history":
+            panel = page.locator(".unit-history")
+            panel.locator("summary").click()
+            assert panel.locator(".unit-checks dd").all_text_contents() == ["1건", "1건", "1건"]
+            assert "문서 버전과 색인" in panel.inner_text()
+            assert ("최종 표시 형식" if display else "생성 지시") in panel.inner_text()
+            assert not panel.evaluate("e => e.scrollWidth > e.clientWidth + 1")
+            panel.screenshot(path=str(destination / f"{name}-{width}.png"))
+            panel.locator("a").click()
+            assert page.url.endswith("#answer-review")
+            assert "최종 답변에 단위가 없습니다" in page.locator("#answer-review").inner_text()
+            return
         account = page.locator("main .review-account")
         assert account.count() == 1 and account.is_visible()
         if name == "omitted":
@@ -44,7 +56,8 @@ def screenshots(folder, display):
         account.screenshot(path=str(destination / f"{name}-{width}.png"))
 
     def capture(site, home, stack, before, after):
-        visit(site, home, stack, {"omitted": before, "restored": after}, folder, inspect=inspect)
+        paths = {"omitted": before, "restored": after, "history": before.rsplit("/runs/", 1)[0]}
+        visit(site, home, stack, paths, folder, inspect=inspect)
 
     return capture
 
@@ -187,6 +200,9 @@ def run(*, image=False, local=False, display=False, capture=None):
         assert first["frozen"]["answer_review"] == second["frozen"]["answer_review"]
         assert first["cases"][0]["request_id"] != second["cases"][0]["request_id"]
         assert check(before, True) == first
+        history = get(site, base)
+        assert "단위 점검이 필요한 검사 1건" in history
+        assert before + "#answer-review" in history and after + "#answer-review" not in history
         if capture:
             capture(site, Path(temp), stack, before, after)
         post(site, base + "/detach", device=device)

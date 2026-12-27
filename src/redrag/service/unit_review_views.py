@@ -1,5 +1,8 @@
 """Korean unit diagnostics. Never render the model text, values or field names."""
 
+from html import escape
+from urllib.parse import quote
+
 _REASONS = {
     "scope_missing": "계정, 상품, 적용일과 실행 설정을 요청 기록에 연결하세요.",
     "not_linked": "이번 요청에서 직접 확인한 모델 입력과 응답이 필요합니다. 캐시와 호출 기록을 확인하세요.",
@@ -31,6 +34,59 @@ def unit_note(counts):
     if counts.get("numeric_version_checks"):
         pieces.append(f"문서 버전 확인 권장 {counts['numeric_version_checks']}건")
     return " · ".join(pieces)
+
+
+def unit_history(base, rows, when):
+    """Only the already authorized page, with one link per completed run.
+
+    Results may span builds and policy revisions. Never score the project,
+    compare two records, or imply a percentage of all retained attempts.
+    """
+    items = []
+    completed = missing = numeric = differences = 0
+    for row in rows:
+        context = row.get("answer_review") or {}
+        if row["status"] != "completed" or not context.get("fields_planned"):
+            continue
+        completed += 1
+        missing += context.get("missing_units", 0)
+        numeric += context.get("numeric_checks", 0)
+        differences += context.get("numeric_differences", 0)
+        if not any(
+            context.get(key)
+            for key in ("missing_units", "unexpected_units", "model_missing_units", "model_unexpected_units")
+        ):
+            continue
+        steps = []
+        if context.get("numeric_version_checks"):
+            steps.append("문서 버전과 색인")
+        elif context.get("numeric_differences"):
+            steps.append("업무 기준과 입력")
+        if context.get("display_unit_losses") or context.get("display_unit_additions"):
+            steps.append("최종 표시 형식")
+        if context.get("model_missing_units"):
+            steps.append("생성 지시")
+        if context.get("unexpected_units") or context.get("model_unexpected_units"):
+            steps.append("단위 설정")
+        target = escape(base) + "/runs/" + quote(str(row["run_id"]), safe="") + "#answer-review"
+        title = " · ".join(escape(str(x)) for x in (row["test_name"], row["app"], when(row["created_at"])))
+        link = f'<li><a href="{target}">{title}</a><span>{" · ".join(steps) or "모델 원답과 입력 기록"}</span></li>'
+        items.append((context.get("numeric_differences", 0), link))
+    if not items:
+        return ""
+    items.sort(key=lambda pair: -pair[0])
+    distinct = f"{differences}건" if numeric else "미확인"
+    return (
+        f'<details class="unit-history"><summary>단위 점검이 필요한 검사 {len(items)}건</summary>'
+        f"<p>이 페이지에서 정형 답변 검토를 설정하고 완료한 검사 {completed}건을 집계했습니다. "
+        "기준과 숫자가 다른 답변이 많은 순서로 표시합니다.</p>"
+        '<dl class="unit-checks">'
+        f"<div><dt>최종 답변 단위 누락</dt><dd>{missing}건</dd></div>"
+        f"<div><dt>숫자만 대조</dt><dd>{numeric}건</dd></div>"
+        f"<div><dt>기준과 다른 숫자</dt><dd>{distinct}</dd></div></dl>"
+        "<p>한 검사에 여러 답변이 포함될 수 있습니다. 숫자의 차이만으로 업무 오류를 확정하지 않습니다.</p>"
+        "<ul>" + "".join(link for _, link in items) + "</ul></details>"
+    )
 
 
 def _numeric(review):

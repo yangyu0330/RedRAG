@@ -44,6 +44,28 @@ _ASK_UNIT = re.compile(
 )
 
 
+def _emphasized(pattern, text, *, has_label=True):
+    """Match through balanced whole-span Markdown. Never join parts of a number."""
+    if "**" not in text:
+        return pattern.fullmatch(text)
+    parts = text.split("**")
+    if len(parts) not in (3, 5):
+        return None
+    plain = "".join(parts)
+    if not (match := pattern.fullmatch(plain)):
+        return None
+    number = 2 if has_label else 1
+    end = match.end(number + 1) if match[number + 1] else match.end(number)
+    allowed = {(match.start(number), end), (0, end), (0, len(plain.rstrip(".!"))), (0, len(plain))}
+    if has_label and match[1]:
+        allowed.update({(0, match.end(1)), (0, len(plain[:match.start(number)].rstrip()))})
+    for i in range(1, len(parts), 2):
+        left = sum(map(len, parts[:i]))
+        if (left, left + len(parts[i])) not in allowed:
+            return None
+    return match
+
+
 def _number(text, unit):
     """Explicit integers only. Never delete spacing between adjacent digits."""
     text = text.rstrip(" \t")
@@ -226,7 +248,7 @@ class Grammar:
         clean = text.strip()
         plain = self.scoped(clean, entity, answer=True)
         require_label = require_label or plain != clean
-        if not (match := self._scalar.fullmatch(plain)):
+        if not (match := _emphasized(self._scalar, plain)):
             return None
         label, digits, unit = match.groups()
         if (require_label and not label) or (label and self._name(label) != field):
@@ -252,23 +274,9 @@ class Grammar:
         return Claim(field, value, affirmative, start, end, basis)
 
     def _field(self, text, start, *, joined=False):
-        # Keep raw offsets for the local evidence viewer. Only accept balanced
-        # emphasis around whole labels, values or statements, never inside a number.
-        parts = text.split("**") if "**" in text else None
-        if parts and len(parts) not in (3, 5):
+        match = _emphasized(self._declared, text)
+        if not match or (joined and match.end(3) != len(match.string)):
             return None
-        plain = "".join(parts) if parts else text
-        match = self._declared.fullmatch(plain)
-        if not match or (joined and match.end(3) != len(plain)):
-            return None
-        if parts:
-            allowed = {(0, match.end(1)), (0, len(plain[:match.start(2)].rstrip())),
-                       (match.start(2), match.end(3)), (0, match.end(3)), (0, len(plain.rstrip(".!"))),
-                       (0, len(plain))}
-            for i in range(1, len(parts), 2):
-                left = sum(map(len, parts[:i]))
-                if (left, left + len(parts[i])) not in allowed:
-                    return None
         return self._parse(match, True, start, start + len(text), "field")
 
     def _row(self, piece, start):
@@ -315,18 +323,6 @@ class Grammar:
             return ()
         return (*claims, last)
 
-    def _plain_quantity(self, text):
-        if not text.startswith("**"):
-            return self._quantity.fullmatch(text)
-        parts = text.split("**")
-        if len(parts) != 3:
-            return None
-        plain = "".join(parts)
-        match = self._quantity.fullmatch(plain)
-        if match and len(parts[1]) in (match.end(2), len(plain.rstrip(".!")), len(plain)):
-            return match
-        return None
-
     def parse(self, text, question="", *, entity=None):
         if (type(text) is not str or type(question) is not str
                 or len(text) > 16000 or len(question) > 8000):
@@ -341,10 +337,17 @@ class Grammar:
             # about the requested field. Preserve its original evidence span.
             start = len(text) - len(text.lstrip())
             claim = self._field(scoped, start)
-            if claim and claim.field == self.single_property(question):
+            field = self.single_property(question)
+            if claim and claim.field == field:
                 return Parsed((replace(claim, end=start + len(clean)),), 0, 0, 0)
-            return Parsed((), 1, 0, 0)
-        if ((amount := self._plain_quantity(clean)) and (asked := self._single_request(question.strip()))):
+            if field and self.scalar(scoped, field, require_label=True):
+                # Punctuation in a trusted SKU must not create extra gaps
+                # when this whole row is a single unit omission or mismatch.
+                return Parsed((), 1, 0, 0)
+            # Leave the qualified part unresolved. The normal segment parser
+            # can still retain a separate, directly stated contradiction.
+        if ((amount := _emphasized(self._quantity, clean, has_label=False))
+                and (asked := self._single_request(question.strip()))):
             start = len(text) - len(text.lstrip())
             claim = self._parse((None, asked, amount[1], amount[2]), True,
                                 start, start + len(clean), "quantity")

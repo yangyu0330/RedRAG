@@ -12,6 +12,7 @@ from redrag.service.guided_ordinary_views import can_queue, runner_panel
 from redrag.service.guided_plan import MAX_RETRIES, NOTES, REQUEST_SECONDS, expired
 from redrag.service.guided_results import normal_marker_missing, reference_ready
 from redrag.service.guided_setup_views import FAMILY, when
+from redrag.service.unit_review_views import unit_history
 from redrag.service.web_runs import show, table
 from redrag.service.web_sdk_views import _PERMISSIONS, _snippet, _steps
 
@@ -169,6 +170,7 @@ def history(base, rows, page, more):
     older = f'<a href="{base}?page={page+1}">이전 기록 더 보기</a>' if more else ""
     return f"""<section class="panel linked-plan"><h2>검사 기록</h2>
         <p>최근 30일간의 검사입니다. 진행 중인 검사를 먼저 표시합니다.</p>
+        {unit_history(base, rows, when)}
         {table(["테스트", "앱 버전", "실행과 비교", "시작 시각 (한국)", "상세"], listing)}
         <div class="action-group">{previous}{older}</div></section>"""
 

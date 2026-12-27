@@ -31,7 +31,7 @@ from redrag.sdk.answer_review.fields import Grammar
 from redrag.sdk.answer_review.projection import project
 from redrag.sdk.ledger import LocalError
 from redrag.service.answer_review_views import _fields, review_setup, review_summary
-from redrag.service.unit_review_views import unit_changes, unit_panel
+from redrag.service.unit_review_views import unit_changes, unit_history, unit_panel
 
 PLAN = {"format": wire.PLAN, "binding": "a" * 64, "fields": 2, "disclosure": False, "prose": "off"}
 REQUEST = "배송비는?"
@@ -202,6 +202,11 @@ class UnitTests(unittest.TestCase):
             "2000%",
             "2026-03-01",
             "2e3",
+            "2**000**",
+            "**20**00",
+            "2,**000**",
+            "**2000",
+            "**2000**원",
         ):
             self.assertIsNone(self.inspect(text).unit_review, text)
         for q in (
@@ -218,6 +223,16 @@ class UnitTests(unittest.TestCase):
         for state in ("partial", "duplicate", "missing"):
             reply = None if state == "missing" else "2000"
             self.assertIsNone(self.reviewer.review(Answer(RUN, REQUEST, reply, STAGES, state)).unit_review)
+
+    def test_emphasis_supports_whole_quantities_without_turning_digits_into_a_claim(self):
+        for final in ("**2000**", "배송비는 **2,000**입니다.", "**배송비**: **2,000**"):
+            result = self.inspect(final, raw="**2000원**")
+            self.assertFalse(result.findings)
+            self.assertEqual(result.counts()["display_unit_losses"], 1)
+            self.assertEqual(result.counts()["numeric_version_checks"], 1)
+        reply = self.inspect("**2,000원**입니다.", raw="**2000**")
+        self.assertEqual(reply.findings[0].business, "contradicted")
+        self.assertEqual(reply.counts()["display_unit_additions"], 1)
 
     def test_omission_to_explicit_does_not_clear_a_comparison(self):
         first = self.inspect()
@@ -430,6 +445,15 @@ class UnitTests(unittest.TestCase):
         with self.assertRaises(LocalError):
             summarize_units([{"business": "supported"}])
 
+    def test_unresolved_sku_phrase_does_not_hide_a_separate_explicit_claim(self):
+        grammar = Grammar(FIELDS)
+        text = "Item42의 배송비는 3000원 이상입니다. 반품 기한은 20일입니다."
+        parsed = grammar.parse(text, "배송비는?", entity="Item42")
+        self.assertEqual(parsed.gaps, 1)
+        (claim,) = parsed.claims
+        self.assertEqual((claim.field, claim.value), ("return_days", 20))
+        self.assertEqual(text[claim.start : claim.end], "반품 기한은 20일입니다.")
+
     def test_formatter_is_explicit_opt_in_and_has_no_business_values(self):
         for field, label in zip(
             ("KRW", "calendar_days", "business_days", "items", "months"),
@@ -453,6 +477,42 @@ class UnitTests(unittest.TestCase):
             "결과가 None이면",
         ):
             self.assertIn(expected, guide)
+
+    def test_history_groups_only_completed_configured_records_on_this_page(self):
+        def record(key, outcome, status="completed"):
+            return {
+                "status": status,
+                "answer_review": stats(project(outcome)),
+                "test_name": "필터 <script>",
+                "app": "A & B",
+                "run_id": key,
+                "created_at": "today",
+            }
+
+        original = self.inspect()
+        same = self.inspect("3000", raw="3000원", sent=(FEE,))
+        explicit = self.inspect("3000원", raw="3000원", sent=(FEE,))
+        ignored = [
+            record("cancelled", original, "cancelled"),
+            record("waiting", original, "waiting"),
+            {"status": "completed"},
+            record("normal", explicit),
+        ]
+        self.assertFalse(unit_history("/history", ignored, str))
+        text = unit_history("/history", [*ignored, record("display", same), record("old", original)], str)
+        self.assertIn("점검이 필요한 검사 2건", text)
+        self.assertIn("완료한 검사 3건", text)
+        self.assertIn("<dd>1건</dd>", text)
+        self.assertLess(text.index("old#answer-review"), text.index("display#answer-review"))
+        self.assertIn("문서 버전과 색인", text)
+        self.assertIn("최종 표시 형식", text)
+        self.assertNotIn("<script>", text)
+        self.assertIn("A &amp; B", text)
+        self.assertEqual(text.count("#answer-review"), 2)
+        for hidden in ("cancelled", "waiting", "normal", "2000", "3000", "배송비"):
+            self.assertNotIn(hidden, text)
+        other = record("units", self.inspect("14영업일", "반품 기한은?", raw="14영업일", sent=(DAYS,)))
+        self.assertIn("<dd>미확인</dd>", unit_history("/history", [other], str))
 
     def test_opt_in_source_check_does_not_supply_unknown_units_or_strip_conditions(self):
         fee, days = FIELDS
