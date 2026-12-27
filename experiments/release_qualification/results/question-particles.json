@@ -1,0 +1,118 @@
+{
+  "additional_calls": 72,
+  "affected": 504,
+  "corpus": "ab646fdd9b2afd76c5f2887588a4fb53e6dc4d00afe2885d5f590c6b0391eae5",
+  "corrected": {
+    "routes": {
+      "sqlite": {
+        "bare": 6,
+        "bare_to_unit": 1,
+        "comma": 0,
+        "complete": 36,
+        "number_changed": 0,
+        "quantity": 30,
+        "same_text": 35,
+        "total": 36,
+        "unit_to_bare": 0
+      },
+      "vectors": {
+        "bare": 36,
+        "bare_to_unit": 0,
+        "comma": 0,
+        "complete": 36,
+        "number_changed": 0,
+        "same_text": 36,
+        "total": 36,
+        "unit_to_bare": 0
+      }
+    },
+    "total": {
+      "bare": 42,
+      "bare_to_unit": 1,
+      "comma": 0,
+      "complete": 72,
+      "number_changed": 0,
+      "quantity": 30,
+      "same_text": 71,
+      "total": 72,
+      "unit_to_bare": 0
+    }
+  },
+  "format": "question-particles-1",
+  "held_affected": 231,
+  "manifest": "9e2b79d334853a8ca1a1f5e342dd3e9d85d77e6169ee13517dc138eebca54423",
+  "original": {
+    "routes": {
+      "sqlite": {
+        "bare": 7,
+        "bare_to_unit": 0,
+        "comma": 0,
+        "complete": 36,
+        "number_changed": 0,
+        "quantity": 29,
+        "same_text": 36,
+        "total": 36,
+        "unit_to_bare": 0
+      },
+      "vectors": {
+        "bare": 36,
+        "bare_to_unit": 0,
+        "comma": 0,
+        "complete": 36,
+        "number_changed": 0,
+        "same_text": 36,
+        "total": 36,
+        "unit_to_bare": 0
+      }
+    },
+    "total": {
+      "bare": 43,
+      "bare_to_unit": 0,
+      "comma": 0,
+      "complete": 72,
+      "number_changed": 0,
+      "quantity": 29,
+      "same_text": 72,
+      "total": 72,
+      "unit_to_bare": 0
+    }
+  },
+  "repeat": {
+    "routes": {
+      "sqlite": {
+        "bare": 4,
+        "bare_to_unit": 3,
+        "comma": 0,
+        "complete": 36,
+        "number_changed": 0,
+        "quantity": 32,
+        "same_text": 33,
+        "total": 36,
+        "unit_to_bare": 0
+      },
+      "vectors": {
+        "bare": 36,
+        "bare_to_unit": 0,
+        "comma": 0,
+        "complete": 36,
+        "number_changed": 0,
+        "same_text": 36,
+        "total": 36,
+        "unit_to_bare": 0
+      }
+    },
+    "total": {
+      "bare": 40,
+      "bare_to_unit": 3,
+      "comma": 0,
+      "complete": 72,
+      "number_changed": 0,
+      "quantity": 32,
+      "same_text": 69,
+      "total": 72,
+      "unit_to_bare": 0
+    }
+  },
+  "repeated_corpus": "01be71b53a34eabc441d41d1b08951c2fbc8599486dbe12e26d9a0394c9fdde4",
+  "tokens": 7374
+}

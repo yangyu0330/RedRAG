@@ -13,7 +13,7 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from . import card_qualification, field_qualification
+from . import card_qualification, field_qualification, verify_units
 from .comparison import BUILDS, EXPECTED, FAMILIES, counts
 
 HERE = Path(__file__).resolve().parent
@@ -139,9 +139,9 @@ def source_size(path):
     )
 
 
-def verify_hands(wheel):
+def verify_hands(wheel, prefix=""):
     for module, filename in (("bot", "practice.json"), ("workflow", "graph.json")):
-        run = load(filename)
+        run = load(prefix + filename)
         assert run["model"] == "qwen3-8b" and run["image"] and run["wheel"] == wheel
         assert run["timings"]["restart_https_and_resync"] > 0
         if module == "bot":
@@ -166,7 +166,7 @@ def verify_hands(wheel):
             and isinstance(c.func.value, ast.Name)
             and c.func.value.id == "audit"
         )
-        print(module, "audit call sites", sum(hooks.values()), dict(hooks))
+        print(prefix + module, "audit call sites", sum(hooks.values()), dict(hooks))
         print("measured seconds on the test PC", run["timings"])
     print("Practice configuration lines", source_size(EXAMPLES / "practice.py"))
     print("Promptfoo assertion lines", source_size(HERE / "assertions.cjs"))
@@ -179,4 +179,8 @@ if __name__ == "__main__":
     verify_policy(policy)
     verify_repeat(policy, load("policy-previous.json"))
     verify_answers()
+    verify_units.verify(load)
     verify_hands(policy["wheel"])
+    updated = load("units-practice.json")["wheel"]
+    assert len(updated) == 64 and bytes.fromhex(updated).hex() == updated
+    verify_hands(updated, prefix="units-")

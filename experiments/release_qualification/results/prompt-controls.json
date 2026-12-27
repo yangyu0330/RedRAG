@@ -1,0 +1,247 @@
+{
+  "additional_calls": 432,
+  "format": "unit-controls-1",
+  "raw_outputs": {
+    "new": {
+      "routes": {
+        "faq": {
+          "bare_to_unit": 46,
+          "comma": 0,
+          "complete": 48,
+          "field": 27,
+          "number_changed": 0,
+          "quantity": 21,
+          "same_text": 0,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "sqlite": {
+          "bare_to_unit": 7,
+          "comma": 0,
+          "complete": 48,
+          "field": 37,
+          "number_changed": 0,
+          "quantity": 11,
+          "same_text": 11,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "vectors": {
+          "bare_to_unit": 48,
+          "comma": 0,
+          "complete": 48,
+          "field": 27,
+          "number_changed": 0,
+          "quantity": 21,
+          "same_text": 0,
+          "total": 48,
+          "unit_to_bare": 0
+        }
+      },
+      "total": {
+        "bare_to_unit": 101,
+        "comma": 0,
+        "complete": 144,
+        "field": 91,
+        "number_changed": 0,
+        "quantity": 53,
+        "same_text": 11,
+        "total": 144,
+        "unit_to_bare": 0
+      }
+    },
+    "no_comma_rule": {
+      "corpus": "e4d69bdaeaade41584369284a1c895af7f8f5a0ec2598a379acf47e6851c805e",
+      "manifest": "2f65da80ffdbd90fc655d52655ded9250041c5cf5fa8368f6332cf67f2c96026",
+      "routes": {
+        "faq": {
+          "bare_to_unit": 46,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 48,
+          "same_text": 2,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "sqlite": {
+          "bare_to_unit": 7,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 48,
+          "same_text": 41,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "vectors": {
+          "bare": 28,
+          "bare_to_unit": 20,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 20,
+          "same_text": 28,
+          "total": 48,
+          "unit_to_bare": 0
+        }
+      },
+      "tokens": 12788,
+      "total": {
+        "bare": 28,
+        "bare_to_unit": 73,
+        "comma": 0,
+        "complete": 144,
+        "number_changed": 0,
+        "quantity": 116,
+        "same_text": 71,
+        "total": 144,
+        "unit_to_bare": 0
+      }
+    },
+    "original": {
+      "routes": {
+        "faq": {
+          "bare": 46,
+          "bare_to_unit": 0,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 2,
+          "same_text": 48,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "sqlite": {
+          "bare": 7,
+          "bare_to_unit": 0,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 41,
+          "same_text": 48,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "vectors": {
+          "bare": 48,
+          "bare_to_unit": 0,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "same_text": 48,
+          "total": 48,
+          "unit_to_bare": 0
+        }
+      },
+      "total": {
+        "bare": 101,
+        "bare_to_unit": 0,
+        "comma": 0,
+        "complete": 144,
+        "number_changed": 0,
+        "quantity": 43,
+        "same_text": 144,
+        "total": 144,
+        "unit_to_bare": 0
+      }
+    },
+    "repeat": {
+      "corpus": "01be71b53a34eabc441d41d1b08951c2fbc8599486dbe12e26d9a0394c9fdde4",
+      "manifest": "27ec85c95317b2c4753017d3d3c84af07ce0581c6567201827ee01a66463b236",
+      "routes": {
+        "faq": {
+          "bare": 48,
+          "bare_to_unit": 0,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "same_text": 46,
+          "total": 48,
+          "unit_to_bare": 2
+        },
+        "sqlite": {
+          "bare": 4,
+          "bare_to_unit": 3,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 44,
+          "same_text": 45,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "vectors": {
+          "bare": 48,
+          "bare_to_unit": 0,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "same_text": 48,
+          "total": 48,
+          "unit_to_bare": 0
+        }
+      },
+      "tokens": 14732,
+      "total": {
+        "bare": 100,
+        "bare_to_unit": 3,
+        "comma": 0,
+        "complete": 144,
+        "number_changed": 0,
+        "quantity": 44,
+        "same_text": 139,
+        "total": 144,
+        "unit_to_bare": 2
+      }
+    },
+    "require_unit": {
+      "corpus": "f9c7d48399bc4eb7ee6c39084e0327f26977ffc7d495bccba3bd20ec5caebc64",
+      "manifest": "d7676a71da563a32832aa6b4a901352b0efdcef5ab132c0f36e3635dbe44976c",
+      "routes": {
+        "faq": {
+          "bare_to_unit": 46,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 48,
+          "same_text": 2,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "sqlite": {
+          "bare_to_unit": 7,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 48,
+          "same_text": 41,
+          "total": 48,
+          "unit_to_bare": 0
+        },
+        "vectors": {
+          "bare_to_unit": 48,
+          "comma": 0,
+          "complete": 48,
+          "number_changed": 0,
+          "quantity": 48,
+          "same_text": 0,
+          "total": 48,
+          "unit_to_bare": 0
+        }
+      },
+      "tokens": 18000,
+      "total": {
+        "bare_to_unit": 101,
+        "comma": 0,
+        "complete": 144,
+        "number_changed": 0,
+        "quantity": 144,
+        "same_text": 43,
+        "total": 144,
+        "unit_to_bare": 0
+      }
+    }
+  },
+  "unique_requests": 144
+}

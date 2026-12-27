@@ -33,6 +33,8 @@ python -m redrag.sdk watch myapp:bot --settings ../connection/redrag-project.jso
 
 ## 자료를 한 번 연결하는 방법
 
+수치를 검토할 때는 [단위 누락과 입력 버전 진단](KOREAN_UNIT_REVIEW.md)을 함께 확인한다. 설정 화면의 **수치 답변의 단위 확인하기**에서 앱에 적용할 수 있는 선택 코드와 보류 조건을 볼 수 있다. 새 SDK는 단위를 확인할 수 없는 숫자를 자동으로 보정하지 않는다. 새 문법은 승인 지문에 포함되므로 SDK 변경 후 준비와 승인을 갱신한다.
+
 아래 예시는 시험용이다. 첫 세 값인 `project`, `account`, `identity`는 웹에 표시된 해당 연결의 값을 그대로 쓴다. `source_entity_field`는 앱이 검색한 문서의 원본 메타데이터에서 업무 대상 키를 찾을 이름이다. 이 키를 알 수 없으면 실제 입력에 대한 대조가 제한된다.
 
 ~~~json
@@ -130,6 +132,10 @@ ZIP의 `redrag_integration.approved_review`에 실제 로그인 확인 함수, �
 직접 연결의 `on_evidence`로 선택한 고객 측 함수는 요청별 `LocalEvidence`를 받는다. `evidence.answer.run.request`가 웹의 요청 ID다. `answer.final`, `fields`, `prose`, `candidates`, `disclosure_candidates`에는 민감한 원문 또는 해당 원문 위치가 포함될 수 있다. 승인한 고객 환경에서만 다루고 로그나 외부 오류 추적기에 기록하지 않는다. 기본 실행기는 원문 보관함을 만들지 않는다. 앱에서 해당 요청의 기록을 확인할 수 없으면 판단을 보류한다.
 
 ## 전송과 재검사 계약
+
+`fields.unit_review`는 선택 항목이다. `final`과 `model`은 단위의 누락·불일치·확인 여부, `reason`은 제한 사유를 나타낸다. `numbers_only`에서만 `business`, `input`, `model_to_final`을 최종 숫자 기준으로 대조하고 `source`로 입력 조각과 승인 자료의 관계를 전달한다. 일반 주장과 다른 키 경로로 읽는다. 문서·계정 식별자, 원문이나 숫자를 이 항목에 담지 않는다. 이전 SDK의 결과에 항목이 없다고 단위가 확인됐다고 해석하지 않는다.
+
+최종 답변에 단위가 누락되면 `claims`가 비어 있고 `execution=partial`이다. 나중에 단위가 표시돼도 원래 업무 판정과의 비교는 `incomplete`다. 생성 지시까지 변경했다면 전송 조건이 달라져 `not_comparable`로 남는다. JSON과 JUnit의 업무 판정·권한 판정은 숫자 참고 정보와 별도로 읽는다.
 
 **SDK를 갱신할 때** 기존 정형 검토와 FAQ 검토의 판독 규칙이 바뀌었다. 새 연결 파일에서 SDK를 갱신한 뒤 같은 질문과 계정으로 다시 준비하고 검토 설정을 확인해 새 기준 검사를 저장한다. 수정 후에도 같은 SDK와 설정을 사용한다. 예전 승인과 판독 버전이 맞지 않으면 비교를 보류하며 과거 결과는 유지한다. 답변 검토를 쓰지 않는 권한 검사에는 이 버전 차이가 적용되지 않는다.
 

@@ -67,6 +67,8 @@ with ReferenceBook(project="demo", collection="delivery", groups=("shop",)) as b
 
 ## 한국어 답변에서 읽을 수 있는 형식
 
+단일 항목의 구어체 질문과 명시적인 단위, 정확히 일치하는 상품 코드가 붙은 한 문장을 지원한다. [단위 누락 진단](KOREAN_UNIT_REVIEW.md)과 [실행 예제](../../examples/python/review_korean_units.py)에서 `Report.unit_review`와 `Report.counts()`를 확인할 수 있다. 실제 답변에 단위가 없으면 `unanswered`와 `partial`이 남는다. 요청에 적힌 단위도 실제 답변의 단위로 옮기지 않는다.
+
 소유자가 등록한 이름과 별칭에만 값을 연결한다. 다음 예시는 같은 배송비와 반품 기한을 나타낸다.
 
 | 표현 | 읽는 값 |

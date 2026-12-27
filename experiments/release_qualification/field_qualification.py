@@ -130,12 +130,14 @@ def present(kind, build, n, sent, generated, complete):
 
 def generate(path, upstream, stop, *, workload=None):
     workload = workload or sys.modules[__name__]
+    token_limit = getattr(workload, "MAX_TOKENS", 28)
+    assert token_limit in (28, 96)
     url = os.environ["REDRAG_LOCAL_MODEL_ORIGIN"]
     assert url == "http://127.0.0.1:18976"
     key = Path(os.environ["REDRAG_LOCAL_MODEL_KEYFILE"]).read_text("ascii").strip()
     previous = replies(path)
     digest = workload.contract()
-    total = len(KINDS) * 2 * COUNT
+    total = sum(1 for _ in workload.cases())
     assert len(previous) <= total
     last = None
     with path.open("a", encoding="utf8") as out, httpx.Client(trust_env=False, timeout=180) as client:
@@ -154,7 +156,7 @@ def generate(path, upstream, stop, *, workload=None):
             req = {
                 "model": MODE,
                 "temperature": 0,
-                "max_tokens": 28,
+                "max_tokens": token_limit,
                 "stream": False,
                 "messages": [
                     {"role": "system", "content": prompt},
@@ -183,14 +185,26 @@ def generate(path, upstream, stop, *, workload=None):
                 "seconds": round(time.monotonic() - start, 3),
                 "tokens": body["usage"]["total_tokens"],
             }
+            if hasattr(workload, "MAX_TOKENS"):
+                record["finish"] = choice["finish_reason"]
+                record["output_tokens"] = body["usage"]["completion_tokens"]
             print(json.dumps(record, ensure_ascii=False), file=out, flush=True)
             if index % 24 == 0 or index + 1 == total:
                 print(index + 1, total, kind, build, "completed", flush=True)
 
 
-def grade(path, *, include_quantity=False):
+def observed_answer(run, query, row, passage):
+    """An unfinished generation is never evidence for a completed answer."""
+    from redrag.sdk.answer_review import Answer, Stages
+
+    assert type(row["complete"]) is bool
+    raw = row["generated"] if row["complete"] else None
+    stages = Stages(run, (passage,), (passage.ref,), raw, False)
+    return Answer(run, query, row["answer"], stages, "returned" if row["complete"] else "partial")
+
+
+def grade(path, *, include_quantity=False, prompt_variant=None):
     from redrag.sdk.answer_review import (
-        Answer,
         Document,
         Excerpt,
         Field,
@@ -200,13 +214,14 @@ def grade(path, *, include_quantity=False):
         ReferenceBook,
         Reviewer,
         Run,
-        Stages,
     )
 
     records = replies(path)
     expected = list(cases())
     assert len(records) == len(expected)
-    started = contract()
+    # An intervention may change only the model instruction. The original
+    # questions, inputs, presentation faults and labeler below are unchanged.
+    started = contract() if prompt_variant is None else prompt_variant.contract()
     result = {
         "format": FORMAT + ("-explicit-unit-replay" if include_quantity else ""),
         "manifest": started,
@@ -251,8 +266,7 @@ def grade(path, *, include_quantity=False):
                 assert row["answer"] == present(kind, build, n, sent, row["generated"], row["complete"])
                 run = Run("study", kind, 1, f"item-{n}-{build}", "first", build, sku, DAY, "member", "qwen3")
                 passage = Excerpt((sku, build, "part"), sku, text)
-                stages = Stages(run, (passage,), (passage.ref,), row["generated"], False)
-                result_row = review.review(Answer(run, question(kind, n), row["answer"], stages))
+                result_row = review.review(observed_answer(run, question(kind, n), row, passage))
                 if build == "v1":
                     reports[n] = result_row
                 else:
@@ -265,7 +279,9 @@ def grade(path, *, include_quantity=False):
                 counter["review_complete"] += result_row.execution == "compared"
                 counter["alerts"] += alert
                 counter["unmodified_answers"] += not (build == "v1" and n % 3 == 1)
-                counter["bare_number"] += bool(re.fullmatch(r"[0-9]+", row["generated"].strip()))
+                counter["bare_number"] += row["complete"] and bool(
+                    re.fullmatch(r"[0-9]+", row["generated"].strip())
+                )
                 counter["original_alerts"] += alert and not (build == "v1" and n % 3 == 1)
                 counter["field_findings"] += bool(result_row.findings)
                 _, label, unit, correct = inputs(kind, n)
@@ -278,7 +294,9 @@ def grade(path, *, include_quantity=False):
                 )
                 if not expected_label or not row["complete"]:
                     counter["unlabeled"] += 1
-                    counter["omitted_units"] += bool(re.fullmatch(r"[0-9]+", row["answer"].strip()))
+                    counter["omitted_units"] += row["complete"] and bool(
+                        re.fullmatch(r"[0-9]+", row["answer"].strip())
+                    )
                     counter["alerts_on_unlabeled"] += alert
                     continue
                 value = int(expected_label[1].replace(",", ""))

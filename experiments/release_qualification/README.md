@@ -1,6 +1,6 @@
 # 로컬 챗봇과 설치본 평가 재현
 
-2026-12-27 KST · [판정 범위와 제품 수용 결과](../../docs/implementation/RELEASE_ACCEPTANCE.md) · [설치·복구](../../docs/implementation/RELEASE_LOCAL.md) · [앱 연동](../../docs/implementation/POLICY_SUITE.md)
+2026-12-27~28 KST · [판정 범위와 제품 수용 결과](../../docs/implementation/RELEASE_ACCEPTANCE.md) · [설치·복구](../../docs/implementation/RELEASE_LOCAL.md) · [앱 연동](../../docs/implementation/POLICY_SUITE.md)
 
 ## 먼저 결과만 확인하려면
 
@@ -19,6 +19,16 @@ uv sync --locked --python 3.12.10
 | [graph.json](results/graph.json) | 비동기 LangGraph 흐름과 SSE 응답에서 같은 수정 절차와 누락 대조 |
 | [answers-initial.json](results/answers-initial.json), [answers-reviewed.json](results/answers-reviewed.json) | 동일한 1,008개 자유 형식 응답을 이전 규칙과 명시 단위 보완 규칙으로 각각 판독 |
 | [cards.json](results/cards.json) | 표시 규칙을 선고정한 별도 1,008개 응답. 서로 다른 상품 ID와 새 모델 요청을 사용 |
+| [units-practice.json](results/units-practice.json), [units-graph.json](results/units-graph.json) | 단위 진단 기능이 들어간 SDK로 연습 앱과 그래프 앱의 실제 Qwen 정책 검사를 다시 실행한 결과 |
+| [unit-review.json](results/unit-review.json) | 최초 1,008건과 지시 변경 후 새로 생성한 1,008건의 원답·최종 표시·단위 진단·대조 상태와 전환 건수 |
+| [prompt-controls.json](results/prompt-controls.json) | 최초·변경 지시에서 144건씩 추출하고 같은 요청에 세 가지 지시로 총 432회 추가 호출 |
+| [question-particles.json](results/question-particles.json) | 조사 한 글자가 어색했던 504건 중 기존 대조군에 포함된 72건의 질문만 교정한 사후 실험 |
+| [repeated-unit.json](results/repeated-unit.json) | 새 지시에서 같은 단위가 반복된 자료와 항목·값이 같은 여섯 상품, 두 빌드, 세 조건의 사후 확인 |
+| 문장 조건 [이전](results/sentences-prior.json) · [1차](results/sentences-interim.json) · [최종](results/sentences-reviewed.json) | 모두 같은 480건. 개발용 240건과 다른 질문·상품 240건을 분리 |
+| 형식 지시 생략 [이전](results/neutral-prior.json) · [1차](results/neutral-interim.json) · [최종](results/neutral-reviewed.json) · [추가 검산](results/neutral-literal.json) | 모두 같은 240건. 검산은 기존 판독기의 미분류까지 다시 확인하고 최초 결과를 유지 |
+| [response-limits.json](results/response-limits.json) | 미완료 3건에 한해 출력 한도 28·96토큰으로 각 3회 재호출. 최초 결과와 합산하지 않음 |
+| 추가 평가 [이전](results/fresh-prior.json) · [1차](results/fresh-interim.json) · [최종](results/fresh-reviewed.json) | 최종 판독 규칙 고정 후 다른 항목명·질문·상품 240건으로 생성. 세 버전이 같은 파일 사용 |
+| [fresh-guided.json](results/fresh-guided.json) | 추가 평가 240건의 검색 자료·질문·모델·상한을 유지하고 SDK의 선택 문구로 다시 생성한 결과 |
 
 ## 동일 요청 비교의 기준
 
@@ -90,3 +100,101 @@ uv pip check --python $apps
 3. [두 번째 실험](card_qualification.py)은 다른 상품·질문과 새 모델 응답을 사용한다. 앱이 모델 호출 전부터 안내 카드에 필드와 단위를 표시한다. 정수 또는 일치하는 단위가 붙은 수치만 카드에 반영한다. 미완료·다른 형식은 빈 결과로 보류한다. 앱의 사전 표시 계약이며 일반 문장에서 누락된 단위를 자동으로 채우지 않는다.
 
 원문을 포함하는 `.jsonl`은 연구용 로컬 파일로만 보관한다. 생성 오류를 임의로 제외하거나 두 실험의 정밀도·재현율을 합산하지 않는다. 실제 가입자나 고객에게 받은 답변은 0건이다.
+
+### 단위 누락 분석과 대응 시험
+
+[분석과 적용 방법](../../docs/implementation/KOREAN_UNIT_REVIEW.md)에 업무 판정, 숫자만 대조한 정보, 추가 호출을 구분했다. 기기 안에서만 실행한다. `$repos`, `$apps`, `$python`과 모델 환경 변수는 위 준비 단계를 사용한다. 새 요청에는 별도 파일을 쓰고, 이전 `raw.jsonl`은 보존한다. 실험용 앱 환경에서 SDK 모듈을 읽을 수 있게 한다.
+
+~~~powershell
+uv pip install --python $apps --only-binary :all: jsonschema==4.26.0 cryptography==50.0.2
+$env:PYTHONPATH = (Resolve-Path src).Path
+$work = (Resolve-Path .cache/qualification).Path
+& $apps -X utf8 -m experiments.release_qualification.unit_prompt check "$work/units.jsonl" --upstream $repos
+& $apps -X utf8 -m experiments.release_qualification.unit_prompt generate "$work/units.jsonl" --upstream $repos
+& $python -X utf8 -m experiments.release_qualification.unit_review "$work/raw.jsonl" --intervention "$work/units.jsonl"
+& $apps -X utf8 -m experiments.release_qualification.prompt_controls generate "$work/control" --upstream $repos
+& $python -X utf8 -m experiments.release_qualification.prompt_controls grade "$work/control" --original "$work/raw.jsonl" --intervention "$work/units.jsonl"
+& $apps -X utf8 -m experiments.release_qualification.particles generate "$work/particles.jsonl" --upstream $repos
+& $python -X utf8 -m experiments.release_qualification.particles grade "$work/particles.jsonl" --original "$work/raw.jsonl" --repeat "$work/control-repeat.jsonl"
+& $apps -X utf8 -m experiments.release_qualification.repeated_unit generate "$work/repeated"
+& $python -X utf8 -m experiments.release_qualification.repeated_unit grade "$work/repeated" --original "$work/units.jsonl"
+~~~
+
+1. [같은 요청의 새 생성](unit_prompt.py)은 1,008건의 검색 경로·선택 행·질문·빌드·의도적 표시 변경을 유지한다. 시스템 지시만 바꾼다. 제한 디코딩, 출력 보정, 답변 내용에 따른 재호출은 없다. [원래 판독기](field_qualification.py)의 `--include-quantity` 기준을 유지하고 [추가 검산](unit_review.py)에서 원답·최종 형식과 SDK 집계를 각 기록과 대조한다.
+2. [문구 대조군](prompt_controls.py)은 검색 3종 × 빌드 2종 × 질문 형식 4종 × 원래 결함 그룹 3종에서 각 2건을 출력과 관계없이 고른다. 144개 입력마다 기존 지시 반복, 쉼표 금지 문장만 제거, 끝에 단위 사용 문장만 추가를 실제로 생성한다. 기존·개선 응답은 해당 144건을 다시 읽는다. 추가 호출 432회는 원답의 형태를 분석하며 최종 답변 수에 더하지 않는다.
+3. [새 상품과 자연어 질문](natural_units.py)에서는 5개 단위와 16가지 질문 형태를 각 검색 경로에 균형 있게 배치했다. 480건 중 앞 240건은 개발용, 뒤 240건은 다른 문구와 상품으로 구성된 평가용이다. 별도 `--neutral`은 평가용 240건에서 형식·단위·길이를 요청하는 문장을 없앤다. 둘 다 모델 출력을 가공하지 않는다. 출력 길이 상한은 다른 실험과 같은 28토큰이다. 독립된 정규식이 읽을 수 없는 응답은 정오 집계에서 제외하되 전체 분모, 보류 및 판독기 밖의 경보 수에 남긴다. 독립된 사람이 라벨을 단 자료는 없다.
+4. `--neutral`의 일부 응답을 본 뒤 인사말과 따옴표 처리를 보완했다. [추가 검산](conversation.py)의 `replay`는 처음 지정한 단순 판독기의 결과와 그 밖의 인사말·따옴표·강조 표시를 별도로 센다. 이 파일로 개발한 기능에 대한 새 평가에서는 상품·항목명·질문 조합을 다시 바꿔 `8e12868` 이후 240건을 생성했다. 시스템 지시는 `--neutral`과 같고 출력 한도는 96토큰이다. `v1`의 120건만 자료가 오래되었다. `v2`의 120건은 다른 상품이라 수정 전후 쌍으로 세지 않는다.
+5. [출력 길이 확인](response_limits.py)은 원본 파일의 모든 요청과 출처·모델 원답·표시가 일치하는지 확인하고, 생성이 끝나지 않았던 요청만 원래 순서로 뽑는다. 각 상한에서 한 번씩 생성해 실제 종료 이유·출력 토큰과 응답 앞부분의 일치를 다시 확인한다. 성공할 때까지 반복하지 않는다. 원본 판정에도 반영하지 않는다.
+6. `conversation --guided`는 `Fresh`의 240개 입력에 대한 추가 호출이다. 실제 앱이 `Field.unit_instruction_for`로 검색한 단일 행의 항목과 단위를 확인한 다음, 그 문구만 기존 자료 앞에 붙인다. 기준표의 정답은 모델에 보내지 않는다. 답변 후처리가 없으며 `Fresh`와 같은 별도 정규식으로 라벨을 붙인다. `v1`의 의도적인 이전 값도 그대로 보낸다. 이 실험의 단위별 건수는 각 48건이다.
+7. [조사 대조군](particles.py)은 ‘신청 수량’과 ‘반품 기한’ 뒤에 조사를 잘못 붙였던 세 질문 형태를 사용한다. 기존 144건 중 해당하는 72건을 전부 선택했다. ‘는·를·가’를 ‘은·을·이’로 각각 바꿨다. 모델 지시와 검색 결과 등 조건은 그대로다. 최초 응답과 기존 지시 반복 응답은 다시 호출하지 않고 보관한 기록으로 비교한다.
+8. [중복 단위 확인](repeated_unit.py)은 전체 재생성 후 별도로 골랐다. SQLite 자료에서 모델에 전달된 반품 기한이 20일인 12행을 모두 사용했다. 두 빌드에서 같은 질문과 자료를 쓰므로 고유한 모델 입력은 6개다. 새 문구 반복·조사 교정·기존 문구 뒤에 단위 명시의 세 조건으로 각각 12회 더 호출한다. 최초 집계에는 반영하지 않는다.
+
+~~~powershell
+& $apps -X utf8 -m experiments.release_qualification.natural_units check "$work/sentences.jsonl" --upstream $repos
+& $apps -X utf8 -m experiments.release_qualification.natural_units generate "$work/sentences.jsonl" --upstream $repos --development-only
+& $apps -X utf8 -m experiments.release_qualification.natural_units generate "$work/sentences.jsonl" --upstream $repos
+& $apps -X utf8 -m experiments.release_qualification.natural_units generate "$work/neutral.jsonl" --upstream $repos --neutral
+& $apps -X utf8 -m experiments.release_qualification.response_limits generate "$work/probe" --original "$work/neutral.jsonl" --upstream $repos
+& $apps -X utf8 -m experiments.release_qualification.conversation check "$work/fresh.jsonl" --upstream $repos
+& $apps -X utf8 -m experiments.release_qualification.conversation generate "$work/fresh.jsonl" --upstream $repos
+& $apps -X utf8 -m experiments.release_qualification.conversation generate "$work/guided.jsonl" --upstream $repos --guided
+
+$prior = New-Item -ItemType Directory -Path (Join-Path $work ('prior-' + [guid]::NewGuid().ToString('N')))
+git archive --format=tar -o "$prior/source.tar" 65691092b1e212cc024a0471e6729de82d1be733 src/redrag
+tar -xf "$prior/source.tar" -C $prior
+$interim = New-Item -ItemType Directory -Path (Join-Path $work ('interim-' + [guid]::NewGuid().ToString('N')))
+git archive --format=tar -o "$interim/source.tar" 46fe507474bc2491cd6cf056457541a6f2e0cddc src/redrag
+tar -xf "$interim/source.tar" -C $interim
+$current = (Resolve-Path src).Path
+try {
+  foreach ($root in @("$prior/src", "$interim/src", $current)) {
+    $env:PYTHONPATH = $root
+    & $python -X utf8 -m experiments.release_qualification.natural_units grade "$work/sentences.jsonl"
+    & $python -X utf8 -m experiments.release_qualification.natural_units grade "$work/neutral.jsonl" --neutral
+    & $python -X utf8 -m experiments.release_qualification.conversation grade "$work/fresh.jsonl"
+  }
+} finally {
+  $env:PYTHONPATH = $current
+}
+& $python -X utf8 -m experiments.release_qualification.conversation replay "$work/neutral.jsonl"
+& $python -X utf8 -m experiments.release_qualification.conversation grade "$work/guided.jsonl" --guided
+& $python -X utf8 -m experiments.release_qualification.response_limits grade "$work/probe" --original "$work/neutral.jsonl"
+~~~
+
+`grammar`가 차례대로 `korean-fields-3`, `korean-fields-4`, `korean-fields-5`인지, 같은 실험에서 `corpus`와 `manifest`가 같은지 확인한다. [검산 코드](verify_units.py)는 세 판독기가 같은 답변을 읽었는지와 경로·단위·개발 및 평가 그룹별 분모를 대조한다. `compared`는 대조를 끝낸 수, `held`는 미완료를 포함한 나머지, `unlabeled`는 별도 판독기가 라벨을 부여하지 못한 수다. `unlabeled_compared`가 있으면 해당 건은 대조를 끝냈더라도 정오 통계에 넣지 않는다. `tp`·`tn`·`fp`·`fn`은 문장 시험에서 라벨과 대조 결과가 모두 있는 사례만 센다. 새 모델 생성은 온도가 0이어도 원문과 실행 시간이 달라질 수 있다. 여러 생성 작업이 한 로컬 모델을 공유했으므로 `seconds`에는 대기 시간이 포함된다. 처리량 비교용 수치로 사용하지 않는다.
+
+### 고정한 판독기와 실제 설치본 대조
+
+중복 단위 진단을 더한 뒤 업무 대조 건수에 변화가 없는지 따로 확인한다. 앞의 두 버전과 같은 방식으로 `8e12868a6b76c044c06b183be549472110be477e`의 `src/redrag`를 새 폴더에 풀어 `PYTHONPATH`에 지정한다. 이 시점의 `korean-fields-5`에서 `unit_prompt grade`와 문장 시험의 `grade`를 실행한다. 최신 `unit_review`의 `intervention.score`, 문장 시험의 최신 `grade`와 각각 대조한다. 이전 버전에서는 최신 진단용 모듈을 불러오지 않는다.
+
+로컬 프로젝트에서 내려받아 확인한 SDK wheel을 `$wheel`에 지정하면 새 폴더에 해당 패키지만 설치해 같은 시험을 실행할 수 있다. 아래 검산은 기존 가상환경의 라이브러리를 사용한다. 이전의 원본 파일과 새로 생성한 파일을 구분하고 같은 파일에 대해서만 결과가 동일한지 확인한다.
+
+~~~powershell
+$target = Join-Path $work ('wheel-' + [guid]::NewGuid().ToString('N'))
+uv pip install --offline --no-deps --python $python --target $target $wheel
+if ($LASTEXITCODE) { throw 'SDK 설치 실패' }
+$savedPath = $env:PYTHONPATH
+try {
+  $env:PYTHONPATH = $target
+  & $python -c "import os, pathlib, redrag; assert pathlib.Path(redrag.__file__).resolve().is_relative_to(pathlib.Path(os.environ['PYTHONPATH']).resolve())"
+  if ($LASTEXITCODE) { throw '설치한 SDK 경로를 확인하세요' }
+  & $python -X utf8 -m experiments.release_qualification.unit_review "$work/raw.jsonl" --intervention "$work/units.jsonl"
+  & $python -X utf8 -m experiments.release_qualification.natural_units grade "$work/sentences.jsonl"
+  & $python -X utf8 -m experiments.release_qualification.natural_units grade "$work/neutral.jsonl" --neutral
+  & $python -X utf8 -m experiments.release_qualification.conversation grade "$work/fresh.jsonl"
+  & $python -X utf8 -m experiments.release_qualification.conversation grade "$work/guided.jsonl" --guided
+} finally {
+  $env:PYTHONPATH = $savedPath
+}
+~~~
+
+### 설치한 앱과 HTTPS 확인
+
+일회용 로컬 테스트 DB를 지정한 상태에서 다음 두 경로를 따로 실행한다. 두 명령은 새 웹 계정과 프로젝트를 만들고 내려받은 SDK를 격리 설치한다. 기본 명령은 외부 모델이 필요 없다. 같은 시나리오에서 실제 로컬 모델과 현재 커밋의 Docker 이미지를 쓰려면 `--local --image`를 덧붙인다. Edge 및 Playwright가 있으면 `--browser .cache/qualification/views`로 세 화면 폭을 검사한다.
+
+~~~powershell
+& $python -X utf8 -m tests.acceptance.answer_units_https
+& $python -X utf8 -m tests.acceptance.answer_units_https --display
+~~~
+
+첫 시나리오에서는 모델 지시를 변경해 조건 차이로 비교를 보류한다. `--display`에서는 모델 지시를 유지하고 단위를 지우던 앱의 표시 부분만 고친다. 매번 관측한 단위만 숫자와 띄어 표시해 정상 기능 확인 문구가 한 토큰으로 분리되도록 했다. 기존 표시 누락을 단위가 명시된 업무 오류의 해결로 바꾸지 않는지, 승인 기준과의 실제 차이·권한 결과·예전 기록이 유지되는지 확인한다.

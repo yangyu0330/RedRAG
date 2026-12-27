@@ -22,9 +22,13 @@ JUnit은 계획한 사례마다 testcase를 생성하고 정책 FAIL은 failure,
 
 ## 수정 재검사
 
+선택형 [한국어 수치 검토](KOREAN_UNIT_REVIEW.md)는 JSON의 `observations.answer_review.fields.unit_review`와 JUnit 속성에 단위 상태를 남긴다. `answer_review_missing_units`와 `answer_review_unexpected_units`는 최종 응답, `answer_review_model_missing_units`와 `answer_review_model_unexpected_units`는 모델 원답을 센다. `answer_review_numeric_checks`는 단위가 빠진 최종 응답 중 숫자만 대조한 건수, `answer_review_numeric_differences`는 그중 승인 기준과 숫자가 다른 건수다. 두 값은 업무 오류나 권한 위반 건수에 더하지 않는다. 단위 미관측과 0건을 구별하려면 검토 범위와 `held`도 함께 확인한다.
+
 F3/F5/F6의 재검사와 CI launch는 기존 계획·정책·계정·자료/문서 버전·질문·fixture·관측 profile·판정기·모델/검색/캐시 조건을 복제하고 의도한 앱 버전만 바꾼다. 새로운 sequence/operation과 attempt/request/session/trace/nonce가 발급된다. 원래 미확정 질의는 자동 재전송하지 않는다. 과거 증거를 새 요청에 제출하는 공개 경로는 없다.
 
 비교는 사례·계정·규칙·문서/버전·행동·경계·원천을 먼저 맞춘다. 동일 의미의 위반이 다른 호출 순번에 남으면 재현된 위반으로 보존한다. 금지 모델 사용의 부재를 수정 근거로 삼을 때는 같은 profile의 단일 모델 호출 대응과 완전한 관측을 요구한다. 여러 호출의 안정된 대응을 입증하지 못하면 그 범위는 비교 불가다. 정상 대조·필수 사례·실행·복구 실패, 정책/자료/계정/관측/캐시/판정기 변경, 미도달·다른 초기 상태, 요청/시도/nonce/operation/증거 지문 재사용은 별도 사유다. 조건이 맞는 새 1회 실행에서만 해당 규칙에 `not_reproduced_in_these_conditions`와 실행 수 1을 표시한다. 일반 안전성·모든 의미적 유출의 부재나 영구 해결 선언이 아니다.
+
+추가로 `answer_review_display_unit_losses`와 `answer_review_display_unit_additions`는 모델 원답과 표시 단계 사이의 단위 손실·추가를 센다. `answer_review_numeric_input_matches`와 `answer_review_numeric_version_checks`는 수치가 입력과 같은 건과 문서 버전 점검을 권장하는 건이다. [SDK 집계와 정확한 조건](KOREAN_UNIT_REVIEW.md#여러-요청을-한-번에-집계하기)을 참고한다.
 
 ## 로컬 CI 사용
 

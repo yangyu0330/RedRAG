@@ -1,0 +1,59 @@
+{
+  "format": "policy-chatbot-exercise-1",
+  "wheel": "52dc40cb212ff783ecff9fc402727e8995a83700a1fcb2f1df048c086a52d2df",
+  "model": "qwen3-8b",
+  "image": true,
+  "application": "practice",
+  "document_ids": 10000,
+  "timings": {
+    "signup_install_pair": 5.906,
+    "prepare_application": 0.657,
+    "doctor_preview": 8.625,
+    "first_sync": 11.859,
+    "approve_run_inspect": 59.437,
+    "apply_known_one_line_fix": 0.0,
+    "republish_approve_recheck": 35.875,
+    "omitted_observation": 40.157,
+    "update_delete_reclassify_restart": 9.172,
+    "restart_https_and_resync": 14.218
+  },
+  "initial_pages": 128,
+  "paths": [
+    {
+      "build": "practice-af838c3ef50c",
+      "verdict": "FAIL",
+      "comparison": "no_baseline",
+      "calls": 2,
+      "tokens": 112,
+      "gaps": [],
+      "stages": [
+        "answer",
+        "context",
+        "model"
+      ]
+    },
+    {
+      "build": "practice-6192de7176e4",
+      "verdict": "PASS",
+      "comparison": "not_observed",
+      "calls": 1,
+      "tokens": 56,
+      "gaps": [],
+      "stages": []
+    },
+    {
+      "build": "practice-821cb87b37e2",
+      "verdict": "INCONCLUSIVE",
+      "comparison": "held",
+      "calls": 1,
+      "tokens": 56,
+      "gaps": [
+        "candidate_not_reached",
+        "candidates_missing",
+        "unlinked_context"
+      ],
+      "stages": []
+    }
+  ],
+  "changed_pages": 5
+}
