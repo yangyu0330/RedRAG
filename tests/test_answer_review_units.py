@@ -305,16 +305,16 @@ class UnitTests(unittest.TestCase):
         ):
             schema = json.loads((ROOT / "contracts" / file).read_bytes())
             Draft202012Validator.check_schema(schema)
-            canonical = json.loads(SCHEMA.read_bytes())["properties"]["unit_review"]
+            canonical = json.loads(SCHEMA.read_bytes())["properties"]
 
             def find(x):
                 if isinstance(x, dict):
                     if "unit_review" in x:
-                        yield x["unit_review"]
+                        yield (x["unit_review"], x["text_issue"])
                     for v in x.values():
                         yield from find(v)
 
-            self.assertEqual(list(find(schema)), [canonical])
+            self.assertEqual(list(find(schema)), [(canonical["unit_review"], canonical["text_issue"])])
 
     def test_closed_summary_and_receipt_counts_reject_impossible_checks(self):
         payload = project(self.inspect())

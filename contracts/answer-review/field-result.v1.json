@@ -16,6 +16,7 @@
     "gaps": {"$ref": "#/$defs/count"},
     "refusals": {"$ref": "#/$defs/count"},
     "clarifications": {"$ref": "#/$defs/count"},
+    "text_issue": {"enum": ["extra_text", "different_code", "unapproved_limit"]},
     "unit_review": {
       "type": "object", "additionalProperties": false,
       "required": ["final", "model", "reason", "business", "input", "model_to_final", "source"],

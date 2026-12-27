@@ -7,7 +7,7 @@ The caller must still verify the request, field, value, unit and entity.
 import re
 
 CODE = re.compile(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9._-]{2,64}")
-_GREETING = re.compile(r"(?:물론입니다[.!]|안녕하세요[.!,])[ \t]+")
+_GREETING = re.compile(r"(?:물론입니다[.!]|안녕하세요[.!,]|네,|예,)[ \t]+")
 _THANKS = re.compile(r"(?<=[.!])[ \t]+(?:(?:확인|문의)해 주셔서 )?감사합니다[.!]$")
 _TITLE = re.compile(
     r"(?:아래는|다음은) (?:(?:해당|이) (?:상품|제품|물품)의 )?"

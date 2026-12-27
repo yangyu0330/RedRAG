@@ -230,7 +230,13 @@ def _next_review(fields):
     else:
         if not fields["question_covered"]:
             steps.append("질문에 쓴 항목명과 단위를 설정의 열 이름·별칭과 대조하세요.")
-        if fields["gaps"]:
+        if issue := fields.get("text_issue"):
+            steps.append({
+                "extra_text": "첫 문장에는 항목과 단위가 있습니다. 뒤의 설명이 조건이나 예외를 추가하는지 확인하세요. 첫 문장만으로 값을 판정하지 않았습니다.",
+                "different_code": "답변 앞의 식별 코드가 등록한 코드와 다릅니다. 실제 요청 대상과 코드 변환 과정을 대조하세요.",
+                "unapproved_limit": "답변의 최대·최소 표현이 등록한 열의 의미와 맞지 않습니다. 업무 자료가 상한 또는 하한을 정하는지 확인하세요.",
+            }[issue])
+        elif fields["gaps"]:
             steps.append("등록한 상품 코드와 단위가 유지됐는지, 추가 조건이나 예외가 있는지 원문에서 확인하세요.")
         slots = [claim["slot"] for claim in fields["claims"]]
         if len(set(slots)) < len(slots):

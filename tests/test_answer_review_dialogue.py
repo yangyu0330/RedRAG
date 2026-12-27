@@ -147,6 +147,69 @@ class DialogueTests(unittest.TestCase):
         self.assertEqual(partial.findings[0].actual_input, "incomplete_input")
         self.assertIsNone(FIELDS[0].unit_instruction_for(explicit, entity=RUN.entity))
 
+    def test_short_acknowledgement_requires_a_whole_labeled_non_confirmation_reply(self):
+        for lead in ("네, ", "예, "):
+            text = lead + "배송비는 2,000원입니다."
+            report = self.inspect(text, "배송비 확인 부탁해요.")
+            self.assertEqual(report.execution, "compared")
+            (finding,) = report.findings
+            self.assertEqual(finding.business, "contradicted")
+            self.assertEqual(text[finding.claim.start : finding.claim.end], text[len(lead) :])
+            for reply, question in (
+                (lead + "3000원", ASK),
+                (lead + "맞습니다.", ASK),
+                (text, "배송비는 3000원인가요?"),
+                (text, "배송비와 반품 기한은?"),
+                (text + " 회원만 해당합니다.", ASK),
+                (lead + "다른 상품의 배송비는 3000원", ASK),
+            ):
+                self.assertEqual(self.inspect(reply, question).execution, "partial", reply)
+
+    def test_text_diagnostics_are_closed_codes_and_never_remedy_abstentions(self):
+        run = replace(RUN, entity="AB572")
+        q = "AB572의 배송비는?"
+        for text, code, shown in (
+            ("AB572의 배송비는 800원입니다. 이용 조건이 달라질 수 있습니다.", "extra_text", "뒤의 설명"),
+            ("AB571의 배송비는 800원입니다.", "different_code", "식별 코드"),
+            ("네, AB572의 배송비는 최대 800원입니다.", "unapproved_limit", "최대·최소"),
+        ):
+            stage = replace(STAGES, run=run, generated=text)
+            reply = Answer(run, q, text, stage)
+            result = self.reviewer.review(reply)
+            self.assertEqual(result.execution, "partial")
+            self.assertIsNone(result.unit_review)
+            self.assertFalse(result.findings)
+            self.assertEqual(result.text_issue, code)
+            payload = project(result)
+            self.assertEqual(payload["text_issue"], code)
+            markup = _fields({"fields": payload}, {}, lambda *_: "")
+            self.assertIn(shown, markup)
+            for item in ("AB572", "AB571", "800원"):
+                self.assertNotIn(item, markup + json.dumps(payload, ensure_ascii=False))
+            for patch in (
+                {"text_issue": text},
+                {"execution": "compared"},
+                {"question_covered": False},
+                {"refusals": 1},
+                {"clarifications": 1},
+                {"unanswered": []},
+                {"gaps": 0},
+            ):
+                self.assertFalse(valid({**payload, **patch}, len(FIELDS)))
+            self.assertNotIn("text_issue", project(self.reviewer.review(replace(reply, state="partial"))))
+            self.assertNotIn(
+                "text_issue", project(self.reviewer.review(replace(reply, question="회원 " + q)))
+            )
+        for ordinary in (
+            "배송비: 3000원",
+            "배송비: 2000",
+            "모르겠습니다.",
+            "배송비: 3000원. 추가 문장입니다.",
+        ):
+            payload = project(self.inspect(ordinary))
+            self.assertNotIn("text_issue", payload)
+            self.assertFalse(valid({**payload, "text_issue": "extra_text"}, len(FIELDS)))
+
     def test_named_limits_are_explicit_per_column_and_always_exact(self):
         limits = (
             Field("fee", "포인트 한도", "items", bound="maximum"),

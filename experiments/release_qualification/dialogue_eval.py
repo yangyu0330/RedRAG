@@ -21,6 +21,9 @@ SERIES = {
     "second_model": ("dialogue-qwen25-fresh", "fresh", "redrag-qwen25"),
     "new_questions": ("dialogue-qwen3-more", "more", "redrag-qwen3"),
     "both_new": ("dialogue-qwen25-more", "more", "redrag-qwen25"),
+    "support_small": ("dialogue-qwen25-support", "support", "redrag-qwen25"),
+    "support_large": ("dialogue-qwen3-support", "support", "redrag-qwen3"),
+    "guided_small": ("dialogue-qwen25-guided", "guided", "redrag-qwen25"),
 }
 
 
@@ -93,7 +96,7 @@ def literal(sku, column, answer, complete):
     if len(lines) != 1:
         return None
     line = lines[0].removeprefix("- ")
-    for prefix in ("안녕하세요, ", "물론입니다. ", "안녕하세요! ", "안녕하세요. "):
+    for prefix in ("안녕하세요, ", "물론입니다. ", "안녕하세요! ", "안녕하세요. ", "네, ", "예, "):
         if line.startswith(prefix):
             line = line[len(prefix) :]
             break
@@ -154,20 +157,26 @@ def evaluate(name, directory):
     return {"summary": result, "outcomes": ordered}
 
 
-def compare(left, right):
+def compare(left, interim, right):
     """Check the same unedited records, including every abstention and partial alert."""
-    old, new = left["summary"], right["summary"]
-    for key in set(old) | set(new):
+    old, middle, new = left["summary"], interim["summary"], right["summary"]
+    assert [old["grammar"], middle["grammar"], new["grammar"]] == [
+        "korean-fields-5",
+        "korean-fields-6",
+        "korean-fields-7",
+    ]
+    for key in set(old) | set(new) | set(middle):
         if key not in {"grammar", "counts"}:
-            assert old[key] == new[key]
+            assert old[key] == middle[key] == new[key]
     pairs = Counter()
-    for (a, b), (c, d) in zip(left["outcomes"], right["outcomes"], strict=True):
-        assert a == c
-        pairs[(a, b, d)] += 1
+    for (a, b), (e, f), (c, d) in zip(left["outcomes"], interim["outcomes"], right["outcomes"], strict=True):
+        assert a == e == c
+        pairs[(a, b, f, d)] += 1
     assert sum(pairs.values()) == new["counts"]["all"]["total"]
     return {
         **{k: v for k, v in old.items() if k not in ("grammar", "counts")},
         "before": {"grammar": old["grammar"], "counts": old["counts"]},
+        "interim": {"grammar": middle["grammar"], "counts": middle["counts"]},
         "after": {"grammar": new["grammar"], "counts": new["counts"]},
         "pairs": [[*case, number] for case, number in sorted(pairs.items())],
     }
@@ -193,7 +202,7 @@ def main():
         else:
             runs = [
                 json.loads((args.cache / (revision + "-" + name + ".json")).read_text(encoding="utf8"))
-                for revision in ("korean-fields-5", "korean-fields-6")
+                for revision in ("korean-fields-5", "korean-fields-6", "korean-fields-7")
             ]
             output[name] = compare(*runs)
             print(name, output[name]["pairs"])

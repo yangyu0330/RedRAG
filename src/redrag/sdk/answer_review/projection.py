@@ -24,6 +24,8 @@ def _field_payload(report):
                         for i, f in enumerate(report.findings, 1)])
     if report.unit_review is not None:
         body["unit_review"] = report.unit_review.codes()
+    if report.text_issue is not None:
+        body["text_issue"] = report.text_issue
     return body
 
 

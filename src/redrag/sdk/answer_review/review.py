@@ -130,6 +130,7 @@ class Report:
     findings: tuple[Finding, ...]
     _snapshot: object
     unit_review: UnitReview | None = None
+    text_issue: str | None = None
 
     def counts(self):
         """Bounded aggregate for local display. No free text, metadata, aliases or values."""
@@ -312,8 +313,12 @@ class Reviewer:
                    or state != "linked" or any("source_binding" in f.inspect or f.reference.state != "resolved"
                        or f.actual_input not in ("supported", "contradicted") for f in findings))
         units = inspect_units(self.grammar, self.book, answer, question, final, state, sources)
+        issue = None
+        if (covered and len(requested) == 1 and not findings and not units and final.gaps
+                and not final.refusals and not final.clarifications):
+            issue = self.grammar.text_issue(answer.final, question, run.entity)
         return Report(*base, "partial" if partial else "compared", state, covered, requested, missing,
-                      final.gaps, final.refusals, final.clarifications, tuple(findings), snapshot, units)
+                      final.gaps, final.refusals, final.clarifications, tuple(findings), snapshot, units, issue)
 
     def compare(self, before, after):
         """Compare only changed builds over a single still-approved in-memory snapshot."""

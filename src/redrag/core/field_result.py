@@ -143,6 +143,10 @@ def valid(body, field_count):
         return False
     if "unit_review" in body and not _unit_review(body):
         return False
+    if "text_issue" in body and (
+            state != "partial" or rows or not body["question_covered"] or len(asked) != 1
+            or "unit_review" in body or body["refusals"] or body["clarifications"] or not body["gaps"]):
+        return False
     if state in ("not_reviewed", "budget_exceeded"):
         return not rows and not sum(other) and not body["unanswered"]
     if body["unanswered"] != [slot for slot in asked if slot not in slots]:

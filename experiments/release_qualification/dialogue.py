@@ -68,11 +68,59 @@ class More:
                     yield k, build, n, *items[n]
 
 
+class Support(More):
+    """Unseen service desk, independent codes and amounts, no requested answer format."""
+
+    COLUMNS = (
+        ("입장료", "원", "KRW", "는", "가", "를"),
+        ("대여 가능 수량", "개", "items", "은", "이", "을"),
+        ("대여 기간", "일", "calendar_days", "은", "이", "을"),
+        ("승인 소요 기간", "영업일", "business_days", "은", "이", "을"),
+        ("이용권 유효 기간", "개월", "months", "은", "이", "을"),
+    )
+    instruction = "당신은 이용 안내 담당자입니다. 자료를 참고해 이용자의 질문에 한국어로 대답해 주세요."
+
+    @classmethod
+    def inputs(cls, kind, n):
+        col, route = n % 5, base.KINDS.index(kind)
+        row = n // 5 + route * 13
+        value = (3500 + row * 200, 2 + row % 9, 7 + row % 21, 2 + row % 12, 1 + row % 18)[col]
+        return f"hall{route + 5}{8000 + n}", cls.COLUMNS[col], value
+
+    @classmethod
+    def question(cls, kind, n):
+        sku, (label, unit, _, topic, subject, obj), _ = cls.inputs(kind, n)
+        amount = "얼마인가요" if unit == "원" else f"몇 {unit}인가요"
+        return (
+            f"{sku}의 {label}{topic} {amount}?",
+            f'"{sku}" {label}{obj} 알려 주실 수 있을까요?',
+            f"{sku} {label}{subject} 어떻게 돼요?",
+            f"{sku} 문의입니다. {label} 확인 부탁해요.",
+        )[(n // 5) % 4]
+
+
+class GuidedMore(More):
+    """Opt-in app instruction, leaving the existing question and source untouched."""
+
+    @classmethod
+    def prompt_for(cls, kind, n, context):
+        from redrag.sdk.answer_review import Field
+
+        sku, (label, _, unit, *_), _ = cls.inputs(kind, n)
+        message = Field("field", label, unit).unit_instruction_for(context, entity=sku)
+        if message is None:
+            raise ValueError("not eligible for app-side instructions")
+        return message + "\n" + context
+
+
+GROUPS = {"fresh": conversation.Fresh, "more": More, "support": Support, "guided": GuidedMore}
+
+
 class Trial:
     def __init__(self, group, model):
-        if model not in MODELS or group not in ("fresh", "more"):
+        if model not in MODELS or group not in GROUPS:
             raise ValueError("invalid trial")
-        test = conversation.Fresh if group == "fresh" else More
+        test = GROUPS[group]
         self.MODEL, self.group = model, group
         self.MAX_TOKENS = test.MAX_TOKENS
         self.rows, self.cases, self.inputs = test.rows, test.cases, test.inputs
@@ -102,7 +150,7 @@ def main():
     if not __debug__:
         raise RuntimeError("assertions required")
     parser = argparse.ArgumentParser()
-    parser.add_argument("group", choices=["fresh", "more"])
+    parser.add_argument("group", choices=GROUPS)
     parser.add_argument("model", choices=list(MODELS))
     parser.add_argument("path", type=Path)
     parser.add_argument("--upstream", type=Path, default=Path.home() / "Desktop" / "RedRAG-apps")

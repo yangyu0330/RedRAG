@@ -11,8 +11,10 @@ from redrag.sdk.ledger import LocalError, identifier
 
 from . import presentation
 
-GRAMMAR_REVISION = "korean-fields-6"
+GRAMMAR_REVISION = "korean-fields-7"
 _LIMITS = {"maximum": "최대", "minimum": "최소"}
+_FIRST_LINE = re.compile(r"^([^\r\n]{1,512}?[.!])(?=\s+\S)")
+_WITH_ID = re.compile(r"([a-zA-Z0-9._-]{2,64})의?[ \t]+([^\n]+)")
 _UNITS = {
     "KRW": {"원": 1},
     "calendar_days": {"일": 1, "주": 7},
@@ -38,7 +40,7 @@ _TELL = r"알려[ \t]*(?:줘|주세요|(?:줄|주실)[ \t]*수[ \t]*(?:있나요
 _PARTICLE = r"(?:[ \t]*[은는이가을를])?[ \t]*"
 _QUESTION_END = (
     _PARTICLE + rf"(?:얼마(?:인가요|예요|죠)|궁금합니다|궁금해요|{_TELL}"
-    r"|어떻게[ \t]*(?:되나요|되죠|돼요)|확인(?:해[ \t]*주세요|[ \t]*부탁(?:합니다|드립니다|드려요)))?[.?]?"
+    r"|어떻게[ \t]*(?:되나요|되죠|돼요)|확인(?:해[ \t]*주세요|[ \t]*부탁(?:합니다|드립니다|드려요|해요)))?[.?]?"
 )
 _SIMPLE_UNITS = "|".join(sorted({u for values in _UNITS.values() for u in values}, key=lambda u: (-len(u), u)))
 _ASK_UNIT = re.compile(
@@ -185,7 +187,7 @@ class Grammar:
         prefix = named + value
         self._qualified = {
             bound: re.compile(named + word + r"[ \t]*" + value + _END)
-            for bound, word in _LIMITS.items() if bound in self._bounds.values()
+            for bound, word in _LIMITS.items()
         }
         self._cell = re.compile(rf"({labels})[ \t]*[,:=：][ \t]*" + value)
         self._declared = re.compile(prefix + _END)
@@ -331,7 +333,7 @@ class Grammar:
 
     def _field(self, text, start, *, joined=False):
         match = _emphasized(self._declared, text)
-        if not match and self._qualified:
+        if not match and "최" in text:
             # The registered value IS the exact limit. This is never a test of
             # whether some arbitrary quantity happens to be below or above it.
             for bound, pattern in self._qualified.items():
@@ -342,6 +344,35 @@ class Grammar:
         if not match or (joined and match.end(3) != len(match.string)):
             return None
         return self._parse(match, True, start, start + len(text), "field")
+
+    def text_issue(self, text, question, entity):
+        """Diagnostic for unclaimed text only. Never return a value, ID or Claim."""
+        if not entity or not (field := self.single_property(question)):
+            return None
+        clean = text.strip()
+        if first := _FIRST_LINE.match(clean):
+            lines, _ = presentation.frame(first[1], entity)
+            plain, _, _ = self._line(*lines[0], entity)
+            claim = self._field(plain, 0)
+            if claim and claim.field == field:
+                # An exception or correction can change the first sentence.
+                return "extra_text"
+        if len(clean) > 512:
+            return None
+        lines, heading = presentation.frame(clean, entity)
+        if len(lines) != 1 or not self._same_heading(heading, field):
+            return None
+        plain, _, _ = self._line(*lines[0], entity)
+        if match := _WITH_ID.fullmatch(plain):
+            if (presentation.CODE.fullmatch(entity) and presentation.CODE.fullmatch(match[1])
+                    and entity != match[1] and (claim := self._field(match[2], 0)) and claim.field == field):
+                return "different_code"
+        for kind, pattern in self._qualified.items():
+            match = _emphasized(pattern, plain)
+            if (match and self._name(match[1]) == field and self._bounds[field] != kind
+                    and self._parse(match, True, 0, len(plain), "field")):
+                return "unapproved_limit"
+        return None
 
     def _row(self, piece, start):
         """Read label/value cells left to right, so a thousands separator stays in its number."""

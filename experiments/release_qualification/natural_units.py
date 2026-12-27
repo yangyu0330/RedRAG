@@ -233,6 +233,8 @@ def grade_cases(path, workload, fmt, label, *, development=False, observe=None):
                         and report.findings[0].claim.value == value
                     )
                 if observe is not None:
+                    if issue := getattr(report, "text_issue", None):
+                        outcomes[issue] = 1
                     observe((kind, build, n), outcomes)
                 split = "development" if n // BATCH % 2 == 0 else "evaluation"
                 for name in ("all", kind, column[2], split):
