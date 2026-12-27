@@ -19,6 +19,7 @@ from redrag.core.evidence import SCOPE_KEYS, VERSION_KEYS
 
 REVISION = "source-receipt-1"
 _CAPABILITY = object()
+_CANONICAL = json.JSONEncoder(ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
 class ProvenanceError(ValueError):
@@ -27,7 +28,9 @@ class ProvenanceError(ValueError):
 
 
 def canonical(value) -> bytes:
-    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+    # Encoder options are immutable here. Each encode creates its own traversal
+    # state. Never cache the serialized payload, key or document text.
+    return _CANONICAL.encode(value).encode("ascii")
 
 
 def digest(value) -> str:

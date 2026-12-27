@@ -194,6 +194,8 @@ def overview(base, role, head, cases, runs, count, project):
             <pre>python -m redrag.sdk.suite redrag_integration:checks {project} preview</pre>{new}</section>""" + _history(
             base, runs
         )
+    from redrag.service.web_suite_sources import changes_note
+
     inv = head["summary"]
     rows = []
     for c in cases:
@@ -218,6 +220,7 @@ def overview(base, role, head, cases, runs, count, project):
     return f"""<section class="panel"><div class="section-heading"><h2>승인할 문서와 검사</h2>{new}</div>
        <p><a href="{base}/sources">문서·버전 {inv["documents"]:,}개</a> · 조각 {inv["fragments"]:,}개 ·
        그룹 {len(inv["groups"])}개 · 개정 <code>{head["revision"][:12]}</code></p>
+       {changes_note(base, inv)}
        {content}<p>앱에 등록한 항목만 검사합니다. 대기 중인 요청은 24시간 뒤 만료됩니다.</p>
        <a href="/suite-guide">기능별 연동 조건과 복구 절차</a></section>
        {_history(base, runs)}"""

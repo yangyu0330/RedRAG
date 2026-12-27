@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
+from contextlib import nullcontext
 from dataclasses import dataclass, field
+from hashlib import sha256
 from typing import Any
 
 from redrag.core.provenance import canonical, digest
@@ -14,6 +17,9 @@ MAX_GROUPS = 128
 MAX_DOCUMENTS = 40_000
 MAX_FRAGMENTS = 120_000
 MAX_PAGE = 180_000
+MAX_BATCH_PAGES = 12
+MAX_BATCH_BYTES = 240_000
+_HEX = re.compile("[0-9a-f]+")
 
 
 def require(condition, code="invalid_suite"):
@@ -27,7 +33,7 @@ def fields(value, names):
 
 
 def hex_id(value, length=64):
-    require(type(value) is str and len(value) == length and all(c in "0123456789abcdef" for c in value))
+    require(type(value) is str and len(value) == length and _HEX.fullmatch(value) is not None)
     return value
 
 
@@ -40,9 +46,16 @@ def pair(value):
     return tuple(map(identifier, value))
 
 
-def check_page(number, rows):
+def _encode_page(rows):
+    require(type(rows) is list and 0 < len(rows) <= 1800)
+    encoded = canonical(rows)
+    require(len(encoded) <= MAX_PAGE)
+    return encoded
+
+
+def inspect_page(number, rows):
     require(type(number) is int and 0 <= number < BUCKETS)
-    require(type(rows) is list and 0 < len(rows) <= 1800 and len(canonical(rows)) <= MAX_PAGE)
+    encoded = _encode_page(rows)
     groups, chunks, last = defaultdict(int), 0, None
     for row in rows:
         require(type(row) is list and len(row) == 4)
@@ -56,7 +69,11 @@ def check_page(number, rows):
             identifier(name)
             hex_id(token)
         chunks += len(parts)
-    return dict(groups), chunks
+    return dict(groups), chunks, sha256(encoded).hexdigest()
+
+
+def check_page(number, rows):
+    return inspect_page(number, rows)[:2]
 
 
 def check_manifest(manifest):
@@ -169,6 +186,7 @@ class Corpus:
                 row[2] == group and chunk not in row[3] and id(item.original) not in self._index,
                 "ambiguous_document",
             )
+            require(len(row[3]) < 1024)
             token = self._token(item)
             row[3][chunk] = token
             self._index[id(item.original)] = (item, token)
@@ -176,9 +194,14 @@ class Corpus:
         self.pages = {}
         for key in sorted(rows):
             self.pages.setdefault(str(bucket(key)), []).append(rows[key])
+        # Keys, aliases, uniqueness and chunk limits were checked while building
+        # the sorted pages. Encode once for both the size bound and commitment.
+        self._sizes = {}
+        self.manifest = {}
         for number, page in self.pages.items():
-            check_page(int(number), page)
-        self.manifest = {k: digest(v) for k, v in self.pages.items()}
+            encoded = _encode_page(page)
+            self._sizes[number] = len(encoded)
+            self.manifest[number] = sha256(encoded).hexdigest()
         self.revision = check_manifest(self.manifest)
         self.groups = tuple(sorted(groups))
         self.count = len(rows)
@@ -296,19 +319,51 @@ class Corpus:
     def sync(self, project):
         """Retry safely after a disconnect. Only an atomic finish changes the active revision."""
         self.verify()
-        status = project._request("inventory-status", {})
+        connection = getattr(project, "_inventory_connection", None)
+        with connection() if connection else nullcontext(project._request) as request:
+            return self._sync(request)
+
+    def _batches(self, missing):
+        # All row fields are ASCII aliases or hex strings. Allow extra space
+        # for the revision and the individual page envelopes.
+        pages, size = [], 128
+        for key in missing:
+            cost = self._sizes[key] + 32
+            if pages and (len(pages) == MAX_BATCH_PAGES or size + cost > MAX_BATCH_BYTES):
+                yield pages
+                pages, size = [], 128
+            pages.append({"number": int(key), "rows": self.pages[key]})
+            size += cost
+        if pages:
+            yield pages
+
+    def _sync(self, request):
+        status = request("inventory-status", {})
         base = status["revision"]
         if base == self.revision:
+            self.guard()
             return dict(self.preview(), pages_sent=0)
         body = {"base": base, "manifest": self.manifest}
-        missing = project._request("inventory-stage", body)["missing"]
-        for number in missing:
-            require(number in self.pages, "unexpected_page")
-            project._request(
-                "inventory-page",
-                {"revision": self.revision, "number": int(number), "rows": self.pages[number]},
-            )
+        stage = request("inventory-stage", body)
+        missing = stage.get("missing")
+        require(
+            type(missing) is list
+            and len(missing) <= len(self.pages)
+            and all(type(k) is str and k in self.pages for k in missing)
+            and len(set(missing)) == len(missing),
+            "unexpected_page",
+        )
+        if stage.get("page_batch") == "v1":
+            for pages in self._batches(missing):
+                reply = request("inventory-pages", {"revision": self.revision, "pages": pages})
+                require(reply.get("numbers") == [p["number"] for p in pages], "unexpected_page")
+        else:
+            for number in missing:
+                request(
+                    "inventory-page",
+                    {"revision": self.revision, "number": int(number), "rows": self.pages[number]},
+                )
         self.guard()
-        result = project._request("inventory-commit", {"revision": self.revision, "base": base})
+        result = request("inventory-commit", {"revision": self.revision, "base": base})
         require(result["revision"] == self.revision, "source_changed")
         return dict(self.preview(), pages_sent=len(missing))

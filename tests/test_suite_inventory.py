@@ -135,7 +135,14 @@ class InventoryTests(SuiteCase):
             self.post(self.base + "/delete", device=self.device, confirm="delete").status_code, 303
         )
         with self.store._connect() as db:
-            for table in ("suite_pages", "suite_inventory", "suite_cases", "suite_runs", "suite_alerts"):
+            for table in (
+                "suite_pages",
+                "suite_directory",
+                "suite_inventory",
+                "suite_cases",
+                "suite_runs",
+                "suite_alerts",
+            ):
                 self.assertEqual(
                     db.execute(
                         f"SELECT count(*) n FROM redrag.{table} WHERE project_id=%s", (self.project,)

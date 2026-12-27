@@ -36,6 +36,7 @@ class ErasureTests(SuiteCase):
                 "web_projects",
                 "guided_devices",
                 "suite_pages",
+                "suite_directory",
                 "suite_cases",
                 "suite_runs",
                 "suite_usage",

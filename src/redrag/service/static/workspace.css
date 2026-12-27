@@ -789,6 +789,35 @@ details > .sdk-start { margin-top: 1rem; }
 .suite-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr)); gap:.65rem; }
 .suite-stats div { padding:1rem; border-radius:.7rem; background:var(--raised); color:var(--secondary); font-size:.9rem; }
 .suite-stats strong { display:block; color:var(--ink); font-size:1.2rem; }
+.source-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.6rem; }
+.source-metrics > * {
+  padding:.8rem .9rem; border:1px solid var(--line); border-radius:.7rem; background:var(--raised);
+  font-size:.9rem; color:var(--secondary); word-break:keep-all;
+}
+.source-metrics a { color:var(--red-text); background:var(--surface); }
+.source-metrics a:hover, .source-browser tbody tr:hover { background:var(--raised); }
+.source-metrics strong { display:block; margin-top:.3rem; font-size:1.25rem; color:var(--ink); }
+.source-metrics, .source-pager, .source-browser td { font-variant-numeric:tabular-nums; }
+.source-detail { color:var(--secondary); font-size:.9rem; }
+.source-note { padding:.65rem .8rem; background:var(--raised); border-inline-start:3px solid var(--red); }
+.suite .source-filters > label { flex:1 1 9rem; }
+.suite .source-filters > a { padding:.6rem 0; }
+.source-pager { display:flex; flex-wrap:wrap; align-items:center; gap:1.15rem; font-size:.92rem; margin-top:1.25rem; }
+.source-pager strong { margin-right:auto; }
+.source-pager a { display:inline-block; padding:.32rem 0; }
+.source-change { display:inline-block; border-radius:.3rem; color:#075447; background:#dff5ee; padding:.12rem .4rem; font-weight:650; word-break:keep-all; }
+.source-browser td { overflow-wrap:anywhere; }
+.source-browser td:first-child { font-weight:600; }
+@media (max-width: 60rem) {
+  .source-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+}
+@media (max-width: 32rem) {
+  .source-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .source-metrics > * { padding:.68rem; font-size:.82rem; }
+  .source-metrics > div { grid-column:1 / -1; display:flex; align-items:baseline; justify-content:space-between; }
+  .source-metrics strong { font-size:1.12rem; }
+  .suite .source-filters > label { flex-basis:100%; }
+}
 @media (max-width: 47rem) {
   .sdk-steps { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items: start; }
   .sdk-steps li { flex-direction: column; text-align: center; font-size: .78rem; word-break: keep-all; }

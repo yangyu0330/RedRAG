@@ -20,6 +20,8 @@ import time
 
 from redrag.core.provenance import canonical
 
+_ALIAS = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}")
+
 
 class LocalError(ValueError):
     """Fixed error codes only. No source data or exception strings in the UI."""
@@ -27,13 +29,13 @@ class LocalError(ValueError):
 
 def identifier(value: str) -> str:
     # Local aliases, not email addresses, URLs, arbitrary metadata or secrets.
-    if type(value) is not str or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,63}", value):
+    if type(value) is not str or not _ALIAS.fullmatch(value):
         raise LocalError("invalid_alias")
     return value
 
 
 def fingerprint(key: bytes, purpose: str, value) -> str:
-    return hmac.new(key, purpose.encode("ascii") + b"\0" + canonical(value), "sha256").hexdigest()
+    return hmac.digest(key, purpose.encode("ascii") + b"\0" + canonical(value), "sha256").hex()
 
 
 def _home() -> Path:

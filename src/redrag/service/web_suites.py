@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -17,11 +18,11 @@ from redrag.service import suite_jobs as jobs
 from redrag.service import suite_permissions as grid
 from redrag.service import suite_store as store_api
 from redrag.service import suite_team as team
+from redrag.service import web_suite_sources as directory
 from redrag.service import web_suite_views as ui
 from redrag.service.store import StoreError
 from redrag.service.web_forms import read_form
 from redrag.service.web_layout import page
-from redrag.service.web_runs import show, table
 
 
 def public_report(run):
@@ -232,23 +233,34 @@ def checks(project):
         project: str,
         offset: int = Query(0, ge=0, le=40000),
         doc: str = Query("", max_length=64),
+        version: str = Query("", max_length=64),
+        category: str = Query("", max_length=64),
+        change: Literal["", "any", "added", "parts", "group", "both"] = "",
+        snapshot: str = Query("", max_length=64),
         user: str = Depends(require_user),
     ):
         with team.access(store, user, project) as (db, access):
-            rows = catalog.browse(db, access.ref, offset=offset, doc=doc)
-        from urllib.parse import quote
-
-        url = f"{ui.root(project)}/sources?doc={quote(doc, safe='')}&amp;offset="
-        move = f'<a href="{url}{max(0, offset - 50)}">이전</a> ' if offset else ""
-        move += f'<a href="{url}{offset + 50}">다음</a>' if len(rows) > 50 else ""
-        items = table(["문서", "버전", "그룹", "조각 수"], [[show(v) for v in r.values()] for r in rows[:50]])
+            head = catalog.inventory(db, access.ref)
+            summary = head["summary"] if head else {}
+            stamp = digest([head["revision"] if head else None, summary.get("directory_generation", 0)])
+            refreshed = bool(snapshot and stamp != snapshot)
+            if refreshed:
+                offset = 0
+            filters = {
+                "offset": offset,
+                "doc": doc,
+                "version": version,
+                "category": category,
+                "change": change,
+            }
+            rows, total = catalog.browse(db, access.ref, summary, **filters)
         return ui.view(
             user,
             project,
             "승인할 원본 목록",
-            f"""<section class="panel">
-             <form method="get"><label>문서 ID로 찾기<input name="doc" value="{show(doc)}"></label>
-             <button>조회</button></form>{items}{move}<a href="{ui.root(project)}">검사로 돌아가기</a></section>""",
+            directory.sources(
+                ui.root(project), summary, rows, total, **filters, snapshot=stamp, refreshed=refreshed
+            ),
             role=access.role,
         )
 

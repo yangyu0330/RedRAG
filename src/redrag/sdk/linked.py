@@ -76,18 +76,35 @@ def _save(project, payload):
     os.replace(tmp, dest)
 
 
-def _post(config, token, action, fields):
+@contextmanager
+def _connection(config):
+    # One client per bounded operation. No shared cookie jar, token, origin or
+    # TLS context between projects, threads or separate publication attempts.
     _validate(config)
-    origin = config["origin"]
     try:
         ctx = True
         if config["version"] == "redrag-loopback-1":
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             ctx.load_verify_locations(cadata=config["ca"])
-        with httpx.Client(verify=ctx, trust_env=False, timeout=15, follow_redirects=False) as client:
-            res = client.post(f'{origin}/app-link/{config["project"]}/{action}', json=fields,
-                              headers={"Origin": origin, "Authorization": "Bearer " + token})
-            value = res.json()
+        client = httpx.Client(verify=ctx, trust_env=False, timeout=15, follow_redirects=False)
+    except (httpx.HTTPError, ValueError, ssl.SSLError, OSError):
+        raise LocalError("workspace_unavailable") from None
+    with client:
+        yield client
+
+
+def _post(config, token, action, fields):
+    with _connection(config) as client:
+        return _send(client, config, token, action, fields)
+
+
+def _send(client, config, token, action, fields):
+    origin = config["origin"]
+    try:
+        client.cookies.clear()
+        res = client.post(f'{origin}/app-link/{config["project"]}/{action}', json=fields,
+                          headers={"Origin": origin, "Authorization": "Bearer " + token})
+        value = res.json()
     except (httpx.HTTPError, ValueError, ssl.SSLError, OSError):
         raise LocalError("workspace_unavailable") from None
     if res.status_code != 200 or not isinstance(value, dict):
@@ -176,6 +193,17 @@ class LinkedProject:
 
     def _request(self, action, body):
         return _post(self.config, self._token, action, body)
+
+    @contextmanager
+    def _inventory_connection(self):
+        config, token = dict(self.config), self._token
+        with _connection(config) as client:
+            def request(action, body):
+                if action not in {"inventory-status", "inventory-stage", "inventory-page",
+                                  "inventory-pages", "inventory-commit"}:
+                    raise LocalError("invalid_inventory")
+                return _send(client, config, token, action, body)
+            yield request
 
     def report(self, run):
         return self._request("report", {"run": run})
