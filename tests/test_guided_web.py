@@ -845,7 +845,7 @@ class GuidedWebTests(GuidedWebCase):
             def bounded_read():
                 return original(options="-c lock_timeout=1000")
 
-            with patch.object(self.store, "_connect", bounded_read):
+            with patch.object(self.store, "web_transaction", bounded_read):
                 self.assertEqual(guided.snapshot(self.name, self.project)["display_name"], "내 첫 프로젝트")
                 detail = guided.detail(self.name, self.project, run)
                 self.assertEqual(guided.detail(self.name, self.project, run, export=True)["report"], detail["report"])

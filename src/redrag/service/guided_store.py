@@ -210,7 +210,7 @@ class GuidedStore:
     def _project(self, project, *, user=None):
         # Serialize approval, app entry, cancellation, receipt and unlink on
         # one project. Inference itself never holds a database transaction.
-        with self.store._connect() as db:
+        with self.store.web_transaction() as db:
             row = db.execute("""
                 SELECT username FROM redrag.web_projects WHERE project_id=%s FOR UPDATE
             """, (_id(project),)).fetchone()
@@ -245,7 +245,7 @@ class GuidedStore:
         return {"device": device}
 
     def pair_status(self, project, token):
-        with self.store._connect() as db:
+        with self.store.web_transaction() as db:
             row = db.execute("""
                 SELECT state FROM redrag.guided_devices WHERE project_id=%s AND token_hash=%s
                 AND (state='active' OR created_at>clock_timestamp()-interval '5 minutes')
@@ -593,11 +593,11 @@ class GuidedStore:
             _id(project)
         except StoreError:
             raise StoreError("not_found") from None
-        with self.store._connect() as db:
+        with self.store.web_transaction() as db:
             db.isolation_level = IsolationLevel.REPEATABLE_READ
             db.read_only = True
-            query = """
-                SELECT p.display_name,
+            query = f"""
+                SELECT p.display_name, o.phase, o.changed_at, {ordinary.STATUS_COLUMNS},
                   (SELECT string_agg(device_id||state,',' ORDER BY device_id) FROM redrag.guided_devices d
                    WHERE d.project_id=p.project_id AND (state='active' OR state='pending'
                       AND created_at>clock_timestamp()-interval '5 minutes')) AS devices,
@@ -609,14 +609,18 @@ class GuidedStore:
                   (SELECT max(updated_at) FROM redrag.suite_cases c WHERE c.project_id=p.project_id) AS cases,
                   (SELECT max(greatest(created_at,started_at,finished_at))
                    FROM redrag.suite_runs s WHERE s.project_id=p.project_id) AS policies
-                FROM redrag.web_projects p WHERE p.project_id=%s AND p.username=%s
+                FROM redrag.web_projects p
+                LEFT JOIN redrag.guided_devices a ON a.project_id=p.project_id AND a.state='active'
+                LEFT JOIN redrag.guided_ordinary o ON o.project_id=p.project_id AND o.device_id=a.device_id
+                WHERE p.project_id=%s AND p.username=%s
             """ if watch else "SELECT display_name FROM redrag.web_projects WHERE project_id=%s AND username=%s"
             row = db.execute(query, (project, user)).fetchone()
             if not row:
                 raise StoreError("not_found")
             header = {"display_name": row["display_name"]}
             if watch:
-                header["stamp"] = hashlib.sha256(str((row, ordinary.stamp(db, project))).encode()).hexdigest()
+                status = ordinary.stamp({k: row.pop(k) for k in ("phase", "changed_at", "online", "stale", "expired")})
+                header["stamp"] = hashlib.sha256(str((row, status)).encode()).hexdigest()
             yield db, header
 
     def stamp(self, user, project):
@@ -624,7 +628,7 @@ class GuidedStore:
             return header["stamp"]
 
     def projects(self, user):
-        with self.store._connect() as db:
+        with self.store.web_transaction() as db:
             db.isolation_level = IsolationLevel.REPEATABLE_READ
             db.read_only = True
             rows = db.execute("""
@@ -668,14 +672,16 @@ class GuidedStore:
 
     @staticmethod
     def _setup(db, project):
-        active = _active(db, project)
-        device = active["device_id"] if active else None
-        devices = db.execute("""
-            SELECT device_id, state, created_at FROM redrag.guided_devices
-            WHERE project_id=%s AND (state='revoked' OR
+        rows = db.execute("""
+            SELECT device_id, state, created_at, last_seen FROM redrag.guided_devices
+            WHERE project_id=%s AND (state IN ('active','revoked') OR
                  (state='pending' AND created_at>clock_timestamp()-interval '5 minutes'))
             ORDER BY created_at DESC
         """, (project,)).fetchall()
+        active = next(({k: r[k] for k in ("device_id", "created_at", "last_seen")}
+                       for r in rows if r["state"] == "active"), None)
+        device = active["device_id"] if active else None
+        devices = [{k: r[k] for k in ("device_id", "state", "created_at")} for r in rows if r["state"] != "active"]
         tests = db.execute("""
             SELECT * FROM redrag.guided_tests WHERE project_id=%s AND device_id=%s
             AND updated_at>clock_timestamp()-interval '30 days' ORDER BY updated_at DESC

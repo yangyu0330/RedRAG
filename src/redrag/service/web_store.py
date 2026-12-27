@@ -164,7 +164,7 @@ class WebStore:
             digest = _token_hash(token)
         except StoreError:
             return None
-        with self._store._connect() as db:
+        with self._store.web_transaction() as db:
             row = db.execute("SELECT username FROM redrag.web_sessions WHERE token_hash=%s AND expires_at>clock_timestamp()", (digest,)).fetchone()
         return row["username"] if row is not None else None
 

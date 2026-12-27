@@ -43,26 +43,31 @@ def _check(instance, offers, remaining):
         raise invalid
 
 
-def _row(db, project, device):
-    row = db.execute("""
-        SELECT *, last_poll > clock_timestamp()-interval '30 seconds' AND remaining>0 AS online,
-               changed_at <= clock_timestamp()-interval '30 seconds' AS stale,
-               changed_at <= clock_timestamp()-interval '15 minutes' AS expired
-        FROM redrag.guided_ordinary WHERE project_id=%s AND device_id=%s
-    """, (project, device)).fetchone()
+STATUS_COLUMNS = """
+    o.last_poll > clock_timestamp()-interval '30 seconds' AND o.remaining>0 AS online,
+    o.changed_at <= clock_timestamp()-interval '30 seconds' AS stale,
+    o.changed_at <= clock_timestamp()-interval '15 minutes' AS expired
+"""
+
+
+def _with_expiry(row):
     if row and ((row["phase"] in PENDING and row["stale"]) or (row["phase"] == "started" and row["expired"])
                 or (row["phase"] == "queued" and not row["online"])):
         row["phase"] = "expired"
     return row
 
 
-def stamp(db, project):
-    device = db.execute("""
-        SELECT device_id FROM redrag.guided_devices WHERE project_id=%s AND state='active'
-    """, (project,)).fetchone()
-    row = _row(db, project, device["device_id"]) if device else None
-    if row:
-        return (row["changed_at"].isoformat(), row["phase"], row["online"])
+def _row(db, project, device):
+    row = db.execute(f"""
+        SELECT o.*, {STATUS_COLUMNS}
+        FROM redrag.guided_ordinary o WHERE o.project_id=%s AND o.device_id=%s
+    """, (project, device)).fetchone()
+    return _with_expiry(row)
+
+
+def stamp(row):
+    if row["changed_at"] is not None:
+        return (row["changed_at"].isoformat(), _with_expiry(row)["phase"], row["online"])
 
 
 def _update(db, row, phase, **values):

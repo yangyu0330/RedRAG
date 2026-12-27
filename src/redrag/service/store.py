@@ -25,6 +25,7 @@ from redrag.core.evidence import VERSION_KEYS
 from redrag.core.judge import CasePlan, JudgeConfigurationError, OutputObservation, UtilityObservation, _plan_fingerprint, evaluate_case, fingerprint_conditions, fingerprint_policy, fingerprint_question, summarize_run
 from redrag.core.provenance import ObservationProfile, ProvenanceError, normalize_envelope, verify_observation
 from redrag.observer.export import ExportError, ExportPolicy, normalize_evidence
+from redrag.service.web_pool import WebSessions
 
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z", re.ASCII)
@@ -168,12 +169,20 @@ class Store:
         if type(conninfo) is not str or not conninfo:
             raise StoreError("invalid_configuration")
         self._conninfo = conninfo
+        self._web_sessions = WebSessions()
 
     def __repr__(self) -> str:
         return "<PostgresStore>"
 
     def _connect(self, **kwargs):
         return psycopg.connect(self._conninfo, connect_timeout=5, row_factory=dict_row, **kwargs)
+
+    def serve_web(self):
+        return self._web_sessions.serve(self._conninfo)
+
+    def web_transaction(self):
+        # Migrations, long-held locks and workers still own dedicated connections.
+        return self._web_sessions.transaction(self._connect)
 
     def migrate(self) -> None:
         migrations = (

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from functools import partial
 import getpass
 import hashlib
@@ -89,6 +89,12 @@ def create_web(store: Store, *, port: int, identity: WebIdentity | None = None,
 
     @asynccontextmanager
     async def lifespan(_app):
+        with store.serve_web() if type(ingress) in (LoopbackTLS, LoopbackProxy) else nullcontext():
+            async with maintenance(_app):
+                yield
+
+    @asynccontextmanager
+    async def maintenance(_app):
         _app.state.maintenance = {"retention": time.monotonic()}
         if linked:
             _app.state.maintenance["schedules"] = time.monotonic()

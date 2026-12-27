@@ -41,7 +41,7 @@ class Access:
 
 @contextmanager
 def access(store, user, project, level="viewer", *, shared=None):
-    with store._connect() as db:
+    with store.web_transaction() as db:
         row = db.execute(
             """
             SELECT username FROM redrag.web_projects WHERE project_id=%s FOR UPDATE
