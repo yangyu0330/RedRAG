@@ -10,7 +10,7 @@ import re
 from redrag.sdk.ledger import LocalError, identifier
 
 
-GRAMMAR_REVISION = "korean-fields-4"
+GRAMMAR_REVISION = "korean-fields-5"
 _UNITS = {
     "KRW": {"원": 1},
     "calendar_days": {"일": 1, "주": 7},
@@ -25,6 +25,9 @@ _END = r"(?:[ \t]*(?:입니다|이에요|예요|이다))?[.!]?"
 _TRUE = {"네", "예", "맞습니다", "네, 맞습니다", "예, 맞습니다"}
 _FALSE = {"아니요", "아닙니다", "아니요, 아닙니다"}
 _REFUSALS = {"답변할 수 없습니다", "알 수 없습니다", "모르겠습니다", "안내할 수 없습니다"}
+_GREETING = re.compile(r"(?:물론입니다|안녕하세요)[.!][ \t]+")
+_THANKS = re.compile(r"(?<=[.!])[ \t]+(?:확인해 주셔서 )?감사합니다[.!]$")
+_QUOTES = {'"': '"', "'": "'", "“": "”", "‘": "’", "`": "`"}
 _SPLIT = re.compile(
     r"(?:^[ \t]*[1-9][0-9]?\.(?=[ \t]))?[^\n;.!?]+(?:[.!?](?:\*\*(?=$|[ \t\r;]))?)?|[.!?]", re.MULTILINE)
 _LEADER = re.compile(r"(?:[-*•·]|[1-9][0-9]?[.)])[ \t]+")
@@ -198,8 +201,24 @@ class Grammar:
         if not entity or not re.fullmatch(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9._-]{2,64}", entity):
             return text
         tail = r"(?:의|[ \t]+문의입니다\.)?" if question else "의?" if answer else ""
-        prefix = re.match(r"[ \t]*" + re.escape(entity) + tail + r"[ \t]+", text)
+        literal = entity
+        if question or answer:
+            opener = text.lstrip(" \t")[:1]
+            if opener in _QUOTES:
+                literal = opener + entity + _QUOTES[opener]
+        prefix = re.match(r"[ \t]*" + re.escape(literal) + tail + r"[ \t]+", text)
         return text[prefix.end():] if prefix else text
+
+    @staticmethod
+    def _statement(text, entity):
+        """Bounded courtesies around a *whole* labelled reply, never source evidence."""
+        if not entity:
+            return text, 0
+        greeting = _GREETING.match(text)
+        thanks = _THANKS.search(text)
+        start = greeting.end() if greeting else 0
+        end = thanks.start() if thanks else len(text)
+        return text[start:end], start
 
     def mentions(self, question):
         return tuple(dict.fromkeys(self._name(m[1]) for m in self._mention.finditer(question)))
@@ -246,7 +265,8 @@ class Grammar:
         if text is None:
             return None
         clean = text.strip()
-        plain = self.scoped(clean, entity, answer=True)
+        statement, _ = self._statement(clean, entity)
+        plain = self.scoped(statement, entity, answer=True)
         require_label = require_label or plain != clean
         if not (match := _emphasized(self._scalar, plain)):
             return None
@@ -331,15 +351,16 @@ class Grammar:
         # Retain the true answer span. Neither field nor unit is inferred from
         # a coincidentally matching value in a document or a previous turn.
         clean = text.strip()
-        scoped = self.scoped(clean, entity, answer=True)
+        statement, offset = self._statement(clean, entity)
+        scoped = self.scoped(statement, entity, answer=True)
         if scoped != clean:
-            # A repeated SKU may only qualify one whole, labelled statement
-            # about the requested field. Preserve its original evidence span.
-            start = len(text) - len(text.lstrip())
+            # A greeting or a repeated SKU may only qualify one whole, labelled
+            # statement. Keep the original SKU in the span, excluding courtesies.
+            start = len(text) - len(text.lstrip()) + offset
             claim = self._field(scoped, start)
             field = self.single_property(question)
             if claim and claim.field == field:
-                return Parsed((replace(claim, end=start + len(clean)),), 0, 0, 0)
+                return Parsed((replace(claim, end=start + len(statement)),), 0, 0, 0)
             if field and self.scalar(scoped, field, require_label=True):
                 # Punctuation in a trusted SKU must not create extra gaps
                 # when this whole row is a single unit omission or mismatch.

@@ -416,6 +416,65 @@ class UnitTests(unittest.TestCase):
                 self.assertFalse(result.findings, text)
                 self.assertIsNone(result.unit_review, text)
 
+    def test_courtesies_are_not_business_claims_and_do_not_change_the_source_contract(self):
+        field = FIELDS[0]
+        for opening in ("물론입니다. ", "안녕하세요! "):
+            for closing in ("", " 감사합니다.", " 확인해 주셔서 감사합니다!"):
+                body = "배송비는 **2,000원**입니다."
+                reply = "  " + opening + body + closing + "  "
+                result = self.inspect(reply, raw=reply)
+                self.assertEqual(result.execution, "compared")
+                (finding,) = result.findings
+                self.assertEqual(finding.business, "contradicted")
+                self.assertEqual(reply[finding.claim.start : finding.claim.end], body)
+                self.assertEqual(finding.model_to_final, "same")
+                self.assertIsNone(field.unit_instruction_for(reply, entity=RUN.entity))
+                missing = reply.replace("원", "")
+                held = self.inspect(missing, raw=missing)
+                self.assertFalse(held.findings)
+                self.assertEqual(held.unit_review.reason, "numbers_only")
+                self.assertEqual(held.execution, "partial")
+                cut = self.reviewer.review(Answer(RUN, REQUEST, reply, STAGES, "partial"))
+                self.assertEqual((cut.execution, cut.findings, cut.unit_review), ("not_reviewed", (), None))
+        for reply in (
+            "물론입니다. 2000원",
+            "물론입니다. 회원의 배송비는 2000원입니다.",
+            "물론입니다. 배송비는 2000원입니다. 단, 회원만 해당합니다.",
+            "물론입니다. 배송비는 2000원이 아닙니다.",
+            "배송비는 2000원입니다. 확인해 주셔서 감사",
+            "배송비는 2000원입니다. 감사합니다. 예외가 있습니다.",
+            "물론입니다. 물론입니다. 배송비는 2000원입니다.",
+            "안녕하세요. 배송비는 2000원입니다. 취소합니다. 감사합니다.",
+            "물론입니다. 배송비는 2000원 이상입니다. 감사합니다.",
+        ):
+            result = self.inspect(reply, raw=reply)
+            self.assertEqual(result.execution, "partial", reply)
+            self.assertIsNone(result.unit_review)
+
+    def test_only_a_balanced_quote_on_the_whole_bound_entity_is_recognized(self):
+        grammar = Grammar(FIELDS)
+        sku = "Box.17"
+        for quoted in (f'"{sku}"', f"'{sku}'", f"“{sku}”", f"‘{sku}’", f"`{sku}`"):
+            q = grammar.scoped(quoted + "의 배송비는?", sku, question=True)
+            self.assertEqual(q, "배송비는?")
+            body = quoted + "의 배송비는 2000원입니다."
+            reply = f"물론입니다. {body} 감사합니다."
+            parsed = grammar.parse(reply, q, entity=sku)
+            (claim,) = parsed.claims
+            self.assertEqual((parsed.gaps, claim.field, claim.value), (0, "fee", 2000))
+            self.assertEqual(reply[claim.start : claim.end], body)
+            self.assertEqual(grammar.scalar(reply, "fee", entity=sku), ("explicit", 2000))
+            self.assertEqual(grammar.scoped(body, sku), body)
+            self.assertIsNone(FIELDS[0].unit_instruction_for(body, entity=sku))
+            self.assertFalse(grammar.parse(reply, q).claims)
+            self.assertFalse(grammar.parse(reply, q, entity="Box.18").claims)
+        for unknown in ('"Box.17', '"Box.17”', '"Box.17a"', '"Box.170"', '"box.17"', '"Box.17 의"'):
+            body = unknown + "의 배송비는 2000원입니다."
+            self.assertFalse(grammar.parse(body, REQUEST, entity=sku).claims)
+            self.assertIsNone(grammar.scalar(body, "fee", entity=sku))
+            q = grammar.scoped(unknown + "의 배송비는?", sku, question=True)
+            self.assertFalse(grammar.question_covered(q))
+
     def test_batch_stream_keeps_incomplete_and_unknown_attempts_in_the_denominator(self):
         def attempts():
             yield self.inspect()
