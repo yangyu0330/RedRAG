@@ -1,6 +1,8 @@
 # RedRAG 프로젝트 목표와 변경 기준
 
-2026-12-27 작업 범위에 따라 공개 배포는 보류하고 로컬 HTTPS에서 [확장 문서 정책 검사](implementation/POLICY_SUITE.md)를 운영한다. 이번 단계의 앱 연결·수정·재검사는 직접 구성한 챗봇과 내려받은 공개 앱의 사본으로 검증한다. [로컬 수용 결과](implementation/RELEASE_ACCEPTANCE.md)에 기술적 관측과 독립 사용자 검증의 차이를 기록했다. 아래의 장기 공개 목표는 유지한다.
+2026-12-29 [공개 RedRAG](https://redrag.yangyu.click/)를 Oracle Cloud에 배포했습니다. 서버 변경 전 [운영 인수인계](implementation/OCI_DEPLOYMENT.md)에서 접속, 서비스 분리, 배포 및 복구 절차를 확인하세요.
+
+2026-12-27 당시에는 공개 배포를 보류하고 로컬 HTTPS에서 [확장 문서 정책 검사](implementation/POLICY_SUITE.md)를 운영했다. 당시 앱 연결·수정·재검사는 직접 구성한 챗봇과 내려받은 공개 앱의 사본으로 검증한다. [로컬 수용 결과](implementation/RELEASE_ACCEPTANCE.md)에 기술적 관측과 독립 사용자 검증의 차이를 기록했다. 아래의 장기 공개 목표는 유지한다.
 
 확정 근거: 2026-11-13 사용자의 명시적인 목표 고정 요청. 아래 목표는 이후 기획·구현·연구의 기준이다.
 

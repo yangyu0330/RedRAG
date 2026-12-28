@@ -1,6 +1,8 @@
 # RedRAG 6개월 구현·배포 계획
 
-2026-12-27 [로컬 P0·P1 수용 기록](implementation/RELEASE_ACCEPTANCE.md)에 새 연결 경로와 검증 진도를 반영했다. 현재 대상은 개발자 PC의 루프백 HTTPS로 한정한다. 기존 서버는 변경하지 않으며 공개 운영은 별도 일정이다.
+2026-12-29 [공개 RedRAG](https://redrag.yangyu.click/)를 Oracle Cloud에 배포했습니다. 서버 변경 전 [운영 인수인계](implementation/OCI_DEPLOYMENT.md)에서 접속, 서비스 분리, 배포 및 복구 절차를 확인하세요.
+
+2026-12-27 [로컬 P0·P1 수용 기록](implementation/RELEASE_ACCEPTANCE.md)에 새 연결 경로와 검증 진도를 반영했다. 해당 기록은 당시 개발자 PC의 루프백 HTTPS 검증에 한정된다.
 
 작성일: 2026-11-13. 2026-11-17 사용자가 승인한 로컬 우선 순서를 반영했다. [고정 목표](PRODUCT_CHARTER.md)의 실제 웹서비스를 완성하기 위한 작업 계획이다. 공개 산출물은 전체 사용자 흐름을 가진 제품이며, 아래 월별 결과는 내부 개발·검증 단계다.
 

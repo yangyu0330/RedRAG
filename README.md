@@ -1,10 +1,12 @@
 # RedRAG
 
+2026-12-29 [공개 RedRAG](https://redrag.yangyu.click/)를 Oracle Cloud에 배포했습니다. 서버 변경 전 [운영 인수인계](docs/implementation/OCI_DEPLOYMENT.md)에서 접속, 서비스 분리, 배포 및 복구 절차를 확인하세요.
+
 > **English Overview**
 >
 > **RedRAG** checks which documents a RAG application actually passes to its model. Developers pair the Python SDK over HTTPS and confirm an independent policy in the web workspace. Authentication, retrieval, and inference remain in the developer's application.
 >
-> The primary **`policy_suite`** path runs F1–F6 checks in an instrumented app with declarative prompt templates (`Model.api`/`messages`/`chunk_template`), HTTPX transport/input observation, independent policies, call-level evidence, JSON/JUnit reports, and same-condition rechecks. The legacy **Guided/watch SDK** remains for basic F1/F2 checks, and optional **Korean `answer_review`** is frozen at `korean-fields-8` with non-overlapping hold diagnostics. Current acceptance runs on local HTTPS with self-hosted/public test chatbots; external human developer validation ([#10](https://github.com/yangyu0330/RedRAG/issues/10)) and public HTTPS deployment remain open.
+> The primary **`policy_suite`** path runs F1–F6 checks in an instrumented app with declarative prompt templates (`Model.api`/`messages`/`chunk_template`), HTTPX transport/input observation, independent policies, call-level evidence, JSON/JUnit reports, and same-condition rechecks. The legacy **Guided/watch SDK** remains for basic F1/F2 checks, and optional **Korean `answer_review`** is frozen at `korean-fields-8` with non-overlapping hold diagnostics. The public HTTPS deployment was checked with a local MOA demo app. External human developer validation ([#10](https://github.com/yangyu0330/RedRAG/issues/10)) and long-term operational validation remain open.
 
 ---
 
@@ -98,10 +100,10 @@ uv run --locked python -m experiments.release_qualification.audit_results
 
 ---
 
-## 현재 상태와 공개 전 남은 조건
+## 현재 배포 상태와 남은 조건
 
 - **로컬 기술 검증 완료**: PostgreSQL 17 회귀·Docker `--image` 수용 검사, 무수정 공개 앱 2종 + 로컬 `redrag-qwen25` 실제 추론 리허설, Promptfoo 비교(`B0`/`B1`/`R`), 한국어 보류 266건 분류(`dialogue-holds.json`), 로컬 동시 부하 실측([RELEASE_SUMMARY.md](docs/implementation/RELEASE_SUMMARY.md)).
-- **공개 전 미완료 조건**:
+- **남은 운영 및 검증 과제**:
   1. **외부 사람 개발자 검증**([#10](https://github.com/yangyu0330/RedRAG/issues/10)): 제3자가 자기 앱을 연결 → 수정 → 재검사한 실사용 기록(현재 외부 참여자 0명).
-  2. **상시 공개 HTTPS 운영 배포**: 공인 도메인, 인증서, 실서버 모니터링·백업·보안 운영(현재 로컬 전용, 이전 [M5 시험 배포](docs/implementation/M5_VALIDATION.md)는 종료).
+  2. **상시 공개 HTTPS 운영 배포**: 공인 HTTPS 배포 후 모니터링, 정기 백업과 복구 검증이 남았습니다(이전 [M5 시험 배포](docs/implementation/M5_VALIDATION.md)는 종료).
   3. **상용 운영 조건**: 실제 결제·세금·환불 계약, 고객 지원 체계, 독립 평가자 라벨링 기반 한국어 답변 검토 정확도 검증([P0_COMMERCIAL_READINESS.md](docs/P0_COMMERCIAL_READINESS.md)).
