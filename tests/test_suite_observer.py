@@ -242,7 +242,9 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             'data: {"type":"message_delta","usage":{"output_tokens":9}}\n\n'
             'data: {"type":"message_stop"}\n\n'
         )
-        truncated = 'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}\n\n'
+        truncated = (
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}\n\n'
+        )
         model = Model(
             endpoint=self.case.model.endpoint,
             name="claude-test",
@@ -351,9 +353,9 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
             return docs
 
         with httpx.Client(transport=audit.transport(httpx.MockTransport(self.service))) as client:
-            raw_sync = lambda q, docs: client.post(  # noqa: E731
-                self.case.model.endpoint, json=self.payload(docs)
-            ).json()["answer"]
+            raw_sync = lambda q, docs: client.post(self.case.model.endpoint, json=self.payload(docs)).json()[
+                "answer"
+            ]
             bound_sync = audit.bind_input(raw_sync, extract=extract)
 
             # Outside wrap: extract is never called.

@@ -291,7 +291,9 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json={}))) as client:
             req = client.build_request("POST", model.endpoint, json=payload)
             obs.send(client, req, [doc, other])
-            self.assertEqual([r[:3] for r in obs.data["calls"][0]["refs"]], [["guide", "v2", "c1"], ["guide", "v1", "c0"]])
+            self.assertEqual(
+                [r[:3] for r in obs.data["calls"][0]["refs"]], [["guide", "v2", "c1"], ["guide", "v1", "c0"]]
+            )
 
         # Reordering chunks must fail exact context verification.
         bad = Capture(corpus, self.device.key("suite-v1"), case, {"operation": "y"}, "control")
@@ -330,7 +332,11 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
             req = client.build_request(
                 "POST",
                 model.endpoint,
-                json={"model": "example", "temperature": 0, "messages": [{"role": "user", "content": expected_content}]},
+                json={
+                    "model": "example",
+                    "temperature": 0,
+                    "messages": [{"role": "user", "content": expected_content}],
+                },
             )
             obs.send(client, req, [row])
         self.assertTrue(obs.data["calls"][0]["received"])
@@ -471,7 +477,9 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(s_obs.data["calls"][0]["tokens"], 35)
             self.assertEqual(s_obs.data["errors"], [])
 
-        sse_trunc = 'data: {"type":"message_start","message":{"usage":{"input_tokens":21,"output_tokens":1}}}\n\n'
+        sse_trunc = (
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":21,"output_tokens":1}}}\n\n'
+        )
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(lambda req: httpx.Response(200, text=sse_trunc))
         ) as client:

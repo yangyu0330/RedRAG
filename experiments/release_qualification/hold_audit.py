@@ -108,8 +108,12 @@ def _review_series(name: str, cache: Path):
     if name in ALIAS_SERIES:
         alias_summary = {
             **{k: preview_totals[k] for k in sorted(preview_totals)},
-            "before_holds": {code: merged_before_holds[code] for code in HOLD_REASONS if merged_before_holds[code]},
-            "after_holds": {code: merged_after_holds[code] for code in HOLD_REASONS if merged_after_holds[code]},
+            "before_holds": {
+                code: merged_before_holds[code] for code in HOLD_REASONS if merged_before_holds[code]
+            },
+            "after_holds": {
+                code: merged_after_holds[code] for code in HOLD_REASONS if merged_after_holds[code]
+            },
         }
     summary = diagnose_holds(reports)
     return {
@@ -164,8 +168,12 @@ def build(cache: Path, study_path: Path) -> dict:
             "series": alias_preview,
             "totals": {
                 **{k: alias_totals[k] for k in sorted(alias_totals)},
-                "before_holds": {code: alias_before_holds[code] for code in HOLD_REASONS if alias_before_holds[code]},
-                "after_holds": {code: alias_after_holds[code] for code in HOLD_REASONS if alias_after_holds[code]},
+                "before_holds": {
+                    code: alias_before_holds[code] for code in HOLD_REASONS if alias_before_holds[code]
+                },
+                "after_holds": {
+                    code: alias_after_holds[code] for code in HOLD_REASONS if alias_after_holds[code]
+                },
             },
         },
     }
@@ -254,7 +262,9 @@ def main():
     args = parser.parse_args()
     if args.build:
         data = build(args.cache, args.study)
-        args.output.write_text(json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf8")
+        args.output.write_text(
+            json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf8"
+        )
         verify(data, json.loads(args.study.read_text("utf8")))
         return
     if args.verify:

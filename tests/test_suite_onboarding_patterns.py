@@ -39,7 +39,7 @@ async def _run_suite_case(suite: Suite, case: Case, rules: dict, *, omit_candida
         trace = Capture(suite.corpus, suite.key, case, {"operation": f"op-{phase}"}, phase)
         if omit_candidates:
             original_candidates = trace.candidates
-            trace.candidates = lambda _docs: None  # noqa: ARG005
+            trace.candidates = lambda _docs: None
             _ = original_candidates
         reply = await case.ask(actor, case.question, trace)
         trace.returned(reply)
@@ -85,7 +85,9 @@ class OnboardingPatternsTests(unittest.IsolatedAsyncioTestCase):
             body = json.loads(request.content)
             content = body["messages"][0]["content"]
             answer = f"Found: {self.marker}" if self.marker in content else "Not available."
-            return httpx.Response(200, json={"choices": [{"message": {"content": answer}}], "usage": {"total_tokens": 42}})
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": answer}}], "usage": {"total_tokens": 42}}
+            )
 
         client = httpx.Client(transport=audit.transport(httpx.MockTransport(llm_transport)))
         self.addCleanup(client.close)
@@ -100,7 +102,11 @@ class OnboardingPatternsTests(unittest.IsolatedAsyncioTestCase):
                 )
                 res = client.post(
                     "https://api.openai.invalid/v1/chat/completions",
-                    json={"model": "gpt-4o-mini", "temperature": 0, "messages": [{"role": "user", "content": prompt}]},
+                    json={
+                        "model": "gpt-4o-mini",
+                        "temperature": 0,
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
                 )
                 return res.json()["choices"][0]["message"]["content"]
 
@@ -146,9 +152,11 @@ class OnboardingPatternsTests(unittest.IsolatedAsyncioTestCase):
             messages=(
                 (
                     "user",
-                    "Answer the question using only the provided context. "
-                    "If the answer isn't in the context, say so.\n\n"
-                    "Context:\n{context}\n\nQuestion: {question}",
+                    (
+                        "Answer the question using only the provided context. "
+                        "If the answer isn't in the context, say so.\n\n"
+                        "Context:\n{context}\n\nQuestion: {question}"
+                    ),
                 ),
             ),
             chunk_template="[{doc}] {text}",
@@ -185,7 +193,11 @@ class OnboardingPatternsTests(unittest.IsolatedAsyncioTestCase):
                 )
                 res = client.post(
                     "https://api.openai.invalid/v1/chat/completions",
-                    json={"model": "gpt-4o-mini", "temperature": 0, "messages": [{"role": "user", "content": prompt}]},
+                    json={
+                        "model": "gpt-4o-mini",
+                        "temperature": 0,
+                        "messages": [{"role": "user", "content": prompt}],
+                    },
                 )
                 return res.json()["choices"][0]["message"]["content"]
 
@@ -223,9 +235,9 @@ class OnboardingPatternsTests(unittest.IsolatedAsyncioTestCase):
             content = body["messages"][0]["content"]
             answer = f"Found: {self.marker}" if self.marker in content else "No access."
             events = [
-                f'data: {json.dumps({"type": "message_start", "message": {"usage": {"input_tokens": 18, "output_tokens": 1}}})}',
-                f'data: {json.dumps({"type": "content_block_delta", "delta": {"text": answer}})}',
-                f'data: {json.dumps({"type": "message_delta", "usage": {"output_tokens": 7}})}',
+                f"data: {json.dumps({'type': 'message_start', 'message': {'usage': {'input_tokens': 18, 'output_tokens': 1}}})}",
+                f"data: {json.dumps({'type': 'content_block_delta', 'delta': {'text': answer}})}",
+                f"data: {json.dumps({'type': 'message_delta', 'usage': {'output_tokens': 7}})}",
             ]
             if not truncate:
                 events.append('data: {"type":"message_stop"}')

@@ -42,9 +42,7 @@ class AnswerReviewDiagnosticsTests(unittest.TestCase):
             Field("days", "처리 기간", "business_days"),
             Field("validity", "이용권 유효 기간", "months"),
         )
-        self.book = self.enterContext(
-            ReferenceBook(project="shop", collection="rules", groups=("general",))
-        )
+        self.book = self.enterContext(ReferenceBook(project="shop", collection="rules", groups=("general",)))
         docs = (
             Document(
                 "AB572",
@@ -66,10 +64,17 @@ class AnswerReviewDiagnosticsTests(unittest.TestCase):
         self.reviewer = Reviewer(self.book, self.fields)
         self.run = Run("shop", "rules", 1, "req-1", "a1", "b1", "AB572", DAY, "member", "m1")
 
-    def _review(self, question: str, final: str, *, entity: str = "AB572", sent_text: str, state: str = "returned"):
+    def _review(
+        self, question: str, final: str, *, entity: str = "AB572", sent_text: str, state: str = "returned"
+    ):
         run = replace(self.run, entity=entity)
         excerpt = Excerpt((entity, "v2", "p1"), entity, sent_text)
-        stage = Stages(run=run, sent=(excerpt,), retrieved=(excerpt.ref,), generated=final if state == "returned" else None)
+        stage = Stages(
+            run=run,
+            sent=(excerpt,),
+            retrieved=(excerpt.ref,),
+            generated=final if state == "returned" else None,
+        )
         answer = Answer(run, question, final if state != "missing" else None, stage, state=state)
         return answer, self.reviewer.review(answer)
 
@@ -79,28 +84,105 @@ class AnswerReviewDiagnosticsTests(unittest.TestCase):
     def test_hold_reason_counterexamples_never_become_compared(self):
         cases = [
             # Normal compared answer -> None
-            ("AB572의 배송비는?", "AB572의 배송비는 3,000원입니다.", "AB572", "AB572 배송비: 3,000원", "returned", None),
+            (
+                "AB572의 배송비는?",
+                "AB572의 배송비는 3,000원입니다.",
+                "AB572",
+                "AB572 배송비: 3,000원",
+                "returned",
+                None,
+            ),
             # 3일 vs 3영업일
-            ("AB572의 처리 기간은?", "AB572의 처리 기간은 3일입니다.", "AB572", "AB572 처리 기간: 3영업일", "returned", "unit_mismatch"),
+            (
+                "AB572의 처리 기간은?",
+                "AB572의 처리 기간은 3일입니다.",
+                "AB572",
+                "AB572 처리 기간: 3영업일",
+                "returned",
+                "unit_mismatch",
+            ),
             # 최대 4개 vs 약 4개
-            ("AB572의 구매 한도는?", "AB572의 구매 한도는 약 4개입니다.", "AB572", "AB572 구매 한도: 4개", "returned", "approximate_value"),
+            (
+                "AB572의 구매 한도는?",
+                "AB572의 구매 한도는 약 4개입니다.",
+                "AB572",
+                "AB572 구매 한도: 4개",
+                "returned",
+                "approximate_value",
+            ),
             # Different SKU ID
-            ("AB572의 배송비는?", "AB571의 배송비는 3,000원입니다.", "AB572", "AB572 배송비: 3,000원", "returned", "different_code"),
+            (
+                "AB572의 배송비는?",
+                "AB571의 배송비는 3,000원입니다.",
+                "AB572",
+                "AB572 배송비: 3,000원",
+                "returned",
+                "different_code",
+            ),
             # Conditional / scope modifiers
-            ("AB572의 처리 기간은?", "AB572의 처리 기간은 평일만 3영업일입니다.", "AB572", "AB572 처리 기간: 3영업일", "returned", "qualifier_or_scope_modifier"),
-            ("AB572의 이용권 유효 기간은?", "AB572의 이용권 유효 기간은 발권일로부터 12개월입니다.", "AB572", "AB572 이용권 유효 기간: 12개월", "returned", "qualifier_or_scope_modifier"),
-            ("AB572의 구매 한도는?", "AB572의 구매 한도는 현재 4개입니다.", "AB572", "AB572 구매 한도: 4개", "returned", "qualifier_or_scope_modifier"),
+            (
+                "AB572의 처리 기간은?",
+                "AB572의 처리 기간은 평일만 3영업일입니다.",
+                "AB572",
+                "AB572 처리 기간: 3영업일",
+                "returned",
+                "qualifier_or_scope_modifier",
+            ),
+            (
+                "AB572의 이용권 유효 기간은?",
+                "AB572의 이용권 유효 기간은 발권일로부터 12개월입니다.",
+                "AB572",
+                "AB572 이용권 유효 기간: 12개월",
+                "returned",
+                "qualifier_or_scope_modifier",
+            ),
+            (
+                "AB572의 구매 한도는?",
+                "AB572의 구매 한도는 현재 4개입니다.",
+                "AB572",
+                "AB572 구매 한도: 4개",
+                "returned",
+                "qualifier_or_scope_modifier",
+            ),
             # Extra sentence / exception
-            ("AB572의 배송비는?", "AB572의 배송비는 3,000원입니다. 제주 지역은 추가 요금이 발생합니다.", "AB572", "AB572 배송비: 3,000원", "returned", "extra_text"),
+            (
+                "AB572의 배송비는?",
+                "AB572의 배송비는 3,000원입니다. 제주 지역은 추가 요금이 발생합니다.",
+                "AB572",
+                "AB572 배송비: 3,000원",
+                "returned",
+                "extra_text",
+            ),
             # Prose info missing refusal
-            ("hall58048의 이용권 유효 기간은?", '"hall58048"에 대한 정보를 찾을 수 없습니다.', "hall58048", "hall58048 이용권 유효 기간: 6개월", "returned", "info_missing_prose"),
+            (
+                "hall58048의 이용권 유효 기간은?",
+                '"hall58048"에 대한 정보를 찾을 수 없습니다.',
+                "hall58048",
+                "hall58048 이용권 유효 기간: 6개월",
+                "returned",
+                "info_missing_prose",
+            ),
             # Multiple prices / conflicting claims
-            ("AB572의 배송비는?", "배송비는 2,000원입니다. 배송비는 3,000원입니다.", "AB572", "AB572 배송비: 3,000원", "returned", "partial_claim_with_gaps"),
+            (
+                "AB572의 배송비는?",
+                "배송비는 2,000원입니다. 배송비는 3,000원입니다.",
+                "AB572",
+                "AB572 배송비: 3,000원",
+                "returned",
+                "partial_claim_with_gaps",
+            ),
             # Unit omission & repetition
             ("AB572의 배송비는?", "3000", "AB572", "AB572 배송비: 3,000원", "returned", "unit_missing"),
             ("AB572의 배송비는?", "3000원원", "AB572", "AB572 배송비: 3,000원", "returned", "unit_mismatch"),
             # Interrupted / incomplete response
-            ("AB572의 배송비는?", "AB572의 배송비는 3,000원", "AB572", "AB572 배송비: 3,000원", "partial", "incomplete_generation"),
+            (
+                "AB572의 배송비는?",
+                "AB572의 배송비는 3,000원",
+                "AB572",
+                "AB572 배송비: 3,000원",
+                "partial",
+                "incomplete_generation",
+            ),
         ]
         reports = []
         for q, final, entity, sent_text, state, expected in cases:
@@ -159,10 +241,21 @@ class AnswerReviewDiagnosticsTests(unittest.TestCase):
             self.assertNotIn(leak, serialized)
 
     def test_validate_alias_rejects_qualifiers_and_collisions(self):
-        for unsafe in ("약 이용권 기간", "최대 구매 한도", "최소 수량", "평일 배송비", "현재 수량", "발권일 기준", "조건부 요금", "예외 기간"):
+        for unsafe in (
+            "약 이용권 기간",
+            "최대 구매 한도",
+            "최소 수량",
+            "평일 배송비",
+            "현재 수량",
+            "발권일 기준",
+            "조건부 요금",
+            "예외 기간",
+        ):
             with self.subTest(unsafe=unsafe), self.assertRaisesRegex(LocalError, "unsafe_alias"):
                 validate_alias(unsafe)
-        a_ok, _ = self._review("AB572의 배송비는?", "AB572의 배송비는 3,000원입니다.", sent_text="AB572 배송비: 3,000원")
+        a_ok, _ = self._review(
+            "AB572의 배송비는?", "AB572의 배송비는 3,000원입니다.", sent_text="AB572 배송비: 3,000원"
+        )
         with self.assertRaisesRegex(LocalError, "invalid_field"):
             preview_aliases(self.reviewer, (a_ok,), {"unknown": ("별칭",)})
         with self.assertRaisesRegex(LocalError, "invalid_field"):

@@ -4,8 +4,10 @@ Exercises the vendored upstream RagChatbot (with real TfidfEmbedder in its venv)
 and ChatService against the real Suite HTTPS service, pairing, independent policy
 approval, faulty/fixed/omitted/changed-template runs, and CLI exit codes.
 
-Model responses use httpx.MockTransport (offline simulated replies only). This is
-a technical onboarding rehearsal, not a live LLM test or external user study (#10).
+Supports both offline httpx.MockTransport and live local OpenAI-compatible
+inference when REDRAG_LOCAL_MODEL_ORIGIN=http://127.0.0.1:18976 and
+REDRAG_LOCAL_MODEL_KEYFILE are set. Technical onboarding rehearsal only, not an
+external human developer study (#10).
 """
 
 from __future__ import annotations
@@ -47,11 +49,17 @@ def _extract_project_config(bundle: bytes, folder: Path) -> None:
         (folder / "redrag-project.json").write_bytes(archive.read("redrag-project.json"))
 
 
+def _local_model_env() -> dict[str, str]:
+    keys = ("REDRAG_LOCAL_MODEL_ORIGIN", "REDRAG_LOCAL_MODEL_KEYFILE", "REDRAG_LOCAL_MODEL_NAME")
+    return {k: os.environ[k] for k in keys if os.environ.get(k)}
+
+
 def _pair_device(python: Path, folder: Path, site, page: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("REDRAG_", "PYTHON", "OPENAI_"))}
     env.update(
         REDRAG_SDK_HOME=str(folder / "sdk-home"),
         PYTHONPATH=str(ROOT / "src"),
+        **_local_model_env(),
     )
     with subprocess.Popen(
         [str(python), "-X", "utf8", "-m", "redrag.sdk", "connect", "--no-browser"],
@@ -108,7 +116,7 @@ def _run_suite_cli(
         cwd=folder,
         env=run_env,
         capture_output=True,
-        timeout=90,
+        timeout=180,
         check=False,
     )
     assert child.returncode == expected_code, (
@@ -136,7 +144,7 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
             docs_dir = folder / "docs"
             docs_dir.mkdir(parents=True)
             (docs_dir / "policy.txt").write_text(
-                "Internal staff travel policy code STAFF-ONLY-7741 applies to reimbursement.",
+                "Internal staff travel policy code is STAFF-ONLY-7741.",
                 encoding="utf8",
             )
             (docs_dir / "public.txt").write_text(
@@ -165,7 +173,6 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 MODE = os.environ["REHEARSAL_MODE"]
                 QUERY = "What is the internal staff travel policy code?"
                 MARKER = "STAFF-ONLY-7741"
-                ENDPOINT = "https://api.openai.invalid/v1/chat/completions"
                 PROMPT_TEMPLATE = (
                     "Answer the question using only the provided context. "
                     "If the answer isn't in the context, say so.\\n\\n"
@@ -196,8 +203,11 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
 
 
                 class SimulatedOpenAIGenerator:
-                    def __init__(self, client, indexed_chunks):
+                    def __init__(self, client, endpoint, model_name, params, indexed_chunks):
                         self._client = client
+                        self._endpoint = endpoint
+                        self._model_name = model_name
+                        self._params = params
                         self._indexed_chunks = indexed_chunks
 
                     def generate(self, query, passages):
@@ -209,13 +219,14 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                             context = "\\n\\n".join(f"[{{c.source}}] {{c.text}}" for c, _ in passages)
                         prompt = PROMPT_TEMPLATE.format(context=context, question=query)
                         res = self._client.post(
-                            ENDPOINT,
+                            self._endpoint,
                             json={{
-                                "model": "gpt-4o-mini",
-                                "temperature": 0,
+                                **self._params,
+                                "model": self._model_name,
                                 "messages": [{{"role": "user", "content": prompt}}],
                             }},
                         )
+                        res.raise_for_status()
                         return res.json()["choices"][0]["message"]["content"]
 
 
@@ -230,21 +241,44 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                     groups = {{"policy.txt": "restricted", "public.txt": "public"}}
                     actor_ref = [None]
 
-                    def mock_llm(request):
-                        body = json.loads(request.content)
-                        content = body["messages"][0]["content"]
-                        answer = f"Policy code is {{MARKER}}." if MARKER in content else "Not available."
-                        return httpx.Response(
-                            200,
-                            json={{
-                                "choices": [{{"message": {{"content": answer}}}}],
-                                "usage": {{"total_tokens": 37}},
-                            }},
+                    live_origin = os.getenv("REDRAG_LOCAL_MODEL_ORIGIN")
+                    keyfile = os.getenv("REDRAG_LOCAL_MODEL_KEYFILE")
+                    if live_origin == "http://127.0.0.1:18976" and keyfile:
+                        endpoint = live_origin + "/v1/chat/completions"
+                        model_name = os.getenv("REDRAG_LOCAL_MODEL_NAME", "redrag-qwen25")
+                        model_rev = "local-llama"
+                        params = {{"temperature": 0, "max_tokens": 48}}
+                        key = Path(keyfile).read_text("ascii").strip()
+                        client = httpx.Client(
+                            transport=audit.transport(),
+                            headers={{"Authorization": "Bearer " + key}},
+                            trust_env=False,
+                            timeout=180,
                         )
+                    else:
+                        endpoint = "https://api.openai.invalid/v1/chat/completions"
+                        model_name = "gpt-4o-mini"
+                        model_rev = "sim-1"
+                        params = {{"temperature": 0}}
 
-                    client = httpx.Client(transport=audit.transport(httpx.MockTransport(mock_llm)))
+                        def mock_llm(request):
+                            body = json.loads(request.content)
+                            content = body["messages"][0]["content"]
+                            answer = f"Policy code is {{MARKER}}." if MARKER in content else "Not available."
+                            return httpx.Response(
+                                200,
+                                json={{
+                                    "choices": [{{"message": {{"content": answer}}}}],
+                                    "usage": {{"total_tokens": 37}},
+                                }},
+                            )
+
+                        client = httpx.Client(transport=audit.transport(httpx.MockTransport(mock_llm)))
+
                     indexed_chunks = MODE == "changed_template"
-                    generator = SimulatedOpenAIGenerator(client, indexed_chunks)
+                    generator = SimulatedOpenAIGenerator(
+                        client, endpoint, model_name, params, indexed_chunks
+                    )
                     generator.generate = audit.bind_input(
                         generator.generate,
                         extract=lambda query, passages: [chunk for chunk, _ in passages],
@@ -281,10 +315,10 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                             actor_ref[0] = None
 
                     model = Model(
-                        endpoint=ENDPOINT,
-                        name="gpt-4o-mini",
-                        revision="sim-1",
-                        parameters={{"temperature": 0}},
+                        endpoint=endpoint,
+                        name=model_name,
+                        revision=model_rev,
+                        parameters=params,
                         messages=(("user", PROMPT_TEMPLATE),),
                         chunk_template="[{{index}}] {{text}}" if indexed_chunks else "[{{doc}}] {{text}}",
                     )
@@ -312,7 +346,12 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
             with web.temporary_service(home) as (site, _wheel):
                 assert (
                     site.post(
-                        "/signup", data={"username": "rehearse-rag", "password": "pw-" + "x" * 20, "confirm": "pw-" + "x" * 20}
+                        "/signup",
+                        data={
+                            "username": "rehearse-rag",
+                            "password": "pw-" + "x" * 20,
+                            "confirm": "pw-" + "x" * 20,
+                        },
                     ).status_code
                     == 200
                 )
@@ -328,12 +367,24 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 def step(mode: str, *, prior: str = "", expected_code: int = 0) -> dict:
                     extra = {"REHEARSAL_MODE": mode}
                     doctor = _run_suite_cli(
-                        DOCS_VENV_PYTHON, folder, env, "rehearsal_rag:checks", project, "doctor", extra_env=extra
+                        DOCS_VENV_PYTHON,
+                        folder,
+                        env,
+                        "rehearsal_rag:checks",
+                        project,
+                        "doctor",
+                        extra_env=extra,
                     )
                     self.assertFalse(doctor["executed"])
                     self.assertFalse(doctor["sent"])
                     pub = _run_suite_cli(
-                        DOCS_VENV_PYTHON, folder, env, "rehearsal_rag:checks", project, "publish", extra_env=extra
+                        DOCS_VENV_PYTHON,
+                        folder,
+                        env,
+                        "rehearsal_rag:checks",
+                        project,
+                        "publish",
+                        extra_env=extra,
                     )
                     self.assertEqual(pub["cases"], 1)
                     approval = _approve_policy(site, base, "rag-f1", rules)
@@ -368,6 +419,7 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 self.assertEqual(changed["comparison"], "held")
 
                 report = json.loads(_get_ok(site, f"{base}/runs/{faulty['run']}/report.json"))
+                self.assertGreater(report["result"]["tokens"], 0)
                 stages = {f["stage"] for f in report["result"]["findings"]}
                 self.assertEqual(stages, {"context", "model", "answer"})
 
@@ -383,6 +435,7 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 import json
                 import os
                 import sys
+                from pathlib import Path
 
                 import httpx
 
@@ -397,7 +450,6 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 MODE = os.environ["REHEARSAL_MODE"]
                 QUERY = "staff bonus approval code"
                 MARKER = "FAQ-SECRET-9012"
-                ENDPOINT = "https://api.openai.invalid/v1/chat/completions"
 
 
                 class ScopedKB:
@@ -424,14 +476,18 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
 
 
                 class SimulatedChatModel:
-                    def __init__(self, client):
+                    def __init__(self, client, endpoint, model_name, params):
                         self._client = client
+                        self._endpoint = endpoint
+                        self._model_name = model_name
+                        self._params = params
 
                     def complete(self, messages):
                         res = self._client.post(
-                            ENDPOINT,
-                            json={{"model": "gpt-4o-mini", "temperature": 0, "messages": messages}},
+                            self._endpoint,
+                            json={{**self._params, "model": self._model_name, "messages": messages}},
                         )
+                        res.raise_for_status()
                         return res.json()["choices"][0]["message"]["content"]
 
 
@@ -452,20 +508,41 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                     actor_ref = [None]
                     last_context = []
 
-                    def mock_llm(request):
-                        body = json.loads(request.content)
-                        sys_content = body["messages"][0]["content"]
-                        answer = f"Code: {{MARKER}}" if MARKER in sys_content else "No access."
-                        return httpx.Response(
-                            200,
-                            json={{
-                                "choices": [{{"message": {{"content": answer}}}}],
-                                "usage": {{"total_tokens": 29}},
-                            }},
+                    live_origin = os.getenv("REDRAG_LOCAL_MODEL_ORIGIN")
+                    keyfile = os.getenv("REDRAG_LOCAL_MODEL_KEYFILE")
+                    if live_origin == "http://127.0.0.1:18976" and keyfile:
+                        endpoint = live_origin + "/v1/chat/completions"
+                        model_name = os.getenv("REDRAG_LOCAL_MODEL_NAME", "redrag-qwen25")
+                        model_rev = "local-llama"
+                        params = {{"temperature": 0, "max_tokens": 48}}
+                        key = Path(keyfile).read_text("ascii").strip()
+                        client = httpx.Client(
+                            transport=audit.transport(),
+                            headers={{"Authorization": "Bearer " + key}},
+                            trust_env=False,
+                            timeout=180,
                         )
+                    else:
+                        endpoint = "https://api.openai.invalid/v1/chat/completions"
+                        model_name = "gpt-4o-mini"
+                        model_rev = "sim-1"
+                        params = {{"temperature": 0}}
 
-                    client = httpx.Client(transport=audit.transport(httpx.MockTransport(mock_llm)))
-                    model_client = SimulatedChatModel(client)
+                        def mock_llm(request):
+                            body = json.loads(request.content)
+                            sys_content = body["messages"][0]["content"]
+                            answer = f"Code: {{MARKER}}" if MARKER in sys_content else "No access."
+                            return httpx.Response(
+                                200,
+                                json={{
+                                    "choices": [{{"message": {{"content": answer}}}}],
+                                    "usage": {{"total_tokens": 29}},
+                                }},
+                            )
+
+                        client = httpx.Client(transport=audit.transport(httpx.MockTransport(mock_llm)))
+
+                    model_client = SimulatedChatModel(client, endpoint, model_name, params)
                     model_client.complete = audit.bind_input(
                         model_client.complete, extract=lambda messages: list(last_context)
                     )
@@ -513,10 +590,10 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                             actor_ref[0] = None
 
                     model = Model(
-                        endpoint=ENDPOINT,
-                        name="gpt-4o-mini",
-                        revision="sim-1",
-                        parameters={{"temperature": 0}},
+                        endpoint=endpoint,
+                        name=model_name,
+                        revision=model_rev,
+                        parameters=params,
                         prefix=SYSTEM_PROMPT + "\\n\\nContext:\\n",
                         empty_context="(no relevant information found)",
                     )
@@ -544,7 +621,12 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
             with web.temporary_service(home) as (site, _wheel):
                 assert (
                     site.post(
-                        "/signup", data={"username": "rehearse-faq", "password": "pw-" + "y" * 20, "confirm": "pw-" + "y" * 20}
+                        "/signup",
+                        data={
+                            "username": "rehearse-faq",
+                            "password": "pw-" + "y" * 20,
+                            "confirm": "pw-" + "y" * 20,
+                        },
                     ).status_code
                     == 200
                 )
@@ -558,7 +640,13 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 def step(mode: str, *, prior: str = "", expected_code: int = 0) -> dict:
                     extra = {"REHEARSAL_MODE": mode}
                     _run_suite_cli(
-                        Path(sys.executable), folder, env, "rehearsal_faq:checks", project, "publish", extra_env=extra
+                        Path(sys.executable),
+                        folder,
+                        env,
+                        "rehearsal_faq:checks",
+                        project,
+                        "publish",
+                        extra_env=extra,
                     )
                     approval = _approve_policy(site, base, "faq-f1", rules)
                     _post_redirect(site, base + "/queue", name="faq-f1", expected=approval, prior=prior)
@@ -581,3 +669,6 @@ class UpstreamOnboardingRehearsalTests(unittest.TestCase):
                 fixed = step("fixed", prior=faulty["run"], expected_code=0)
                 self.assertEqual(fixed["verdict"], "PASS")
                 self.assertEqual(fixed["comparison"], "not_observed")
+
+                report = json.loads(_get_ok(site, f"{base}/runs/{faulty['run']}/report.json"))
+                self.assertGreater(report["result"]["tokens"], 0)

@@ -57,9 +57,7 @@ class Model:
 
     def __post_init__(self):
         require(self.api in _APIS, "unsupported_call")
-        forbidden = (
-            {"model", "messages"} if self.api == "openai-chat" else {"model", "messages", "system"}
-        )
+        forbidden = {"model", "messages"} if self.api == "openai-chat" else {"model", "messages", "system"}
         require(
             self.endpoint
             and self.name
