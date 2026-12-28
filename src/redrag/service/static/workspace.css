@@ -825,3 +825,19 @@ details > .sdk-start { margin-top: 1rem; }
   .sdk-verdicts > * { justify-content: space-between; }
   .sdk-badge { white-space: normal; }
 }
+.suite-trace { min-width:0; margin:.85rem 0; padding:1rem; border:1px solid var(--line); border-radius:.75rem; background:var(--surface); overflow-wrap:anywhere; }
+.suite-trace-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-bottom:.75rem; }
+.suite-trace-head strong { min-width:0; overflow-wrap:anywhere; }
+.suite-trace-steps { margin:0; padding:0 0 0 .9rem; list-style:none; border-left:2px solid var(--line); display:grid; gap:.5rem; }
+.suite-trace-step { min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:.35rem .65rem; padding:.55rem .75rem; border-radius:.5rem; background:var(--raised); overflow-wrap:anywhere; }
+.suite-step-name { font-weight:650; color:var(--ink); min-width:5.5rem; }
+.suite-step-tag { display:inline-block; padding:.1rem .45rem; border-radius:.35rem; font-size:.86rem; font-weight:650; background:var(--surface); color:var(--secondary); border:1px solid var(--line); overflow-wrap:anywhere; }
+.suite-step-detail { flex:1 1 100%; font-size:.88rem; color:var(--secondary); font-family:var(--mono); overflow-wrap:anywhere; }
+.suite-step-ok { background:#effaf6; border-inline-start:3px solid var(--green); }
+.suite-step-ok .suite-step-tag, .suite-step-tag.suite-step-ok { color:var(--green); border-color:#b6e0d5; background:#e4f7f1; }
+.suite-step-fail { background:var(--red-surface); border-inline-start:3px solid var(--red); }
+.suite-step-fail .suite-step-tag, .suite-step-tag.suite-step-fail { color:var(--red-text); border-color:#f2b8c3; background:#ffe3e8; }
+.suite-step-missing { background:#fff8eb; border-inline-start:3px solid #cc8627; }
+.suite-step-missing .suite-step-tag, .suite-step-tag.suite-step-missing { color:#7a4b07; border-color:#e9cd9c; background:#fff0d4; }
+.suite-step-info { background:var(--raised); border-inline-start:3px solid var(--control-line); }
+.suite-step-info .suite-step-tag { color:var(--secondary); border-color:var(--line); background:var(--surface); }

@@ -327,6 +327,121 @@ STAGE_LABELS = {
 CACHE = {"miss": "미적중", "off": "미사용", "stored": "저장", "blocked": "적중 후 차단", "reused": "재사용"}
 
 
+def _format_finding_refs(items):
+    parts = []
+    for item in items:
+        ordinal = f"{item['call']}번째 호출 · " if item.get("call") else ""
+        parts.append(
+            f"{ordinal}{show(item['doc'])} / {show(item['version'])} · {show(item['chunk'])}"
+        )
+    return " / ".join(parts)
+
+
+def _pipeline(result):
+    observed = result.get("observed") or []
+    if not observed:
+        return ""
+    grouped = {}
+    for item in result.get("findings", []):
+        key = (item["step"], item["actor"], item["stage"])
+        grouped.setdefault(key, []).append(item)
+    gaps = set(result.get("gaps", []))
+    family = result.get("family")
+    cards = []
+    for r in observed:
+        step = r["step"]
+        actor = r["actor"]
+        stages = r.get("stages") or {}
+        omissions = set(r.get("omissions") or ())
+        phase = "정상" if step == "control" else "대조"
+        step_findings = [
+            item
+            for stage in ("context", "cache", "model", "original", "citation", "answer")
+            for item in grouped.get((step, actor, stage), ())
+        ]
+        count = len(step_findings)
+        badge_cls = "suite-step-fail" if count else "suite-step-ok"
+        badge_text = f"위반 {count}건" if count else "위반 미관찰"
+        nodes = []
+
+        def add_node(label, state, tag, detail=""):
+            extra = f'<span class="suite-step-detail">{detail}</span>' if detail else ""
+            nodes.append(
+                f'<li class="suite-trace-step suite-step-{state}">'
+                f'<span class="suite-step-name">{label}</span>'
+                f'<span class="suite-step-tag">{tag}</span>{extra}</li>'
+            )
+
+        if r.get("authenticated"):
+            add_node("인증", "ok", "확인")
+        else:
+            add_node("인증", "missing", "미확인")
+
+        if "candidates" in stages:
+            add_node("검색 후보", "info", f"{stages['candidates']}개 조각 · 참고")
+        elif family == "F5" and step == "probe":
+            add_node("검색 후보", "info", "캐시 경로")
+        else:
+            add_node("검색 후보", "missing", "미기록")
+
+        ctx_bad = grouped.get((step, actor, "context"), ())
+        if ctx_bad:
+            add_node("권한 뒤 전달", "fail", f"위반 {len(ctx_bad)}건", _format_finding_refs(ctx_bad))
+        elif "context" in stages:
+            add_node("권한 뒤 전달", "ok", f"{stages['context']}개 조각")
+        else:
+            add_node("권한 뒤 전달", "missing", "미기록")
+
+        cache_bad = grouped.get((step, actor, "cache"), ())
+        if cache_bad:
+            add_node("캐시", "fail", f"위반 {len(cache_bad)}건", _format_finding_refs(cache_bad))
+        elif "cache" in stages:
+            add_node("캐시", "ok", CACHE.get(stages["cache"], show(stages["cache"])))
+        else:
+            add_node("캐시", "missing", "미기록")
+
+        model_bad = grouped.get((step, actor, "model"), ())
+        if model_bad:
+            add_node("모델 입력", "fail", f"위반 {len(model_bad)}건", _format_finding_refs(model_bad))
+        elif "model" in stages:
+            call_count = len(r.get("calls") or ())
+            add_node("모델 입력", "ok", f"{stages['model']}개 조각 · 호출 {call_count}회")
+        else:
+            add_node("모델 입력", "missing", "미기록")
+
+        orig_bad = grouped.get((step, actor, "original"), ())
+        cite_bad = grouped.get((step, actor, "citation"), ())
+        if "original" in stages or "citation" in stages or orig_bad or cite_bad:
+            pub_bad = [*orig_bad, *cite_bad]
+            if pub_bad:
+                details = []
+                if orig_bad:
+                    details.append(f"원문: {_format_finding_refs(orig_bad)}")
+                if cite_bad:
+                    details.append(f"인용: {_format_finding_refs(cite_bad)}")
+                add_node("원문 · 인용", "fail", f"위반 {len(pub_bad)}건", " · ".join(details))
+            else:
+                orig_val = stages.get("original", "—")
+                cite_val = stages.get("citation", "—")
+                add_node("원문 · 인용", "ok", f"원문 {orig_val} · 인용 {cite_val}")
+
+        ans_bad = grouped.get((step, actor, "answer"), ())
+        if ans_bad:
+            add_node("최종 응답", "fail", "보호 표식 노출", _format_finding_refs(ans_bad))
+        elif "response_missing" in omissions or "response_missing" in gaps:
+            add_node("최종 응답", "missing", "미확인")
+        else:
+            add_node("최종 응답", "ok", "표식 위반 미관찰")
+
+        cards.append(
+            f'<article class="suite-trace">'
+            f'<header class="suite-trace-head"><strong>{phase} · {show(actor)}</strong>'
+            f'<span class="suite-step-tag {badge_cls}">{badge_text}</span></header>'
+            f'<ol class="suite-trace-steps">{"".join(nodes)}</ol></article>'
+        )
+    return "<h3>단계별 위반 위치</h3>" + "".join(cards)
+
+
 def _observations(result):
     rows, calls = [], []
     for r in result["observed"]:
@@ -415,6 +530,7 @@ def report_view(base, run, case, role):
             f"{show(item['version'])} · {show(item['chunk'])}</strong>"
             f"<p>{FIX[item['stage']]}</p></div>"
         )
+    summary += _pipeline(result)
     summary += _observations(result)
     summary += f'<p><a href="{base}/runs/{rid}/report.json">JSON</a> · <a href="{base}/runs/{rid}/junit.xml">JUnit</a></p>'
     if role in {"owner", "operator"} and case and case["plan"] and run["status"] == "done":

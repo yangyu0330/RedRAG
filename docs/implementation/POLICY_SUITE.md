@@ -100,3 +100,11 @@ python -m redrag.sdk.suite myapp:checks $project recover
 - **팀과 알림**에서 실행·복구·만료·지원 응답을 확인한다. **사용량과 지원**에서 실행·호출·토큰과 원화 추정치를 확인하고 이후 실행의 토큰 1,000개당 단가와 월 호출 상한을 설정한다. 미완료 실행에는 호출 상한을 예약한다. 이 기능은 등록한 확장 검사 경로에 적용되며 외부 모델 업체의 청구액과 다를 수 있다.
 - 소유자가 승인된 사례에서 조회 전용 또는 실행 요청을 포함하는 CI 키와 GitHub Actions YAML을 발급한다. 키는 한 번만 표시하며 최대 30일 유효하다. YAML은 `workflow_dispatch`로 실행한다. 로컬 사이트는 같은 컴퓨터에서 격리한 전용 실행기에 `redrag-local` 라벨과 `REDRAG_CA_FILE` 공개 인증서 경로를 설정한다. `REDRAG_CI_TOKEN`은 저장소의 Actions 비밀값에만 넣는다. [실행기 지정 방법](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/use-in-a-workflow)과 [비밀값 관리](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)를 따른다. 신뢰하지 않는 코드를 이 실행기에서 실행하지 않는다.
 - 생성한 명령과 SDK의 결과 코드 0은 기준 충족, 1은 확인된 위반, 2는 실행 불가·확인 부족·비교 보류를 뜻한다. 앱의 `serve`는 직접 실행한다. 실서버 운영, 청구와 백업은 [운영 안내](RELEASE_LOCAL.md)를 참고한다.
+
+## 테스트 케이스 일괄 등록과 단계별 위반 위치
+
+`from redrag.sdk.suite import load_cases`를 사용하면 CSV·TSV·JSON·JSONL 파일이나 사전 목록에서 `Case` 목록을 한 번에 구성할 수 있다. `normal`·`focus`·`fixture`는 `문서ID:버전` 형식 또는 `normal_doc`·`normal_version` 분리 열을 지원한다.
+
+- **독립 정책 원칙**: 케이스 파일에 `permission`, `permissions`, `allowed`, `is_allowed`, `expected_verdict`, `verdict`, `policy`, `rules` 같은 정답·권한 열이 포함되면 `policy_not_allowed_in_cases`로 거부한다. 문서 접근권한은 웹의 독립 권한표에서만 승인한다.
+- **상태 변경 검사**: `F3`·`F5`·`F6`은 `controls`에 단일 `Control` 또는 케이스명·참조명 매핑을 전달해야 한다.
+- **단계별 위반 위치 보기**: 웹의 검사 보고서에는 각 요청의 `인증 → 검색 후보 → 권한 뒤 전달 → 캐시 → 모델 입력 → 원문 · 인용 → 최종 응답` 경계를 순서대로 표시해 어느 단계에서 위반이나 관측 누락이 발생했는지 바로 확인할 수 있다. 검색 후보만으로는 위반을 판단하지 않으며 누락된 경계는 `미기록` 또는 `미확인`으로 구분한다.

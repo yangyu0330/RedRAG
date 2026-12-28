@@ -20,6 +20,7 @@ from redrag.core.provenance import canonical, digest
 from redrag.sdk.ledger import LocalError, fingerprint, identifier
 from redrag.sdk.linked import LinkedProject, _folder
 from redrag.sdk.suite_capture import Capture, Model
+from redrag.sdk.suite_cases import load_cases
 from redrag.sdk.suite_contract import DOMAIN, MUTATING, proposal, restored, steps
 from redrag.sdk.suite_inventory import Corpus, hex_id, require
 
@@ -586,6 +587,7 @@ if __name__ == "__main__":
             "invalid_alias": "개인정보가 없는 1~64자 영문·숫자 별칭을 지정하세요.",
             "invalid_marker": "문서 안에만 있는 6~128자 확인값을 지정하세요.",
             "marker_not_unique_to_version": "확인값이 지정 문서 버전에만 있는지 확인하세요.",
+            "policy_not_allowed_in_cases": "케이스 파일에 권한 정답을 넣지 마세요. 문서 접근권한은 웹의 독립 권한표에서 승인합니다.",
             "restore_required": "같은 프로젝트와 앱으로 recover를 먼저 실행하세요.",
             "device_expired": "기기 승인이 만료됐습니다. 로컬 복구 후 기기를 다시 연결하세요.",
             "case_changed": "웹에서 최근에 승인한 앱과 실행 조건을 다시 확인하세요.",
