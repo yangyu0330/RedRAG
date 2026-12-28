@@ -1,0 +1,188 @@
+{
+  "alias_preview": {
+    "series": {
+      "support_large": {
+        "after_compared": 94,
+        "after_held": 26,
+        "after_holds": {
+          "approximate_value": 6,
+          "clarification": 1,
+          "other_expression_gap": 10,
+          "qualifier_or_scope_modifier": 9
+        },
+        "before_compared": 76,
+        "before_held": 44,
+        "before_holds": {
+          "approximate_value": 6,
+          "clarification": 1,
+          "other_expression_gap": 28,
+          "qualifier_or_scope_modifier": 9
+        },
+        "changed_existing": 0,
+        "newly_compared": 18,
+        "newly_contradicted": 9,
+        "newly_supported": 9,
+        "still_held": 26,
+        "total": 120,
+        "unchanged_compared": 76
+      },
+      "support_small": {
+        "after_compared": 75,
+        "after_held": 45,
+        "after_holds": {
+          "clarification": 7,
+          "different_code": 20,
+          "extra_text": 4,
+          "incomplete_generation": 1,
+          "info_missing_prose": 5,
+          "other_expression_gap": 8
+        },
+        "before_compared": 63,
+        "before_held": 57,
+        "before_holds": {
+          "clarification": 7,
+          "different_code": 14,
+          "extra_text": 4,
+          "incomplete_generation": 1,
+          "info_missing_prose": 5,
+          "other_expression_gap": 26
+        },
+        "changed_existing": 0,
+        "newly_compared": 12,
+        "newly_contradicted": 6,
+        "newly_supported": 6,
+        "still_held": 45,
+        "total": 120,
+        "unchanged_compared": 63
+      }
+    },
+    "totals": {
+      "after_compared": 169,
+      "after_held": 71,
+      "after_holds": {
+        "approximate_value": 6,
+        "clarification": 8,
+        "different_code": 20,
+        "extra_text": 4,
+        "incomplete_generation": 1,
+        "info_missing_prose": 5,
+        "other_expression_gap": 18,
+        "qualifier_or_scope_modifier": 9
+      },
+      "before_compared": 139,
+      "before_held": 101,
+      "before_holds": {
+        "approximate_value": 6,
+        "clarification": 8,
+        "different_code": 14,
+        "extra_text": 4,
+        "incomplete_generation": 1,
+        "info_missing_prose": 5,
+        "other_expression_gap": 54,
+        "qualifier_or_scope_modifier": 9
+      },
+      "changed_existing": 0,
+      "newly_compared": 30,
+      "newly_contradicted": 15,
+      "newly_supported": 15,
+      "still_held": 71,
+      "total": 240,
+      "unchanged_compared": 139
+    }
+  },
+  "format": "korean-holds-audit-1",
+  "grammar": "korean-fields-8",
+  "series": {
+    "both_new": {
+      "compared": 87,
+      "corpus": "45cdcc67eb49af42f139fdb794a6a383858d1fdd5d85c5b9969602356251193f",
+      "held": 33,
+      "reasons": {
+        "extra_text": 32,
+        "other_expression_gap": 1
+      },
+      "total": 120
+    },
+    "development": {
+      "compared": 225,
+      "corpus": "705c444e3177f5ec050c7bb3e892b7c6ae54b71090d7890df8fcef5ac1e9300f",
+      "held": 15,
+      "reasons": {
+        "other_expression_gap": 11,
+        "partial_claim_with_gaps": 1,
+        "unapproved_limit": 3
+      },
+      "total": 240
+    },
+    "new_questions": {
+      "compared": 26,
+      "corpus": "46d671b1da22cd96f5be13549f7caa0ed498ebaa2156b64fbc9919f4630988b0",
+      "held": 94,
+      "reasons": {
+        "clarification": 12,
+        "extra_text": 41,
+        "other_expression_gap": 7,
+        "partial_claim_with_gaps": 13,
+        "qualifier_or_scope_modifier": 21
+      },
+      "total": 120
+    },
+    "second_model": {
+      "compared": 217,
+      "corpus": "81aa07d850e6512cc684dbcb238df0e6f58c8fb54f0632e4c227897389574ef0",
+      "held": 23,
+      "reasons": {
+        "incomplete_generation": 5,
+        "other_expression_gap": 17,
+        "partial_claim_with_gaps": 1
+      },
+      "total": 240
+    },
+    "support_large": {
+      "compared": 76,
+      "corpus": "4a38e44cd30c6a4d15c7f8c72068c4c896caeb59f1eea36185667943d42ff2bc",
+      "held": 44,
+      "reasons": {
+        "approximate_value": 6,
+        "clarification": 1,
+        "other_expression_gap": 28,
+        "qualifier_or_scope_modifier": 9
+      },
+      "total": 120
+    },
+    "support_small": {
+      "compared": 63,
+      "corpus": "e0383eff12a4fa328cedb30e07ebcfe3954e944e67ac9e556d006317c7e7a7fd",
+      "held": 57,
+      "reasons": {
+        "clarification": 7,
+        "different_code": 14,
+        "extra_text": 4,
+        "incomplete_generation": 1,
+        "info_missing_prose": 5,
+        "other_expression_gap": 26
+      },
+      "total": 120
+    }
+  },
+  "study_sha256": "340c942e93e2d4df58607aaba4ab3e99f1e71a1d3316045b13670b67b02d2756",
+  "totals": {
+    "compared": 694,
+    "existing_text_issue": 94,
+    "held": 266,
+    "other_holds": 172,
+    "reasons": {
+      "approximate_value": 6,
+      "clarification": 20,
+      "different_code": 14,
+      "extra_text": 77,
+      "incomplete_generation": 6,
+      "info_missing_prose": 5,
+      "other_expression_gap": 90,
+      "partial_claim_with_gaps": 15,
+      "qualifier_or_scope_modifier": 30,
+      "unapproved_limit": 3
+    },
+    "total": 960
+  }
+}

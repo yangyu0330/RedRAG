@@ -35,6 +35,8 @@ def screenshots(folder, display, text=False):
             panel.screenshot(path=str(destination / f"{name}-{width}.png"))
             panel.locator("a").click()
             assert page.url.endswith("#answer-review")
+            if text:
+                page.locator("#answer-review .review-guide summary").click()
             assert ("뒤의 설명" if text else "최종 답변에 단위가 없습니다") in page.locator(
                 "#answer-review"
             ).inner_text()
@@ -42,6 +44,8 @@ def screenshots(folder, display, text=False):
         account = page.locator("main .review-account")
         assert account.count() == 1 and account.is_visible()
         if text:
+            if name == "omitted":
+                account.locator(".review-guide summary").click()
             assert ("뒤의 설명" in account.inner_text()) == (name == "omitted")
         elif name == "omitted":
             panel = account.locator(".unit-review")

@@ -198,3 +198,54 @@ try {
 ~~~
 
 첫 시나리오에서는 모델 지시를 변경해 조건 차이로 비교를 보류한다. `--display`에서는 모델 지시를 유지하고 단위를 지우던 앱의 표시 부분만 고친다. 매번 관측한 단위만 숫자와 띄어 표시해 정상 기능 확인 문구가 한 토큰으로 분리되도록 했다. 기존 표시 누락을 단위가 명시된 업무 오류의 해결로 바꾸지 않는지, 승인 기준과의 실제 차이·권한 결과·예전 기록이 유지되는지 확인한다.
+
+### 두 모델과 세 SDK로 같은 대화 다시 읽기
+
+[측정 범위와 결과](../../docs/implementation/PERFORMANCE_AND_REVIEW.md) · [집계](results/dialogue-results.json). 기존 Qwen3-8B와 [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf)을 사용했다. 각 GGUF의 SHA-256은 [모델 목록](dialogue.py)과 대조한다. 실행기가 서버가 실제로 읽은 파일까지 증명하지는 않는다. 앞의 llama-server 설정과 같이 18976에서 한 번에 모델 하나만 실행하고, 작은 모델은 별칭을 `redrag-qwen25`로 바꾼다. 앱 사본과 실행 환경은 위와 같다.
+
+기록 경로는 무시되는 로컬 폴더로 지정한다. Qwen3의 Fresh 기록이 없으면 `conversation generate`로 생성한다. 각 모델의 서버가 준비된 상태에서 해당 블록만 실행한다. `guided`에서만 같은 `more` 질문과 원문을 두고 앱의 생성 지시를 교체한다. 모든 조건에서 답변은 편집하지 않는다.
+
+~~~powershell
+$work = ".cache/dialogue"
+New-Item -ItemType Directory -Force $work | Out-Null
+$env:PYTHONPATH = (Resolve-Path src).Path
+& $apps -X utf8 -m experiments.release_qualification.conversation generate "$work/conversation.jsonl" --upstream $repos
+foreach ($group in 'more','guided','support') {
+  & $apps -X utf8 -m experiments.release_qualification.dialogue $group redrag-qwen3 "$work/dialogue-qwen3-$group.jsonl" --upstream $repos
+  if ($LASTEXITCODE) { throw $group }
+}
+
+# Qwen2.5-1.5B
+foreach ($group in 'fresh','more','guided','support') {
+  & $apps -X utf8 -m experiments.release_qualification.dialogue $group redrag-qwen25 "$work/dialogue-qwen25-$group.jsonl" --upstream $repos
+  if ($LASTEXITCODE) { throw $group }
+}
+~~~
+
+이전 두 커밋의 SDK 소스와 현재 SDK를 같은 순서의 답변에 적용한다. 아래 예시는 `git archive`로 실험 코드와 분리한 SDK 사본을 만든다. 모델이 만든 원문과 개별 판정 파일은 Git에 넣지 않는다. `audit_results`는 저장된 집계의 일관성을 확인한다. 생성이나 원답 재채점은 수행하지 않는다.
+
+~~~powershell
+foreach ($tag in 'dd7ad06','e2740ce') {
+  New-Item -ItemType Directory -Force "$work/$tag" | Out-Null
+  git archive --format=tar --output="$work/$tag.tar" $tag src
+  if ($LASTEXITCODE) { throw $tag }
+  tar -xf "$work/$tag.tar" -C "$work/$tag"
+  if ($LASTEXITCODE) { throw $tag }
+}
+foreach ($path in "$work/dd7ad06/src","$work/e2740ce/src","src") {
+  $env:PYTHONPATH = (Resolve-Path $path).Path
+  & $python -X utf8 -m experiments.release_qualification.dialogue_eval grade --cache $work --output $work
+  if ($LASTEXITCODE) { throw $path }
+}
+& $python -X utf8 -m experiments.release_qualification.dialogue_eval pair --cache $work --output "$work/dialogue-results.json"
+& $python -X utf8 -m experiments.release_qualification.alias_replay --cache $work --study "$work/dialogue-results.json"
+& $python -X utf8 -m experiments.release_qualification.audit_results
+~~~
+
+`alias_replay`는 이용·대여 안내에서 한 항목에 조사 ‘의’를 추가한 표현을 명시적으로 허용한다. 기존 대조 결과를 유지하는지, 새로 대조한 항목명·수치·업무 결과가 별도의 판독과 같은지 확인한다. 답변을 본 뒤 수행한 추가 분석이어서 기존 집계는 덮어쓰지 않는다.
+
+실제 웹에서 추가 조건 때문에 보류된 건과 보류 해소 뒤 남는 업무 기준 불일치를 확인할 때는 아래 합성 응답 시험을 쓴다. 원문이 HTML·JSON·JUnit에 섞이지 않는지, 이력에서 상세 화면으로 이동할 수 있는지도 검사한다.
+
+~~~powershell
+uv run --offline --no-sync --with playwright python -X utf8 -m tests.acceptance.answer_units_https --image --text --browser .cache/text-views
+~~~

@@ -13,7 +13,7 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from . import card_qualification, field_qualification, verify_units
+from . import card_qualification, field_qualification, hold_audit, verify_dialogue, verify_units
 from .comparison import BUILDS, EXPECTED, FAMILIES, counts
 
 HERE = Path(__file__).resolve().parent
@@ -180,6 +180,9 @@ if __name__ == "__main__":
     verify_repeat(policy, load("policy-previous.json"))
     verify_answers()
     verify_units.verify(load)
+    dialogue_study = load("dialogue-results.json")
+    verify_dialogue.verify(dialogue_study)
+    hold_audit.verify(load("dialogue-holds.json"), dialogue_study)
     verify_hands(policy["wheel"])
     updated = load("units-practice.json")["wheel"]
     assert len(updated) == 64 and bytes.fromhex(updated).hex() == updated

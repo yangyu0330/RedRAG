@@ -1,4 +1,4 @@
-"""Score frozen generations twice. The literal reader never sees the source value or SDK answer.
+"""Replay three SDKs. The literal reader never sees the source value or SDK verdict.
 
 Rows stay in the ignored workspace. Publish only hashes and aggregate counts.
 The original Qwen3 questions were development examples for the new grammar.

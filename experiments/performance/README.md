@@ -1,6 +1,47 @@
 # 성능과 판정 회귀 시험
 
-[측정 결과와 한계](../../docs/research/2026-12-21-performance.md) · [집계 원본](results.json)
+[측정 결과와 한계](../../docs/research/2026-12-21-performance.md) · [집계 원본](results.json) · [최신 동시 부하 집계](concurrent-release.json)
+
+## `policy_suite` 동시 부하 측정 (`suite_concurrent.py`)
+
+`14afbf8` 이후 주력 `policy_suite` 경로에서 여러 프로젝트가 동시에 등록·정책 승인·검사·재검사·목록 조회를 수행할 때의 지연과 프로젝트 격리를 측정한다. 기존 `mixed.py`, `enrollment.py` 결과와 함께 [concurrent-release.json](concurrent-release.json)에 저장한다. 단일 PC 로컬 Docker 결과이며 운영 수용 인원 보장이 아니다.
+
+~~~powershell
+$python = ".\.venv\Scripts\python.exe"
+& $python -X utf8 experiments/performance/mixed.py --documents 32 --owners 4 --prefill 15 --rounds 6 --reads 4 --web-memory
+& $python -X utf8 experiments/performance/enrollment.py
+& $python -X utf8 experiments/performance/suite_concurrent.py --owners 4 --documents 100 --rounds 4 --reads 4 --web-memory
+~~~
+
+## 대량 등록과 답변 대조 추가 실험
+
+[시간·호출 수·표본](inventory-review.json)과 [분석](../../docs/implementation/PERFORMANCE_AND_REVIEW.md)을 함께 본다. 이 세 실행기는 현재 작업 디렉터리에서 실행한다. 각 SDK 경로를 명시하고 실행기와 자료 생성 조건은 유지한다. `inventory_https`는 현재 Git HEAD로 빌드한 로컬 이미지와 거기에서 내려받는 SDK를 사용한다. 기존 브랜치를 전환할 때에는 미저장 변경을 보존한다. 이전 커밋을 비교할 때 실행기는 그대로 두고 해당 커밋의 이미지 태그를 지정할 수 있다.
+
+~~~powershell
+$python = ".\.venv\Scripts\python.exe"
+& $python -X utf8 -m deploy.release build
+& $python -X utf8 -m experiments.performance.inventory_https --rounds 3 --visits 12 --output .cache/inventory.json
+$env:PYTHONPATH = (Resolve-Path src).Path
+& $python -X utf8 -m experiments.performance.publication --repeat 3 --output .cache/preview.json
+& $python -X utf8 -m experiments.performance.field_scope
+~~~
+
+기존 SDK와 함께 실행할 때 `PYTHONPATH`에는 해당 커밋의 `src`나 별도로 설치한 SDK 디렉터리를 지정한다. 다음 예시는 로컬에 이미 빌드해 둔 두 커밋의 이미지를 사용한다. 레지스트리에서 앱 이미지를 내려받지 않는다.
+
+~~~powershell
+@'
+from pathlib import Path
+from unittest.mock import patch
+from deploy import release
+from experiments.performance.inventory_https import run
+for tag in ("dd7ad06", "22e19ca"):
+    revision = release.command("git", "rev-parse", "--verify", tag + "^{commit}").decode().strip()
+    with patch.object(release, "current_revision", return_value=revision):
+        run(Path(f".cache/inventory-{tag}.json"), 3, 12)
+'@ | & $python -X utf8 -
+~~~
+
+SDK는 매 회 새 프로젝트에서 3단계로 등록한다. 웹은 각 종류별 첫 응답을 버리고 12회씩 직렬 조회하며 HTML의 행 수와 특정 항목을 확인한다. 업로드는 목록 구성과 동기화의 합이며 테스트 계정 생성, SDK 설치, Docker 준비 시간은 제외한다. `publication`과 `field_scope`는 로컬 CPU 비용만 잰다. 이전의 `results.json` 측정과 합치지 않는다.
 
 실제 고객의 계정이나 업무 문서를 입력하지 않는다. 프로그램은 현재 작업 디렉터리의 `src`와 `tests`를 먼저 불러온다. 같은 실행기를 이전 소스와 새 소스 양쪽에서 실행할 수 있다. 측정 중 다른 버전의 프로세스를 함께 띄우지 않는다. 비용이 드는 제공자를 호출하는 옵션은 이 디렉터리의 시험에 필요하지 않다.
 
