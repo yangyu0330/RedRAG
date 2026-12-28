@@ -203,6 +203,7 @@ class Corpus:
             self._sizes[number] = len(encoded)
             self.manifest[number] = sha256(encoded).hexdigest()
         self.revision = check_manifest(self.manifest)
+        self._pairs = frozenset(rows)
         self.groups = tuple(sorted(groups))
         self.count = len(rows)
         self.fragments = len(self._index)
@@ -275,23 +276,42 @@ class Corpus:
         return self._bound(obj)[1]
 
     def contains(self, pair):
-        return any(key[:2] == tuple(pair) for key in self._by_ref)
+        return tuple(pair) in self._pairs
 
     def marker(self, marker, expected):
-        require(
-            isinstance(marker, str) and 6 <= len(marker) <= 128 and marker.strip() == marker, "invalid_marker"
-        )
+        self.markers([(marker, expected)])
+
+    def markers(self, entries):
+        """Read each live object once per pass, including every competing version.
+
+        A substring may be shared by overlapping markers. Check every literal
+        independently without storing document text or deriving an identity from it.
+        """
         self.guard()
-        label = (marker, tuple(expected))
-        if self.snapshot and label in self._markers:
+        targets = {}
+        for marker, expected in entries:
+            require(
+                type(marker) is str and 6 <= len(marker) <= 128 and marker.strip() == marker,
+                "invalid_marker",
+            )
+            expected = tuple(expected)
+            require(targets.setdefault(marker, expected) == expected, "marker_not_unique_to_version")
+        if self.snapshot:
+            targets = {m: pair for m, pair in targets.items() if (m, pair) not in self._markers}
+        if not targets:
             return
         found = set()
         for key, source in self._by_ref.items():
-            if marker in source.text_of(source.original):
-                found.add(key[:2])
-        require(found == {tuple(expected)}, "marker_not_unique_to_version")
+            text = source.text_of(source.original)
+            require(type(text) is str and 0 < len(text) <= 2_000_000, "unavailable_source")
+            for marker in targets:
+                if marker in text:
+                    require(key[:2] == targets[marker], "marker_not_unique_to_version")
+                    found.add(marker)
+        require(len(found) == len(targets), "marker_not_unique_to_version")
         self.guard()
-        self._markers.add(label)
+        if self.snapshot:
+            self._markers.update(targets.items())
 
     def verify(self, *, request=False):
         self.guard()
@@ -316,12 +336,12 @@ class Corpus:
             "fragments": self.fragments,
         }
 
-    def sync(self, project):
+    def sync(self, project, *, publish=None):
         """Retry safely after a disconnect. Only an atomic finish changes the active revision."""
         self.verify()
         connection = getattr(project, "_inventory_connection", None)
         with connection() if connection else nullcontext(project._request) as request:
-            return self._sync(request)
+            return self._sync(request, publish)
 
     def _batches(self, missing):
         # All row fields are ASCII aliases or hex strings. Allow extra space
@@ -337,12 +357,24 @@ class Corpus:
         if pages:
             yield pages
 
-    def _sync(self, request):
+    def _sync(self, request, publish=None):
         status = request("inventory-status", {})
         base = status["revision"]
-        if base == self.revision:
-            self.guard()
-            return dict(self.preview(), pages_sent=0)
+        if publish and "publication" in status:
+            require(status["publication"] == "v1", "invalid_inventory")
+        changed = base != self.revision
+        sent = self._stage(request, base) if changed else 0
+        self.guard()
+        result = dict(self.preview(), pages_sent=sent)
+        if publish and status.get("publication") == "v1":
+            # A failed or lost acknowledgement must never fall back to individual writes.
+            result["cases"] = publish(request, base)
+        elif changed:
+            ack = request("inventory-commit", {"revision": self.revision, "base": base})
+            require(ack["revision"] == self.revision, "source_changed")
+        return result
+
+    def _stage(self, request, base):
         body = {"base": base, "manifest": self.manifest}
         stage = request("inventory-stage", body)
         missing = stage.get("missing")
@@ -363,7 +395,4 @@ class Corpus:
                     "inventory-page",
                     {"revision": self.revision, "number": int(number), "rows": self.pages[number]},
                 )
-        self.guard()
-        result = request("inventory-commit", {"revision": self.revision, "base": base})
-        require(result["revision"] == self.revision, "source_changed")
-        return dict(self.preview(), pages_sent=len(missing))
+        return len(missing)

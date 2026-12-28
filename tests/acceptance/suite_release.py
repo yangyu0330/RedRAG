@@ -328,6 +328,10 @@ def run(*, image=False, large=False, browser=None):
                 )
                 assert "<td>book-9</td>" in get(site, base + "/sources?doc=book-9")
                 assert "<td>book-0</td>" not in get(site, base + "/sources?doc=book-0")
+                if browser:
+                    from tests.acceptance.suite_browser import check_directory
+
+                    check_directory(site, home, stack, base, browser)
 
             def cli(build, action, *args, expected=0):
                 cmd = [

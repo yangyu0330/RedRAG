@@ -165,7 +165,7 @@ def sync(db, ref, action, data):
     revision = current["revision"] if current else None
     if action == "inventory-status":
         fields(data, "")
-        return {"revision": revision}
+        return {"revision": revision, "publication": "v1"}
     unlocked(db, ref[0])
     if action == "inventory-stage":
         fields(data, "base manifest")

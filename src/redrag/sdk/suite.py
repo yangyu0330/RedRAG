@@ -120,9 +120,11 @@ class Suite:
         self.journal = base / (hex_id(self.device.project_id, 32) + ".suite")
 
     def offer(self, case):
+        self.corpus.markers([(case.normal_marker, case.normal), (case.protected_marker, case.focus)])
+        return self._offer(case)
+
+    def _offer(self, case):
         corpus, key = self.corpus, self.key
-        corpus.marker(case.normal_marker, case.normal)
-        corpus.marker(case.protected_marker, case.focus)
         cp = _checkpoint(case, key)
         require(not cp["active"], "restore_required")
         actors = [
@@ -156,7 +158,15 @@ class Suite:
         return self.device.sign(DOMAIN + purpose.encode(), body)
 
     def preview(self):
-        return {"inventory": self.corpus.preview(), "cases": [self.offer(c) for c in self.cases.values()]}
+        cases = tuple(self.cases.values())
+        self.corpus.markers(
+            entry
+            for case in cases
+            for entry in ((case.normal_marker, case.normal), (case.protected_marker, case.focus))
+        )
+        offers = [self._offer(c) for c in cases]
+        self.corpus.guard()
+        return {"inventory": self.corpus.preview(), "cases": offers}
 
     def doctor(self):
         """Offline inspection only. Does not run a prompt, perform a change or send an HTTP request."""
@@ -193,7 +203,29 @@ class Suite:
         if reviewed is not None:
             require(digest(preview) == digest(reviewed), "scope_changed")
         proposals = preview["cases"]
-        status = self.corpus.sync(self.project)
+
+        def publish(request, base):
+            body = {
+                "project": self.device.project_id,
+                "base": base,
+                "revision": self.corpus.revision,
+                "offers": proposals,
+            }
+            envelope = {"packet": self._packet("publish", body)}
+            require(len(canonical(envelope)) <= 240_000, "suite_limit")
+            response = request("suite-publish", envelope)
+            require(
+                type(response) is dict
+                and response.get("revision") == self.corpus.revision
+                and response.get("receipt") == digest(body),
+                "unexpected_publication",
+            )
+            return len(proposals)
+
+        status = self.corpus.sync(self.project, publish=publish)
+        if "cases" in status:
+            return status
+        # Compatibility with installations predating the joint publication transaction.
         for offer in proposals:
             payload = {"project": self.device.project_id, "offer": offer}
             self.project._request("suite-offer", {"packet": self._packet("offer", payload)})

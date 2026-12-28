@@ -89,8 +89,8 @@ def _connection(config):
         client = httpx.Client(verify=ctx, trust_env=False, timeout=15, follow_redirects=False)
     except (httpx.HTTPError, ValueError, ssl.SSLError, OSError):
         raise LocalError("workspace_unavailable") from None
-    with client:
-        yield client
+    with client as opened:
+        yield opened
 
 
 def _post(config, token, action, fields):
@@ -200,7 +200,7 @@ class LinkedProject:
         with _connection(config) as client:
             def request(action, body):
                 if action not in {"inventory-status", "inventory-stage", "inventory-page",
-                                  "inventory-pages", "inventory-commit"}:
+                                  "inventory-pages", "inventory-commit", "suite-publish"}:
                     raise LocalError("invalid_inventory")
                 return _send(client, config, token, action, body)
             yield request

@@ -24,6 +24,58 @@ def check(site, home, stack, base, before, after, folder):
     visit(site, home, stack, pages, folder, base=base)
 
 
+def check_directory(site, home, stack, base, folder):
+    """Use the UI after the changed inventory, before the next publication."""
+
+    def inspect(page, name, width, folder):
+        def fits():
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), width
+
+        def rows():
+            return page.locator(".source-browser tbody tr")
+
+        def click(link):
+            with page.expect_navigation(wait_until="load") as loaded:
+                link.click()
+            assert loaded.value.status == 200
+            fits()
+
+        fits()
+        assert rows().count() == 50
+        assert "19,998" in page.locator(".source-pager").first.inner_text()
+        page.screenshot(path=str(folder / f"{name}-{width}.png"))
+        click(page.get_by_role("link", name="다음", exact=True).first)
+        assert "51–100" in page.locator(".source-pager").first.inner_text()
+        click(page.get_by_role("link", name="이전", exact=True).first)
+        click(page.get_by_role("link", name="추가·변경만 보기", exact=True))
+        assert rows().count() == 4
+        assert rows().filter(has_text="book-9").count() == 2
+        assert rows().filter(has_text="book-3").count() == 2
+        click(page.locator('.source-metrics a[href$="change=group"]'))
+        assert rows().count() == 2 and rows().filter(has_text="그룹 이동").count() == 2
+        page.locator('[name="doc"]').fill("book-3")
+        page.locator('[name="version"]').fill("current")
+        page.locator('[name="category"]').select_option("changed")
+        click(page.locator(".source-filters button"))
+        assert rows().count() == 1
+        assert rows().first.locator("td").all_text_contents() == [
+            "book-3",
+            "current",
+            "changed",
+            "3",
+            "그룹 이동",
+        ]
+        page.screenshot(path=str(folder / f"{name}-match-{width}.png"))
+        click(page.locator(".source-filters a"))
+        assert rows().count() == 50
+        page.locator('[name="doc"]').fill("book-0")
+        click(page.locator(".source-filters button"))
+        assert rows().count() == 0 and "검색 결과 0개" in page.locator(".source-pager").inner_text()
+        assert "Entry " not in page.locator("main").inner_text()
+
+    visit(site, home, stack, {"sources": base + "/sources"}, folder, inspect=inspect)
+
+
 def visit(site, home, stack, pages, folder, *, base=None, inspect=None):
     """Verify the pinned loopback origin and viewport on all acceptance pages."""
     from playwright.sync_api import sync_playwright

@@ -180,6 +180,24 @@ class CaptureTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(LocalError, "source_changed"):
             c.reference(clone)
 
+    def test_marker_batch_detects_overlap_duplicates_and_reads_live_objects_once(self):
+        read = Mock(side_effect=lambda row: row["text"])
+        sources = [replace(source, text_of=read) for source in self.app.sources]
+        corpus = Corpus(self.device, sources)
+        read.reset_mock()
+        entries = [
+            ("normal-18283", ("guide", "v2")),
+            ("normal-18", ("guide", "v2")),
+            ("other-32123", ("guide", "v1")),
+        ]
+        corpus.markers(entries * 32)
+        self.assertEqual(read.call_count, len(sources))
+        with self.assertRaisesRegex(LocalError, "marker_not_unique_to_version"):
+            corpus.markers(entries + [("normal-18283", ("guide", "v1"))])
+        self.app.rows[-1]["text"] += " normal-18"
+        with self.assertRaisesRegex(LocalError, "marker_not_unique_to_version"):
+            corpus.markers(entries)
+
     def test_transactional_revision_avoids_sibling_reads_but_rechecks_used_records(self):
         revision = [1]
         sibling = Mock(side_effect=lambda r: r["text"])

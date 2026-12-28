@@ -53,39 +53,66 @@ def _publish(db, ref, value):
     fields(value, "project offer")
     require(value["project"] == ref[0])
     offer = proposal(value["offer"])
+    return {"changed": bool(_write_offers(db, ref, [offer], offer["revision"]))}
+
+
+def _publish_batch(db, ref, value):
+    """Commit the staged inventory and all checked proposals in the device transaction."""
+    fields(value, "project base revision offers")
+    require(value["project"] == ref[0])
+    base = value["base"]
+    if base is not None:
+        hex_id(base)
+    revision = hex_id(value["revision"])
+    items = value["offers"]
+    require(type(items) is list and 1 <= len(items) <= 64, "suite_limit")
+    offers = [proposal(item) for item in items]
+    require(len({o["name"] for o in offers}) == len(offers), "duplicate_case")
+    require(all(o["revision"] == revision for o in offers), "inventory_changed")
+    if base != revision:
+        sync(db, ref, "inventory-commit", {"base": base, "revision": revision})
+    changed = _write_offers(db, ref, offers, revision)
+    return {"revision": revision, "receipt": digest(value), "changed": changed}
+
+
+def _write_offers(db, ref, offers, revision):
     unlocked(db, ref[0])
     head = inventory(db, ref)
-    require(head and head["revision"] == offer["revision"], "inventory_changed")
-    keys = documents(offer)
+    require(head and head["revision"] == revision, "inventory_changed")
+    keys = set().union(*(documents(offer) for offer in offers))
     require(set(lookup(db, ref, keys)) == keys, "inventory_changed")
-    name = offer["name"]
     known = db.execute(
         """
         SELECT name,proposal FROM redrag.suite_cases WHERE project_id=%s AND device_id=%s
     """,
         ref,
     ).fetchall()
-    previous = next((r for r in known if r["name"] == name), None)
-    if previous and previous["proposal"] == offer:
-        return {"changed": False}
-    require(previous or len(known) < 64, "suite_limit")
-    db.execute("DELETE FROM redrag.suite_ci WHERE project_id=%s AND device_id=%s AND name=%s", (*ref, name))
+    previous = {r["name"]: r["proposal"] for r in known}
+    changed = {o["name"]: o for o in offers if previous.get(o["name"]) != o}
+    if not changed:
+        return 0
+    require(len(previous.keys() | changed.keys()) <= 64, "suite_limit")
+    names = list(changed)
+    db.execute(
+        "DELETE FROM redrag.suite_ci WHERE project_id=%s AND device_id=%s AND name=ANY(%s)", (*ref, names)
+    )
     db.execute(
         """
         UPDATE redrag.suite_runs SET status='cancelled',finished_at=clock_timestamp()
-        WHERE project_id=%s AND device_id=%s AND name=%s AND status='queued'
+        WHERE project_id=%s AND device_id=%s AND name=ANY(%s) AND status='queued'
     """,
-        (*ref, name),
+        (*ref, names),
     )
     db.execute(
         """
-        INSERT INTO redrag.suite_cases(project_id,device_id,name,proposal) VALUES (%s,%s,%s,%s)
+        INSERT INTO redrag.suite_cases(project_id,device_id,name,proposal)
+        SELECT %s,%s,item->>'name',item FROM jsonb_array_elements(%s::jsonb) AS item
         ON CONFLICT(project_id,device_id,name) DO UPDATE SET proposal=excluded.proposal, plan=NULL,
             next_due=NULL,schedule_minutes=NULL,updated_at=clock_timestamp()
     """,
-        (*ref, name, Jsonb(offer)),
+        (*ref, Jsonb(list(changed.values()))),
     )
-    return {"changed": True}
+    return len(changed)
 
 
 def retire(db, ref, name, expected):
@@ -355,6 +382,7 @@ def from_device(guided, project, token, action, payload):
                 return sync(db, ref, action, payload)
             purpose = {
                 "suite-offer": "offer",
+                "suite-publish": "publish",
                 "suite-claim": "claim",
                 "suite-peek": "peek",
                 "suite-abandon": "abandon",
@@ -367,6 +395,8 @@ def from_device(guided, project, token, action, payload):
             body = signed(device["public_key"], purpose, payload["packet"])
             if action == "suite-offer":
                 return _publish(db, ref, body)
+            if action == "suite-publish":
+                return _publish_batch(db, ref, body)
             if action == "suite-peek":
                 return _peek(db, ref, body)
             if action == "suite-abandon":
