@@ -21,7 +21,8 @@
 ## 먼저 읽기
 
 - [정책 검사 결과와 지원 범위](docs/implementation/RELEASE_ACCEPTANCE.md)에서 기존 앱 두 개와 직접 구성한 챗봇, 대량 동기화, Promptfoo 대조군, 팀과 운영 기능의 실제 검증 내용을 확인할 수 있다. [실험 재현](experiments/release_qualification/README.md)에 실행 명령과 집계 파일을 모았다.
-- [검사 속도와 판정 품질](docs/research/2026-12-21-performance.md)에서 계정별 동시 조회·재검사, 가입, 서명한 SDK의 처리 시간, 한국어 금액·기간 판독과 실제 로컬 모델 시험을 구분해 확인할 수 있다. [재현 방법](experiments/performance/README.md)에는 외부 API가 필요 없는 회귀 시험과 대체 응답을 사용하는 범위가 담겨 있다.
+- [문서 1만 개 등록과 한국어 답변 검토](docs/implementation/PERFORMANCE_AND_REVIEW.md)에서 새 버전의 HTTPS 시간, 변경된 문서 찾기, 보류 원인별 재검사와 두 로컬 모델의 실측 결과를 확인할 수 있다.
+- [기존 성능 시험](docs/research/2026-12-21-performance.md)에서는 계정별 동시 조회·재검사와 가입 등 앞선 실험을 다룬다. [재현 방법](experiments/performance/README.md)에는 외부 API가 필요 없는 회귀 시험과 대체 응답을 사용하는 범위가 담겨 있다.
 - [연결한 앱의 최종 답변 검토](docs/implementation/ANSWER_REVIEW_LINKED.md)에서 한 번 연결한 표나 FAQ와 사용자가 받는 답변을 대조한다. 웹에서 승인한 조건, 실제 모델 입력과의 관계, 공개 제한 후보, 소유자 검토 이력과 수정 전후 결과를 확인한다. 보호 문장을 하나씩 등록할 필요가 없다.
 - [한국어 수치 답변의 단위 누락 진단](docs/implementation/KOREAN_UNIT_REVIEW.md)에서는 모델이 단위를 빼고 답한 경우와 앱이 표시할 때 지운 경우를 구분한다. [로컬 예제](examples/python/review_korean_units.py)에서 숫자만 대조한 결과와 단위까지 확인한 업무 판정을 비교할 수 있다.
 - [정형 항목](docs/implementation/ANSWER_REVIEW_PILOT.md)과 [열별 공개 규칙](docs/implementation/ANSWER_REVIEW_DISCLOSURE.md)은 추가 모델 없이 동작한다. [서술형 FAQ](docs/implementation/ANSWER_REVIEW_NARRATIVE.md)는 기기 내 모델이나 명시적으로 허용한 OpenAI API를 사용한다. 원문 및 인용 위치는 앱에서 확인한다.

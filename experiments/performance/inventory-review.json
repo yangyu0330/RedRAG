@@ -1,0 +1,1448 @@
+{
+  "early_after": {
+    "format": "inventory-https-1",
+    "read": {
+      "deleted": {
+        "median_ms": 23.38,
+        "n": 36,
+        "p95_ms": 29.993
+      },
+      "exact": {
+        "median_ms": 23.608,
+        "n": 36,
+        "p95_ms": 30.011
+      },
+      "first": {
+        "median_ms": 21.761,
+        "n": 36,
+        "p95_ms": 25.872
+      },
+      "last": {
+        "median_ms": 30.709,
+        "n": 36,
+        "p95_ms": 42.764
+      }
+    },
+    "revision": "640812d425325817d4969e7b3222ffe5eebe1d8d",
+    "trials": [
+      {
+        "read": {
+          "deleted": [
+            25.426,
+            24.295,
+            26.341,
+            24.544,
+            22.219,
+            25.756,
+            25.778,
+            19.769,
+            22.627,
+            23.151,
+            23.211,
+            21.616
+          ],
+          "exact": [
+            24.776,
+            24.645,
+            24.368,
+            25.769,
+            21.63,
+            28.697,
+            23.717,
+            30.577,
+            22.093,
+            20.3,
+            22.127,
+            21.426
+          ],
+          "first": [
+            22.295,
+            23.746,
+            23.392,
+            25.417,
+            27.23,
+            25.438,
+            22.89,
+            24.249,
+            17.787,
+            18.9,
+            22.028,
+            19.334
+          ],
+          "last": [
+            28.851,
+            38.143,
+            35.935,
+            39.868,
+            35.774,
+            29.403,
+            33.269,
+            30.472,
+            32.757,
+            59.913,
+            26.189,
+            26.889
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 1,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2095.511,
+            "max_body": 234304,
+            "pages": 6,
+            "requests": 4,
+            "sync_ms": 1070.968,
+            "total_ms": 3166.52
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 22,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2035.46,
+            "max_body": 239581,
+            "pages": 128,
+            "requests": 25,
+            "sync_ms": 3171.541,
+            "total_ms": 5207.045
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 2031.288,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 919.479,
+            "total_ms": 2950.804
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            28.123,
+            22.602,
+            21.387,
+            19.592,
+            23.775,
+            22.479,
+            21.015,
+            27.966,
+            23.462,
+            30.691,
+            27.764,
+            22.128
+          ],
+          "exact": [
+            23.941,
+            28.235,
+            22.382,
+            23.499,
+            29.912,
+            21.523,
+            26.624,
+            23.299,
+            20.632,
+            30.011,
+            24.705,
+            27.222
+          ],
+          "first": [
+            21.848,
+            22.855,
+            17.21,
+            17.826,
+            19.064,
+            20.207,
+            25.872,
+            19.296,
+            17.68,
+            18.611,
+            23.669,
+            25.215
+          ],
+          "last": [
+            42.764,
+            35.751,
+            29.442,
+            28.909,
+            27.785,
+            28.289,
+            39.501,
+            36.911,
+            26.529,
+            27.188,
+            36.731,
+            31.856
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 1,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2467.089,
+            "max_body": 234304,
+            "pages": 6,
+            "requests": 4,
+            "sync_ms": 1227.351,
+            "total_ms": 3694.486
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 22,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2438.652,
+            "max_body": 239581,
+            "pages": 128,
+            "requests": 25,
+            "sync_ms": 3122.333,
+            "total_ms": 5561.042
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 2488.189,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 960.212,
+            "total_ms": 3448.444
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            22.664,
+            24.129,
+            23.299,
+            22.777,
+            21.759,
+            23.857,
+            21.616,
+            24.905,
+            19.996,
+            27.26,
+            23.739,
+            29.993
+          ],
+          "exact": [
+            22.927,
+            23.434,
+            24.064,
+            24.585,
+            22.342,
+            21.035,
+            19.912,
+            22.168,
+            25.581,
+            23.475,
+            23.145,
+            23.967
+          ],
+          "first": [
+            20.385,
+            20.765,
+            22.997,
+            19.271,
+            23.486,
+            17.969,
+            18.005,
+            21.674,
+            18.536,
+            17.24,
+            24.389,
+            22.665
+          ],
+          "last": [
+            29.886,
+            30.204,
+            32.858,
+            32.294,
+            31.262,
+            27.627,
+            26.583,
+            29.841,
+            30.946,
+            28.339,
+            28.328,
+            36.04
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 1,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2380.98,
+            "max_body": 234304,
+            "pages": 6,
+            "requests": 4,
+            "sync_ms": 1099.011,
+            "total_ms": 3480.034
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 22,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2438.576,
+            "max_body": 239581,
+            "pages": 128,
+            "requests": 25,
+            "sync_ms": 3941.19,
+            "total_ms": 6379.829
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 2424.298,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 1024.495,
+            "total_ms": 3448.997
+          }
+        }
+      }
+    ],
+    "upload": {
+      "incremental": {
+        "median_ms": 3480.034,
+        "n": 3,
+        "p95_ms": 3694.486
+      },
+      "initial": {
+        "median_ms": 5561.042,
+        "n": 3,
+        "p95_ms": 6379.829
+      },
+      "same": {
+        "median_ms": 3448.444,
+        "n": 3,
+        "p95_ms": 3448.997
+      }
+    },
+    "wheel": "9aa3c73f988c9a56f36a645923d4cfaa95e253150ef38992d84988dd3e4e050f"
+  },
+  "early_before": {
+    "format": "inventory-https-1",
+    "read": {
+      "deleted": {
+        "median_ms": 44.815,
+        "n": 36,
+        "p95_ms": 67.953
+      },
+      "exact": {
+        "median_ms": 45.559,
+        "n": 36,
+        "p95_ms": 63.453
+      },
+      "first": {
+        "median_ms": 51.12,
+        "n": 36,
+        "p95_ms": 70.793
+      },
+      "last": {
+        "median_ms": 163.481,
+        "n": 36,
+        "p95_ms": 207.396
+      }
+    },
+    "revision": "dd7ad06e7127ac8a46af51d88a91da3cc4cf9352",
+    "trials": [
+      {
+        "read": {
+          "deleted": [
+            43.117,
+            44.459,
+            50.487,
+            55.806,
+            47.099,
+            39.317,
+            43.272,
+            67.953,
+            43.885,
+            42.732,
+            42.537,
+            43.408
+          ],
+          "exact": [
+            44.342,
+            45.467,
+            39.1,
+            48.938,
+            44.059,
+            46.389,
+            40.147,
+            43.524,
+            57.372,
+            45.027,
+            40.951,
+            46.814
+          ],
+          "first": [
+            56.385,
+            51.399,
+            47.495,
+            56.938,
+            56.181,
+            49.952,
+            47.304,
+            49.022,
+            46.575,
+            53.38,
+            47.176,
+            50.84
+          ],
+          "last": [
+            164.957,
+            160.097,
+            157.575,
+            147.652,
+            147.975,
+            176.642,
+            138.399,
+            157.431,
+            213.312,
+            142.86,
+            141.025,
+            149.026
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 6,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3666.634,
+            "max_body": 45553,
+            "pages": 6,
+            "requests": 9,
+            "sync_ms": 1495.27,
+            "total_ms": 5161.949
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 128,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3932.89,
+            "max_body": 47057,
+            "pages": 128,
+            "requests": 131,
+            "sync_ms": 8032.407,
+            "total_ms": 11965.38
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 3099.095,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 834.452,
+            "total_ms": 3933.584
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            40.852,
+            46.207,
+            67.977,
+            48.562,
+            46.546,
+            63.691,
+            41.103,
+            45.17,
+            52.259,
+            62.693,
+            41.367,
+            42.03
+          ],
+          "exact": [
+            45.652,
+            42.559,
+            45.815,
+            44.244,
+            42.926,
+            52.422,
+            42.34,
+            58.841,
+            52.957,
+            47.746,
+            63.453,
+            46.651
+          ],
+          "first": [
+            55.619,
+            49.935,
+            55.39,
+            93.487,
+            70.793,
+            49.361,
+            51.618,
+            48.703,
+            48.383,
+            54.285,
+            69.899,
+            48.823
+          ],
+          "last": [
+            157.536,
+            150.414,
+            175.231,
+            164.187,
+            170.12,
+            144.455,
+            161.75,
+            168.361,
+            162.774,
+            207.396,
+            169.548,
+            167.13
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 6,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3297.383,
+            "max_body": 45553,
+            "pages": 6,
+            "requests": 9,
+            "sync_ms": 1369.068,
+            "total_ms": 4666.481
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 128,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3183.26,
+            "max_body": 47057,
+            "pages": 128,
+            "requests": 131,
+            "sync_ms": 7830.764,
+            "total_ms": 11014.072
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 3259.626,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 896.267,
+            "total_ms": 4155.923
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            49.832,
+            43.233,
+            45.335,
+            55.017,
+            58.384,
+            44.453,
+            41.805,
+            43.811,
+            39.735,
+            45.581,
+            52.336,
+            40.574
+          ],
+          "exact": [
+            79.165,
+            46.624,
+            43.529,
+            49.927,
+            50.765,
+            53.132,
+            43.915,
+            43.943,
+            42.615,
+            43.696,
+            42.602,
+            47.102
+          ],
+          "first": [
+            50.569,
+            53.977,
+            47.81,
+            49.92,
+            58.251,
+            60.098,
+            53.019,
+            53.04,
+            45.347,
+            53.845,
+            50.815,
+            45.781
+          ],
+          "last": [
+            187.104,
+            195.084,
+            174.087,
+            147.905,
+            189.336,
+            147.335,
+            168.831,
+            183.117,
+            154.077,
+            141.069,
+            202.883,
+            173.556
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 6,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3493.552,
+            "max_body": 45553,
+            "pages": 6,
+            "requests": 9,
+            "sync_ms": 1621.505,
+            "total_ms": 5115.095
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 128,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3091.154,
+            "max_body": 47057,
+            "pages": 128,
+            "requests": 131,
+            "sync_ms": 8567.301,
+            "total_ms": 11658.505
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 4100.078,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 915.98,
+            "total_ms": 5016.104
+          }
+        }
+      }
+    ],
+    "upload": {
+      "incremental": {
+        "median_ms": 5115.095,
+        "n": 3,
+        "p95_ms": 5161.949
+      },
+      "initial": {
+        "median_ms": 11658.505,
+        "n": 3,
+        "p95_ms": 11965.38
+      },
+      "same": {
+        "median_ms": 4155.923,
+        "n": 3,
+        "p95_ms": 5016.104
+      }
+    },
+    "wheel": "52dc40cb212ff783ecff9fc402727e8995a83700a1fcb2f1df048c086a52d2df"
+  },
+  "preview_after": {
+    "calls": [
+      60000,
+      60000,
+      60000
+    ],
+    "cases": 64,
+    "fragments": 60000,
+    "median_ms": 592.575,
+    "samples_ms": [
+      463.531,
+      643.369,
+      592.575
+    ]
+  },
+  "preview_before": {
+    "calls": [
+      7680000,
+      7680000,
+      7680000
+    ],
+    "cases": 64,
+    "fragments": 60000,
+    "median_ms": 2031.441,
+    "samples_ms": [
+      2075.927,
+      1953.344,
+      2031.441
+    ]
+  },
+  "release_after": {
+    "format": "inventory-https-1",
+    "read": {
+      "deleted": {
+        "median_ms": 23.185,
+        "n": 36,
+        "p95_ms": 36.326
+      },
+      "exact": {
+        "median_ms": 22.438,
+        "n": 36,
+        "p95_ms": 52.804
+      },
+      "first": {
+        "median_ms": 21.61,
+        "n": 36,
+        "p95_ms": 37.469
+      },
+      "last": {
+        "median_ms": 39.171,
+        "n": 36,
+        "p95_ms": 133.981
+      }
+    },
+    "revision": "22e19ca0a53951794533e9e1e3f6cde1cc757b0c",
+    "trials": [
+      {
+        "read": {
+          "deleted": [
+            26.852,
+            22.971,
+            25.021,
+            23.926,
+            24.378,
+            22.335,
+            18.567,
+            22.61,
+            26.664,
+            21.841,
+            21.464,
+            24.805
+          ],
+          "exact": [
+            25.174,
+            24.492,
+            22.129,
+            22.96,
+            25.754,
+            21.261,
+            22.571,
+            26.886,
+            23.856,
+            21.766,
+            19.957,
+            24.669
+          ],
+          "first": [
+            23.361,
+            24.794,
+            31.813,
+            21.991,
+            21.881,
+            21.76,
+            17.789,
+            18.115,
+            20.666,
+            24.594,
+            18.032,
+            19.13
+          ],
+          "last": [
+            38.54,
+            46.617,
+            43.676,
+            35.333,
+            34.53,
+            34.448,
+            39.146,
+            39.195,
+            34.988,
+            37.269,
+            28.291,
+            32.915
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 1,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 1863.95,
+            "max_body": 234304,
+            "pages": 6,
+            "requests": 4,
+            "sync_ms": 802.429,
+            "total_ms": 2666.413
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 22,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 1543.109,
+            "max_body": 239581,
+            "pages": 128,
+            "requests": 25,
+            "sync_ms": 3077.267,
+            "total_ms": 4620.421
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 1732.597,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 747.555,
+            "total_ms": 2480.185
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            33.099,
+            25.52,
+            36.326,
+            24.713,
+            20.539,
+            20.776,
+            20.847,
+            20.763,
+            19.975,
+            21.355,
+            23.805,
+            20.119
+          ],
+          "exact": [
+            52.804,
+            28.037,
+            54.699,
+            38.247,
+            20.184,
+            20.783,
+            20.997,
+            21.577,
+            20.568,
+            22.2,
+            22.08,
+            21.32
+          ],
+          "first": [
+            37.194,
+            31.455,
+            27.972,
+            68.305,
+            25.843,
+            21.003,
+            20.44,
+            23.101,
+            20.554,
+            20.169,
+            25.73,
+            22.149
+          ],
+          "last": [
+            133.981,
+            117.584,
+            128.293,
+            161.466,
+            104.108,
+            86.193,
+            86.371,
+            111.948,
+            102.628,
+            91.702,
+            114.392,
+            108.229
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 1,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 1543.476,
+            "max_body": 234304,
+            "pages": 6,
+            "requests": 4,
+            "sync_ms": 984.225,
+            "total_ms": 2527.732
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 22,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 1540.069,
+            "max_body": 239581,
+            "pages": 128,
+            "requests": 25,
+            "sync_ms": 3139.562,
+            "total_ms": 4679.673
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 1556.746,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 660.116,
+            "total_ms": 2216.897
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            49.529,
+            23.965,
+            24.661,
+            24.45,
+            21.836,
+            22.3,
+            23.417,
+            22.743,
+            25.011,
+            22.272,
+            22.619,
+            23.4
+          ],
+          "exact": [
+            52.542,
+            21.036,
+            27.141,
+            22.129,
+            22.304,
+            20.172,
+            23.815,
+            22.083,
+            25.154,
+            29.847,
+            21.364,
+            23.506
+          ],
+          "first": [
+            23.884,
+            37.469,
+            19.679,
+            19.611,
+            24.495,
+            21.459,
+            18.125,
+            21.313,
+            19.846,
+            20.531,
+            19.851,
+            20.465
+          ],
+          "last": [
+            94.227,
+            34.973,
+            28.544,
+            41.168,
+            27.746,
+            37.172,
+            28.092,
+            35.222,
+            28.608,
+            39.555,
+            28.629,
+            34.723
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 1,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2018.959,
+            "max_body": 234304,
+            "pages": 6,
+            "requests": 4,
+            "sync_ms": 1204.144,
+            "total_ms": 3223.138
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-pages": 22,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2047.97,
+            "max_body": 239581,
+            "pages": 128,
+            "requests": 25,
+            "sync_ms": 3481.674,
+            "total_ms": 5529.697
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 1839.458,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 534.123,
+            "total_ms": 2373.623
+          }
+        }
+      }
+    ],
+    "upload": {
+      "incremental": {
+        "median_ms": 2666.413,
+        "n": 3,
+        "p95_ms": 3223.138
+      },
+      "initial": {
+        "median_ms": 4679.673,
+        "n": 3,
+        "p95_ms": 5529.697
+      },
+      "same": {
+        "median_ms": 2373.623,
+        "n": 3,
+        "p95_ms": 2480.185
+      }
+    },
+    "wheel": "3ffe83ec4f259102f98eb75ac659832b07d9d17356f5417f50cc618bed3ffe6f"
+  },
+  "release_before": {
+    "format": "inventory-https-1",
+    "read": {
+      "deleted": {
+        "median_ms": 55.886,
+        "n": 36,
+        "p95_ms": 92.79
+      },
+      "exact": {
+        "median_ms": 55.35,
+        "n": 36,
+        "p95_ms": 117.73
+      },
+      "first": {
+        "median_ms": 63.177,
+        "n": 36,
+        "p95_ms": 128.24
+      },
+      "last": {
+        "median_ms": 195.712,
+        "n": 36,
+        "p95_ms": 363.661
+      }
+    },
+    "revision": "dd7ad06e7127ac8a46af51d88a91da3cc4cf9352",
+    "trials": [
+      {
+        "read": {
+          "deleted": [
+            48.667,
+            46.651,
+            41.256,
+            38.165,
+            47.379,
+            54.213,
+            54.868,
+            46.695,
+            43.462,
+            44.086,
+            56.268,
+            43.212
+          ],
+          "exact": [
+            38.997,
+            43.889,
+            56.046,
+            52.161,
+            54.654,
+            51.691,
+            47.374,
+            40.84,
+            87.413,
+            42.731,
+            42.386,
+            40.855
+          ],
+          "first": [
+            49.916,
+            58.057,
+            53.064,
+            50.653,
+            51.637,
+            39.088,
+            50.378,
+            46.177,
+            49.187,
+            63.587,
+            51.698,
+            48.693
+          ],
+          "last": [
+            141.245,
+            190.414,
+            171.585,
+            195.959,
+            175.141,
+            136.568,
+            153.116,
+            162.072,
+            172.664,
+            195.464,
+            149.879,
+            170.162
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 6,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3101.096,
+            "max_body": 45553,
+            "pages": 6,
+            "requests": 9,
+            "sync_ms": 1304.372,
+            "total_ms": 4405.499
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 128,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 4579.486,
+            "max_body": 47057,
+            "pages": 128,
+            "requests": 131,
+            "sync_ms": 8859.099,
+            "total_ms": 13438.628
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 3056.53,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 822.305,
+            "total_ms": 3878.877
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            70.015,
+            49.105,
+            75.352,
+            85.325,
+            86.014,
+            81.255,
+            67.267,
+            70.839,
+            108.284,
+            41.183,
+            54.964,
+            71.235
+          ],
+          "exact": [
+            74.947,
+            62.093,
+            53.471,
+            58.112,
+            72.849,
+            77.804,
+            66.727,
+            75.501,
+            117.73,
+            46.69,
+            49.133,
+            50.855
+          ],
+          "first": [
+            121.964,
+            78.478,
+            62.766,
+            55.985,
+            95.016,
+            109.151,
+            83.279,
+            79.538,
+            78.351,
+            128.24,
+            53.774,
+            65.207
+          ],
+          "last": [
+            365.27,
+            296.928,
+            153.572,
+            210.418,
+            227.584,
+            282.601,
+            182.619,
+            363.661,
+            244.325,
+            234.548,
+            178.184,
+            192.247
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 6,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3198.826,
+            "max_body": 45553,
+            "pages": 6,
+            "requests": 9,
+            "sync_ms": 1450.9,
+            "total_ms": 4649.76
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 128,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 2976.895,
+            "max_body": 47057,
+            "pages": 128,
+            "requests": 131,
+            "sync_ms": 9782.126,
+            "total_ms": 12759.078
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 4079.818,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 1120.021,
+            "total_ms": 5199.881
+          }
+        }
+      },
+      {
+        "read": {
+          "deleted": [
+            55.504,
+            92.79,
+            76.832,
+            58.459,
+            68.821,
+            49.665,
+            43.413,
+            51.948,
+            82.997,
+            71.269,
+            75.739,
+            58.414
+          ],
+          "exact": [
+            58.693,
+            80.211,
+            70.495,
+            69.132,
+            52.828,
+            46.275,
+            166.997,
+            47.232,
+            52.523,
+            70.091,
+            59.986,
+            69.989
+          ],
+          "first": [
+            135.919,
+            54.915,
+            126.313,
+            118.224,
+            99.913,
+            60.602,
+            55.358,
+            82.174,
+            62.746,
+            83.424,
+            112.505,
+            89.431
+          ],
+          "last": [
+            244.509,
+            241.39,
+            355.362,
+            313.877,
+            290.758,
+            189.894,
+            194.724,
+            176.457,
+            217.537,
+            246.006,
+            290.155,
+            273.023
+          ]
+        },
+        "upload": {
+          "incremental": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 6,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3370.824,
+            "max_body": 45553,
+            "pages": 6,
+            "requests": 9,
+            "sync_ms": 1318.627,
+            "total_ms": 4689.48
+          },
+          "initial": {
+            "actions": {
+              "inventory-commit": 1,
+              "inventory-page": 128,
+              "inventory-stage": 1,
+              "inventory-status": 1
+            },
+            "build_ms": 3080.114,
+            "max_body": 47057,
+            "pages": 128,
+            "requests": 131,
+            "sync_ms": 9189.911,
+            "total_ms": 12270.085
+          },
+          "same": {
+            "actions": {
+              "inventory-status": 1
+            },
+            "build_ms": 3273.561,
+            "max_body": 2,
+            "pages": 0,
+            "requests": 1,
+            "sync_ms": 992.071,
+            "total_ms": 4265.667
+          }
+        }
+      }
+    ],
+    "upload": {
+      "incremental": {
+        "median_ms": 4649.76,
+        "n": 3,
+        "p95_ms": 4689.48
+      },
+      "initial": {
+        "median_ms": 12759.078,
+        "n": 3,
+        "p95_ms": 13438.628
+      },
+      "same": {
+        "median_ms": 4265.667,
+        "n": 3,
+        "p95_ms": 5199.881
+      }
+    },
+    "wheel": "52dc40cb212ff783ecff9fc402727e8995a83700a1fcb2f1df048c086a52d2df"
+  },
+  "scope_after": {
+    "grammar": "korean-fields-8",
+    "median_ms": 498.67,
+    "rows": 10000,
+    "samples_ms": [
+      492.556,
+      515.884,
+      498.67
+    ]
+  },
+  "scope_before": {
+    "grammar": "korean-fields-8",
+    "median_ms": 3239.077,
+    "rows": 10000,
+    "samples_ms": [
+      2791.484,
+      3239.077,
+      4987.255
+    ]
+  }
+}

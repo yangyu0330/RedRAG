@@ -141,7 +141,7 @@ def grade(path, development=False, neutral=False):
     return grade_cases(path, workload, fmt, label_answer, development=development)
 
 
-def grade_cases(path, workload, fmt, label, *, development=False, observe=None):
+def grade_cases(path, workload, fmt, label, *, development=False, observe=None, aliases=None):
     from redrag.sdk.answer_review import (
         Document,
         Excerpt,
@@ -173,7 +173,10 @@ def grade_cases(path, workload, fmt, label, *, development=False, observe=None):
     for kind in base.KINDS:
         with ReferenceBook(project="sentences", collection=kind, groups=("terms",)) as book:
             columns = getattr(workload, "COLUMNS", COLUMNS)
-            fields = tuple(Field(f"field{i}", x[0], x[2]) for i, x in enumerate(columns))
+            fields = tuple(
+                Field(f"field{i}", x[0], x[2], aliases=(aliases or {}).get(x[0], ()))
+                for i, x in enumerate(columns)
+            )
             docs = tuple(
                 Document(
                     sku,
