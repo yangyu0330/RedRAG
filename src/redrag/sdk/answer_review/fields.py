@@ -13,6 +13,9 @@ from . import presentation
 
 GRAMMAR_REVISION = "korean-fields-8"
 _LIMITS = {"maximum": "최대", "minimum": "최소"}
+_AFTER_QUESTION_ID = re.compile(r"(?:의|[ \t]+문의입니다\.)?[ \t]+")
+_AFTER_ANSWER_ID = re.compile(r"의?[ \t]+")
+_AFTER_SOURCE_ID = re.compile(r"[ \t]+")
 _FIRST_LINE = re.compile(r"^([^\r\n]{1,512}?[.!])(?=\s+\S)")
 _WITH_ID = re.compile(r"([a-zA-Z0-9._-]{2,64})의?[ \t]+([^\n]+)")
 _UNITS = {
@@ -212,14 +215,18 @@ class Grammar:
         """
         if not entity or not presentation.CODE.fullmatch(entity):
             return text
-        tail = r"(?:의|[ \t]+문의입니다\.)?" if question else "의?" if answer else ""
+        # Avoid compiling and caching a separate regular expression per product.
+        clean = text.lstrip(" \t")
         literal = entity
         if question or answer:
-            opener = text.lstrip(" \t")[:1]
+            opener = clean[:1]
             if opener in _QUOTES:
                 literal = opener + entity + _QUOTES[opener]
-        prefix = re.match(r"[ \t]*" + re.escape(literal) + tail + r"[ \t]+", text)
-        return text[prefix.end():] if prefix else text
+        if not clean.startswith(literal):
+            return text
+        tail = _AFTER_QUESTION_ID if question else _AFTER_ANSWER_ID if answer else _AFTER_SOURCE_ID
+        prefix = tail.match(clean, len(literal))
+        return clean[prefix.end():] if prefix else text
 
     def _line(self, line, start, entity):
         if leader := _LEADER.match(line):

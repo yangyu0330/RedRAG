@@ -1,6 +1,7 @@
 """A presentation change must not repair an incomplete or ambiguous answer."""
 
 import json
+import re
 import unittest
 from dataclasses import replace
 
@@ -39,6 +40,34 @@ class DialogueTests(unittest.TestCase):
         review = self.reviewer.review(Answer(RUN, question, text, replace(stage, generated=text), state))
         self.assertTrue(valid(project(review), len(FIELDS)))
         return review
+
+    def test_scope_matches_original_id_boundaries_without_caching_each_code(self):
+        for entity in ("ABC.52", "A.5-b_a", "K7", "x" * 63 + "2"):
+            for token in (entity, "'" + entity + "'", "“" + entity + "”", entity.lower(), entity + "9"):
+                for suffix in (
+                    " ",
+                    "의 ",
+                    " 문의입니다. ",
+                    " 문의입니다.",
+                    "  \t",
+                    "\n",
+                    "의",
+                    "의\n",
+                    " 는 ",
+                ):
+                    text = " \t" + token + suffix + "배송비"
+                    for q, a in ((True, False), (False, True), (False, False)):
+                        literal = (
+                            token
+                            if (q or a) and token in ("'" + entity + "'", "“" + entity + "”")
+                            else entity
+                        )
+                        tail = r"(?:의|[ \t]+문의입니다\.)?" if q else "의?" if a else ""
+                        old = re.match(r"[ \t]*" + re.escape(literal) + tail + r"[ \t]+", text)
+                        self.assertEqual(
+                            Grammar.scoped(text, entity, question=q, answer=a),
+                            text[old.end() :] if old else text,
+                        )
 
     def test_named_heading_has_to_match_a_single_requested_field(self):
         for opening in (
