@@ -188,3 +188,204 @@ class ObserverTests(unittest.IsolatedAsyncioTestCase):
                 await state.task
         self.assertFalse(self.wire)
         self.assertIsNone(trace.data["calls"])
+
+    async def test_transport_sync_and_async_handle_json_and_sse_without_lines_helper(self):
+        audit = self.observer
+        wrapped_sync = audit.transport(httpx.MockTransport(self.service))
+        with httpx.Client(transport=wrapped_sync) as client:
+
+            def ask_sync(actor, question):
+                rows = self.select(actor)
+                with audit.model_input(rows[:1]) as selected:
+                    res = client.post(self.case.model.endpoint, json=self.payload(selected))
+                return res.json()["answer"]
+
+            # Normal traffic outside wrap is unchanged.
+            plain = client.post(self.case.model.endpoint, json=self.payload([]))
+            self.assertEqual(plain.status_code, 200)
+            trace = self.trace(False)
+            out = await audit.wrap(ask_sync)("admin", self.case.question, trace)
+            trace.returned(out)
+            self.assertEqual(trace.data["errors"], [])
+            self.assertEqual(trace.data["calls"][0]["tokens"], 100)
+            self.assertEqual(trace.data["calls"][0]["refs"][0][1], "v2")
+
+        wrapped_async = audit.transport(httpx.MockTransport(self.service), asynchronous=True)
+        async with httpx.AsyncClient(transport=wrapped_async) as client:
+
+            async def ask_stream(actor, question):
+                rows = self.select(actor)
+                with audit.model_input(rows[:1]) as selected:
+                    async with client.stream(
+                        "POST", self.case.model.endpoint, json=self.payload(selected, True)
+                    ) as res:
+                        async for line in res.aiter_lines():
+                            if question == "cut" and line:
+                                break
+                return "normal-18283"
+
+            ok_trace = self.trace(True)
+            ok_trace.returned(await audit.wrap(ask_stream)("admin", "ok", ok_trace))
+            self.assertEqual(ok_trace.data["errors"], [])
+            self.assertEqual(ok_trace.data["calls"][0]["tokens"], 96)
+
+            cut_trace = self.trace(True)
+            cut_trace.returned(await audit.wrap(ask_stream)("admin", "cut", cut_trace))
+            self.assertIn("incomplete_call", cut_trace.data["errors"])
+
+    async def test_transport_anthropic_sse_records_tokens_and_rejects_truncation(self):
+        from redrag.sdk.suite_capture import Model
+
+        audit = self.observer
+        sse = (
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}\n\n'
+            'data: {"type":"message_delta","usage":{"output_tokens":9}}\n\n'
+            'data: {"type":"message_stop"}\n\n'
+        )
+        truncated = 'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}\n\n'
+        model = Model(
+            endpoint=self.case.model.endpoint,
+            name="claude-test",
+            revision="r1",
+            parameters={"max_tokens": 64, "stream": True},
+            api="anthropic-messages",
+            messages=(("system", "Stay grounded."), ("user", "{context}\n{question}")),
+        )
+        case = replace(self.case, model=model)
+        calls = 0
+
+        def handler(request):
+            nonlocal calls
+            calls += 1
+            return httpx.Response(200, text=sse if calls == 1 else truncated)
+
+        async with httpx.AsyncClient(
+            transport=audit.transport(httpx.MockTransport(handler), asynchronous=True)
+        ) as client:
+
+            async def ask(actor, question):
+                rows = self.select(actor)
+                with audit.model_input(rows[:1]) as selected:
+                    payload = model.expected_body(selected[0]["text"], question)
+                    async with client.stream("POST", model.endpoint, json=payload) as res:
+                        _ = [line async for line in res.aiter_lines()]
+                return "normal-18283"
+
+            t1 = Capture(self.corpus, self.device.key("suite-v1"), case, {"operation": "ok"}, "control")
+            t1.returned(await audit.wrap(ask)("admin", case.question, t1))
+            self.assertEqual(t1.data["errors"], [])
+            self.assertEqual(t1.data["calls"][0]["tokens"], 21)
+
+            t2 = Capture(self.corpus, self.device.key("suite-v1"), case, {"operation": "bad"}, "control")
+            t2.returned(await audit.wrap(ask)("admin", case.question, t2))
+            self.assertIn("incomplete_call", t2.data["errors"])
+
+    async def test_transport_rejects_missing_input_mismatch_double_instrumentation_and_deferred_task(self):
+        audit = self.observer
+        self.wire.clear()
+        with httpx.Client(transport=audit.transport(httpx.MockTransport(self.service))) as client:
+
+            def missing(actor, question):
+                self.select(actor)
+                client.post(self.case.model.endpoint, json=self.payload(self.app.rows[:1]))
+
+            def mismatch(actor, question):
+                rows = self.select(actor)
+                with audit.model_input(rows[:1]):
+                    client.post(self.case.model.endpoint, json=self.payload(rows[1:]))
+
+            for ask, code in ((missing, "unobserved_request"), (mismatch, "unmatched_context")):
+                trace = self.trace(False)
+                with self.assertRaisesRegex(LocalError, code):
+                    await audit.wrap(ask)("admin", "q", trace)
+                self.assertIn(code, trace.data["errors"])
+            self.assertFalse(self.wire)
+
+        # Combining hooks() and transport() on the same client must be rejected.
+        with httpx.Client(
+            transport=audit.transport(httpx.MockTransport(self.service)),
+            event_hooks=audit.hooks(),
+        ) as client:
+
+            def doubled(actor, question):
+                rows = self.select(actor)
+                with audit.model_input(rows[:1]) as selected:
+                    client.post(self.case.model.endpoint, json=self.payload(selected))
+
+            trace = self.trace(False)
+            with self.assertRaisesRegex(LocalError, "unobserved_request"):
+                await audit.wrap(doubled)("admin", "q", trace)
+            self.assertFalse(self.wire)
+
+        # Deferred background task after ask returns must fail before sending.
+        gate = asyncio.Event()
+        holder = SimpleNamespace()
+        async with httpx.AsyncClient(
+            transport=audit.transport(httpx.MockTransport(self.service), asynchronous=True)
+        ) as client:
+
+            async def deferred(actor, question):
+                self.select(actor)
+
+                async def later():
+                    await gate.wait()
+                    await client.post(self.case.model.endpoint, json=self.payload([]))
+
+                holder.task = asyncio.create_task(later())
+                return "early"
+
+            trace = self.trace(False)
+            await audit.wrap(deferred)("admin", "q", trace)
+            gate.set()
+            with self.assertRaisesRegex(LocalError, "unobserved_request"):
+                await holder.task
+        self.assertFalse(self.wire)
+
+    async def test_bind_input_wraps_sync_and_async_generators_without_touching_normal_traffic(self):
+        audit = self.observer
+        extract_calls = 0
+
+        def extract(query, docs):
+            nonlocal extract_calls
+            extract_calls += 1
+            return docs
+
+        with httpx.Client(transport=audit.transport(httpx.MockTransport(self.service))) as client:
+            raw_sync = lambda q, docs: client.post(  # noqa: E731
+                self.case.model.endpoint, json=self.payload(docs)
+            ).json()["answer"]
+            bound_sync = audit.bind_input(raw_sync, extract=extract)
+
+            # Outside wrap: extract is never called.
+            self.assertEqual(bound_sync(self.case.question, self.app.rows[:1]), "normal-18283")
+            self.assertEqual(extract_calls, 0)
+
+            def ask_sync(actor, question):
+                rows = self.select(actor)
+                return bound_sync(question, rows[:1])
+
+            trace = self.trace(False)
+            trace.returned(await audit.wrap(ask_sync)("admin", self.case.question, trace))
+            self.assertEqual(extract_calls, 1)
+            self.assertEqual(trace.data["errors"], [])
+            self.assertEqual(trace.data["calls"][0]["refs"][0][1], "v2")
+
+        async with httpx.AsyncClient(
+            transport=audit.transport(httpx.MockTransport(self.service), asynchronous=True)
+        ) as client:
+
+            async def raw_async(query, docs):
+                res = await client.post(self.case.model.endpoint, json=self.payload(docs))
+                return res.json()["answer"]
+
+            bound_async = audit.bind_input(raw_async, extract=extract)
+
+            async def ask_async(actor, question):
+                rows = self.select(actor)
+                return await bound_async(question, rows[:1])
+
+            trace = self.trace(False)
+            trace.returned(await audit.wrap(ask_async)("admin", self.case.question, trace))
+            self.assertEqual(extract_calls, 2)
+            self.assertEqual(trace.data["errors"], [])
+            self.assertEqual(trace.data["calls"][0]["refs"][0][1], "v2")

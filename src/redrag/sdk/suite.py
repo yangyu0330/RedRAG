@@ -11,7 +11,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from hmac import compare_digest
 from importlib import import_module
 from pathlib import Path
@@ -293,7 +293,7 @@ class Suite:
             self.key,
             "settings",
             [
-                asdict(case.model),
+                case.model.commitment(),
                 case.settings,
                 case.max_calls,
                 case.propagation_ms,

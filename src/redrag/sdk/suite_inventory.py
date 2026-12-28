@@ -267,7 +267,10 @@ class Corpus:
         actual, text = self._check(source)
         require(actual == token, "source_changed")
         self.guard()
-        return [source.doc, source.version, source.chunk, token], text
+        return [source.doc, source.version, source.chunk, token], text, source.group
+
+    def bound_detail(self, obj):
+        return self._bound(obj)
 
     def reference(self, obj):
         return self._bound(obj)[0]

@@ -93,6 +93,15 @@ def instruction_for(approved_row, product_id):
         기준을 바꿀 때에는 다시 승인해야 합니다.</p>
         <p>여러 항목은 한 줄에 한 항목씩 이름과 단위를 명시하세요. 상품 코드를 붙일 때는 등록한
         코드와 대소문자까지 일치해야 합니다. 추가 조건이나 예외는 담당자가 원문에서 확인하세요.</p></details>
+        <details><summary>담당자가 승인한 항목명 별칭 미리보기</summary>
+        <p>같은 의미의 항목 표현(예: <code>"aliases": ["이용권의 유효 기간"]</code>)만
+        <code>table.fields</code>에 등록할 수 있습니다. 설정을 바꾸기 전에 앱 환경에서
+        <code>preview_aliases(reviewer, answers, {{"이용권 유효 기간": ("이용권의 유효 기간",)}})</code>로
+        기존 판정 변경(<code>changed_existing == 0</code>), 새로 대조되는 일치·불일치 건수,
+        여전히 보류되는 건수를 먼저 확인하세요.</p>
+        <p><code>약</code>·<code>최대</code>·<code>최소</code>·<code>평일</code>·<code>현재</code>·<code>발권일</code>처럼
+        값의 범위나 조건을 바꾸는 표현은 등록할 수 없습니다. 별칭을 변경하면 설정 지문이 달라져
+        이전 실행과의 비교는 보류됩니다.</p></details>
         <details><summary>수치 답변의 단위 확인하기</summary>
         <p>금액은 원, 수량은 개, 기간은 일·영업일·개월로 구분합니다. 답변에 단위가 없으면 업무 판정을 보류합니다.
         한 항목을 물었고 모델이 받은 한 구절과 승인된 기준이 확인되면 숫자의 차이만 따로 표시합니다.</p>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -10,6 +11,18 @@ from redrag.core.provenance import digest
 from redrag.sdk.ledger import LocalError, fingerprint, identifier
 from redrag.sdk.suite_contract import ERRORS, MAX_STEP_REFS
 from redrag.sdk.suite_inventory import require
+
+_APIS = ("openai-chat", "anthropic-messages")
+_OPENAI_ROLES = frozenset({"system", "developer", "user", "assistant"})
+_ANTHROPIC_ROLES = frozenset({"system", "user", "assistant"})
+_CHUNK_PLACEHOLDERS = frozenset({"{text}", "{index}", "{doc}", "{version}", "{chunk}", "{group}"})
+_PLACEHOLDER_TOKEN = re.compile(r"\{[^{}]*\}")
+_CONTEXT_QUESTION = re.compile(r"\{context\}|\{question\}")
+_CHUNK_SUBST = re.compile(r"\{text\}|\{index\}|\{doc\}|\{version\}|\{chunk\}|\{group\}")
+
+
+def _substitute(template: str, mapping: dict[str, str], pattern: re.Pattern[str]) -> str:
+    return pattern.sub(lambda m: mapping[m.group(0)], template)
 
 
 @dataclass(frozen=True)
@@ -28,7 +41,7 @@ class Principal:
 
 @dataclass(frozen=True)
 class Model:
-    """The pre-approved request format of an existing OpenAI-compatible HTTPX app."""
+    """The pre-approved request format of an existing OpenAI- or Anthropic-compatible HTTPX app."""
 
     endpoint: str = field(repr=False)
     name: str
@@ -38,18 +51,111 @@ class Model:
     separator: str = field(default="\n\n", repr=False)
     suffix: str = field(default="", repr=False)
     empty_context: str = field(default="", repr=False)
+    api: str = "openai-chat"
+    messages: tuple[tuple[str, str], ...] | None = field(default=None, repr=False)
+    chunk_template: str = field(default="{text}", repr=False)
 
     def __post_init__(self):
+        require(self.api in _APIS, "unsupported_call")
+        forbidden = (
+            {"model", "messages"} if self.api == "openai-chat" else {"model", "messages", "system"}
+        )
         require(
             self.endpoint
             and self.name
             and self.revision
             and type(self.parameters) is dict
-            and not {"model", "messages"}.intersection(self.parameters)
+            and not forbidden.intersection(self.parameters)
+            and type(self.separator) is str
             and self.separator,
             "unsupported_call",
         )
         require(type(self.empty_context) is str, "unsupported_call")
+        require(
+            type(self.chunk_template) is str and 1 <= len(self.chunk_template) <= 1024,
+            "unsupported_call",
+        )
+        require(self.chunk_template.count("{text}") == 1, "unsupported_call")
+        chunk_tokens = _PLACEHOLDER_TOKEN.findall(self.chunk_template)
+        require(all(tok in _CHUNK_PLACEHOLDERS for tok in chunk_tokens), "unsupported_call")
+        if self.messages is None:
+            require(type(self.prefix) is str and type(self.suffix) is str, "unsupported_call")
+        else:
+            require(self.prefix == "" and self.suffix == "", "unsupported_call")
+            require(type(self.messages) is tuple and 1 <= len(self.messages) <= 8, "unsupported_call")
+            allowed_roles = _OPENAI_ROLES if self.api == "openai-chat" else _ANTHROPIC_ROLES
+            ctx_count = 0
+            q_count = 0
+            system_count = 0
+            for idx, entry in enumerate(self.messages):
+                require(type(entry) is tuple and len(entry) == 2, "unsupported_call")
+                role, tpl = entry
+                require(
+                    type(role) is str and type(tpl) is str and role in allowed_roles,
+                    "unsupported_call",
+                )
+                if self.api == "anthropic-messages" and role == "system":
+                    require(idx == 0 and system_count == 0, "unsupported_call")
+                    system_count += 1
+                ctx_count += tpl.count("{context}")
+                q_count += tpl.count("{question}")
+            if self.api == "anthropic-messages":
+                require(len(self.messages) > system_count, "unsupported_call")
+            require(ctx_count == 1 and q_count == 1, "unsupported_call")
+
+    def commitment(self) -> dict[str, Any]:
+        base: dict[str, Any] = {
+            "endpoint": self.endpoint,
+            "name": self.name,
+            "revision": self.revision,
+            "parameters": self.parameters,
+            "prefix": self.prefix,
+            "separator": self.separator,
+            "suffix": self.suffix,
+            "empty_context": self.empty_context,
+        }
+        if self.api == "openai-chat" and self.messages is None and self.chunk_template == "{text}":
+            return base
+        base["api"] = self.api
+        base["messages"] = None if self.messages is None else [list(pair) for pair in self.messages]
+        base["chunk_template"] = self.chunk_template
+        return base
+
+    def render_chunk(self, index: int, ref: list[str], text: str, group: str) -> str:
+        if self.chunk_template == "{text}":
+            return text
+        mapping = {
+            "{text}": text,
+            "{index}": str(index),
+            "{doc}": ref[0],
+            "{version}": ref[1],
+            "{chunk}": ref[2],
+            "{group}": group,
+        }
+        return _substitute(self.chunk_template, mapping, _CHUNK_SUBST)
+
+    def expected_body(self, block: str, question: str) -> dict[str, Any]:
+        if self.messages is None:
+            pairs: tuple[tuple[str, str], ...] = (
+                ("system", self.prefix + "{context}" + self.suffix),
+                ("user", "{question}"),
+            )
+        else:
+            pairs = self.messages
+        mapping = {"{context}": block, "{question}": question}
+        rendered = [(role, _substitute(tpl, mapping, _CONTEXT_QUESTION)) for role, tpl in pairs]
+        if self.api == "openai-chat":
+            return dict(
+                self.parameters,
+                model=self.name,
+                messages=[{"role": role, "content": content} for role, content in rendered],
+            )
+        if rendered[0][0] == "system":
+            system_text = rendered[0][1]
+            chat = [{"role": role, "content": content} for role, content in rendered[1:]]
+            return dict(self.parameters, model=self.name, system=system_text, messages=chat)
+        chat = [{"role": role, "content": content} for role, content in rendered]
+        return dict(self.parameters, model=self.name, messages=chat)
 
 
 def _unique_keys(pairs):
@@ -64,6 +170,7 @@ class Capture:
     def __init__(self, corpus, key, case, scope, phase):
         self.corpus, self._key, self._case = corpus, key, case
         self._seen, self._completed, self._pending = set(), False, set()
+        self._usage: dict[str, list[int | None]] = {}
         self._max_calls = case.max_calls
         self._remaining = MAX_STEP_REFS
         self.data = {
@@ -174,16 +281,22 @@ class Capture:
             require(self.data["principal"] is not None, "identity_changed")
             model = self._case.model
             body = json.loads(request.content, object_pairs_hook=_unique_keys)
-            block = (
-                model.separator.join(self.corpus.text(s) for s in originals)
-                if originals
-                else model.empty_context
-            )
-            messages = [
-                {"role": "system", "content": model.prefix + block + model.suffix},
-                {"role": "user", "content": self._case.question},
-            ]
-            expected = dict(model.parameters, model=model.name, messages=messages)
+            bound = []
+            for source in originals:
+                if len(bound) >= 96 or self._remaining == 0:
+                    self.error("budget_exceeded")
+                    raise LocalError("budget_exceeded")
+                ref, text, group = self.corpus.bound_detail(source)
+                bound.append((ref, text, group))
+                self._remaining -= 1
+            if bound:
+                block = model.separator.join(
+                    model.render_chunk(idx, ref, text, group)
+                    for idx, (ref, text, group) in enumerate(bound, 1)
+                )
+            else:
+                block = model.empty_context
+            expected = model.expected_body(block, self._case.question)
             require(
                 request.method == "POST"
                 and str(request.url) == model.endpoint
@@ -191,16 +304,14 @@ class Capture:
                 and body.get("stream", False) is stream,
                 "unmatched_context",
             )
-            refs = self._refs(originals)
-            require(len(refs) == len(originals), "unregistered_source")
-            call["refs"] = refs
+            call["refs"] = [ref for ref, _, _ in bound]
             return call, digest(body)
         except Exception:  # noqa: BLE001 - customer object and transport exceptions may include raw text
             self.error("unmatched_context")
             raise LocalError("unmatched_context") from None
 
-    def _received(self, call, before, response):
-        req = response.request
+    def _received(self, call, before, response, *, request=None):
+        req = request if request is not None else response.request
         if (
             response.history
             or req.method != "POST"
@@ -212,19 +323,47 @@ class Capture:
         require(200 <= response.status_code < 300, "incomplete_call")
         call["received"] = True
 
-    @staticmethod
-    def _tokens(call, data):
-        if type(data) is dict and type(data.get("usage")) is dict:
-            count = data["usage"].get("total_tokens")
-            if type(count) is int and 0 <= count <= 10**8:
-                call["tokens"] = count
+    def _is_error_payload(self, data) -> bool:
+        if not isinstance(data, dict):
+            return True
+        if data.get("error"):
+            return True
+        return self._case.model.api == "anthropic-messages" and data.get("type") == "error"
+
+    def _tokens(self, call, data):
+        if type(data) is not dict:
+            return
+        if self._case.model.api == "openai-chat":
+            if type(data.get("usage")) is dict:
+                count = data["usage"].get("total_tokens")
+                if type(count) is int and 0 <= count <= 10**8:
+                    call["tokens"] = count
+            return
+        usage = data.get("usage")
+        if usage is None and type(data.get("message")) is dict:
+            usage = data["message"].get("usage")
+        if type(usage) is not dict:
+            return
+        slot = self._usage.setdefault(call["id"], [None, None])
+        in_tok = usage.get("input_tokens")
+        out_tok = usage.get("output_tokens")
+        if type(in_tok) is int and 0 <= in_tok <= 10**8:
+            slot[0] = in_tok
+        if type(out_tok) is int and 0 <= out_tok <= 10**8:
+            slot[1] = out_tok
+        if slot[0] is not None or slot[1] is not None:
+            total = (slot[0] or 0) + (slot[1] or 0)
+            if 0 <= total <= 10**8:
+                call["tokens"] = total
 
     def send(self, client, request, originals):
         call, before = self._prepare(request, originals, False)
         try:
             result = client.send(request, follow_redirects=False)
             self._received(call, before, result)
-            self._tokens(call, result.json())
+            data = result.json()
+            require(not self._is_error_payload(data), "incomplete_call")
+            self._tokens(call, data)
             self._pending.remove(call["id"])
             return result
         except Exception:
@@ -236,7 +375,9 @@ class Capture:
         try:
             result = await client.send(request, follow_redirects=False)
             self._received(call, before, result)
-            self._tokens(call, result.json())
+            data = result.json()
+            require(not self._is_error_payload(data), "incomplete_call")
+            self._tokens(call, data)
             self._pending.remove(call["id"])
             return result
         except BaseException:
@@ -246,9 +387,24 @@ class Capture:
     def _event(self, call, line):
         if line.startswith("data:"):
             text = line[5:].strip()
-            if text == "[DONE]":
-                return True
-            self._tokens(call, json.loads(text))
+            if self._case.model.api == "openai-chat":
+                if text == "[DONE]":
+                    return True
+                if text:
+                    parsed = json.loads(text)
+                    if type(parsed) is dict and parsed.get("error"):
+                        raise LocalError("incomplete_call")
+                    self._tokens(call, parsed)
+                return False
+            if not text:
+                return False
+            parsed = json.loads(text)
+            if type(parsed) is dict:
+                if parsed.get("type") == "error":
+                    raise LocalError("incomplete_call")
+                self._tokens(call, parsed)
+                if parsed.get("type") == "message_stop":
+                    return True
         return False
 
     def stream(self, client, request, originals):

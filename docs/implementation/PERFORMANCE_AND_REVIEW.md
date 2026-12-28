@@ -80,7 +80,29 @@ validity = Field("validity", "이용권 유효 기간", "months", aliases=("이�
 
 친절한 안내를 요청한 120개 질문과 근거를 모델별로 고정했다. 앱에서 선택적으로 `Field.unit_instruction_for`를 사용해 한 항목과 단위를 명시하도록 지시한 뒤 각각 새 답변을 받았다. Qwen3-8B는 26건에서 120건, Qwen2.5-1.5B는 87건에서 120건으로 대조 가능 건수가 늘었다. 두 모델 모두 기준과 다른 60건을 구분했고 나머지 60건은 일치했다. 이 답변은 기존 v5에서도 모두 대조할 수 있었다. 이 효과를 새 문법의 성능에 더하지 않는다. 앱의 지시를 바꾸면 검사 조건이 달라지므로 이전 위반이 해결됐다는 결론도 내리지 않는다.
 
-[재채점 결과](../../experiments/release_qualification/results/dialogue-results.json) · [실험 재현과 한계](../../experiments/release_qualification/README.md)
+[재채점 결과](../../experiments/release_qualification/results/dialogue-results.json) · [보류 266건 분포·별칭 미리보기](../../experiments/release_qualification/results/dialogue-holds.json) · [실험 재현과 한계](../../experiments/release_qualification/README.md)
+
+### 보류 266건 분류와 `korean-fields-8` 문법 동결
+
+대화체 자유 형식 960건에서 보류된 266건을 중복 없는 우선순위 코드(`hold_reason`)로 집계했다([audit 스크립트](../../experiments/release_qualification/hold_audit.py)). 기존 `text_issue` 94건과 그 외 172건을 합쳐 266건이며, 원문·상품 코드·업무 값은 집계 JSON에 저장하지 않는다.
+
+| 분류 코드 | 건수 | 의미 |
+|---|---:|---|
+| `extra_text` | 77 | 기존 사유 · 첫 문장 뒤 추가 설명 |
+| `different_code` | 14 | 기존 사유 · 다른 식별 코드 |
+| `unapproved_limit` | 3 | 기존 사유 · 미승인 최대·최소 표현 |
+| `other_expression_gap` | 90 | 미등록 항목명 변형·코드 대소문자/번역 변형·대화형 문장 |
+| `qualifier_or_scope_modifier` | 30 | `현재`·`총`·`평일만`·`발권일로부터` 등 범위·시점 한정어 |
+| `clarification` | 20 | 되묻기 포함 |
+| `partial_claim_with_gaps` | 15 | 주장 일부 추출 + 해석 보류 공존 |
+| `incomplete_generation` | 6 | 생성 미완료 |
+| `approximate_value` | 6 | `약`·`대략`·`정도` 등 근삿값 |
+| `info_missing_prose` | 5 | 서술형 정보 없음·찾을 수 없음 |
+| **합계** | **266** | 기존 94건 + 그 외 172건 |
+
+한국어 단일 항목 문법은 **`korean-fields-8`에서 동결**한다. 근삿값·조건·범위 한정어·거절·되묻기·재작성 코드·복수 문장은 정규식 예외 추가로 대조율을 높이면 오판과 누락 위험이 커지므로 보류를 유지한다.
+
+항목명 변형을 안전하게 반영할 때는 담당자가 같은 의미로 확인한 표현만 `Field.aliases`로 등록하기 전에 `preview_aliases(reviewer, answers, ...)`로 기존 판정 변경(`changed_existing == 0`), 새로 대조되는 일치·불일치, 남은 보류를 먼저 확인한다. `약`·`최대`·`최소`·`평일`·`현재`·`발권일`·`조건`·`예외` 같은 의미 변경 어구는 `unsafe_alias`로 거부한다. 이용·대여 240건에 `"이용권의 유효 기간"` 별칭을 사후 미리보기한 결과는 `139 → 169` (`+15` 일치, `+15` 불일치, `changed_existing == 0`, `still_held == 71`)였고, 기존 `other_expression_gap` 54건 중 36건이 빠져나가면서 숨어 있던 `different_code` 6건(`14 → 20`)이 추가로 드러났다. 이 수치는 사후 설정 미리보기이며 본선 694/960 기준에 합산하지 않는다.
 
 ## 웹과 보고서에서 확인한 동작
 
