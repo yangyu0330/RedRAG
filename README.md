@@ -12,7 +12,16 @@
 
 개발동아리에서 진행하는 개인 6개월 프로젝트다. 첫 공개 결과물은 외부 개발자가 배포된 HTTPS 사이트에서 자기 앱 연결부터 정책 등록·검사·증거 확인·수정 후 재검사까지 수행할 수 있는 제품이다. 샘플은 체험·판정기 검증에 사용한다.
 
-**[내 PC에서 시작](docs/implementation/RELEASE_LOCAL.md) · [연습 챗봇](examples/policy_chatbot/README.md) · [기존 앱 연동](docs/implementation/POLICY_SUITE.md) · [검증 결과와 출시 판단](docs/implementation/RELEASE_ACCEPTANCE.md)**
+**[내 PC에서 시작](docs/implementation/RELEASE_LOCAL.md) · [연습 챗봇](examples/policy_chatbot/README.md) · [기존 앱 연동](docs/implementation/POLICY_SUITE.md) · [검증 결과와 출시 판단](docs/implementation/RELEASE_ACCEPTANCE.md) · [최종 요약·공정 비교](docs/implementation/RELEASE_SUMMARY.md)**
+
+## 경로별 역할과 현재 상태
+
+| 경로 | 위치 | 역할 및 현재 상태 |
+|---|---|---|
+| **확장 문서 정책 검사 (`policy_suite`)** | `src/redrag/sdk/suite*.py`, `src/redrag/service/suite_*.py` | **주력 경로.** F1~F6, 선언적 `Model`(`openai-chat`·`anthropic-messages`, `messages`·`chunk_template`), `Observer.transport()`·`bind_input()`, 팀·CI·예약·복구. 실제 `RagChatbot`·`ChatService` 및 로컬 `redrag-qwen25` 추론 리허설 완료 |
+| **기본 자동 연결 (`watch` / Guided SDK)** | `src/redrag/sdk/linked.py`, `src/redrag/sdk/ordinary.py` | **호환 경로.** 지원하는 Python 앱에서 F1과 제한된 F2를 빠르게 확인 |
+| **한국어 정형 답변 검토 (`answer_review`)** | `src/redrag/sdk/answer_review/` | **선택 기능 · 문법 동결(`korean-fields-8`).** 960건(694 대조 / 266 보류) 분류 고정(`dialogue-holds.json`) 및 `preview_aliases()`·`unsafe_alias` 차단 지원. 문서 권한 판정을 대체하지 않음 |
+| **초기 직접 API·워커 (`M1~M5`)** | `src/redrag/connector/`, `src/redrag/observer/`, `contracts/v1~v3/` | **호환·이력 보존 경로.** 기존 직접 연동 계약과 과거 보고서 보존 |
 
 가입 후 프로젝트에서 설치 파일을 받아 앱의 Python 환경에서 실행한다. 앱이 승인된 질문을 가져오므로 외부에서 접근할 챗봇 주소나 인증 헤더를 사이트에 입력할 필요가 없다. [기본 자동 연결](docs/implementation/SDK_HTTPS.md)은 지원하는 앱 구조에서 빠르게 시작할 수 있다. 문서 규모가 크거나 상태·캐시·여러 모델 호출을 확인하려면 확장 검사를 사용한다.
 

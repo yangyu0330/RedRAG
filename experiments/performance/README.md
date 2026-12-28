@@ -1,6 +1,17 @@
 # 성능과 판정 회귀 시험
 
-[측정 결과와 한계](../../docs/research/2026-12-21-performance.md) · [집계 원본](results.json)
+[측정 결과와 한계](../../docs/research/2026-12-21-performance.md) · [집계 원본](results.json) · [최신 동시 부하 집계](concurrent-release.json)
+
+## `policy_suite` 동시 부하 측정 (`suite_concurrent.py`)
+
+`14afbf8` 이후 주력 `policy_suite` 경로에서 여러 프로젝트가 동시에 등록·정책 승인·검사·재검사·목록 조회를 수행할 때의 지연과 프로젝트 격리를 측정한다. 기존 `mixed.py`, `enrollment.py` 결과와 함께 [concurrent-release.json](concurrent-release.json)에 저장한다. 단일 PC 로컬 Docker 결과이며 운영 수용 인원 보장이 아니다.
+
+~~~powershell
+$python = ".\.venv\Scripts\python.exe"
+& $python -X utf8 experiments/performance/mixed.py --documents 32 --owners 4 --prefill 15 --rounds 6 --reads 4 --web-memory
+& $python -X utf8 experiments/performance/enrollment.py
+& $python -X utf8 experiments/performance/suite_concurrent.py --owners 4 --documents 100 --rounds 4 --reads 4 --web-memory
+~~~
 
 ## 대량 등록과 답변 대조 추가 실험
 
