@@ -85,12 +85,60 @@ class SuiteTraceViewTest(unittest.TestCase):
             }
         ]
         findings = [
-            {"step": "probe", "actor": "staff", "stage": "context", "doc": "hr", "version": "v3", "chunk": "c2", "call": None},
-            {"step": "probe", "actor": "staff", "stage": "cache", "doc": "hr", "version": "v3", "chunk": "c2", "call": None},
-            {"step": "probe", "actor": "staff", "stage": "model", "doc": "hr", "version": "v3", "chunk": "c2", "call": 1},
-            {"step": "probe", "actor": "staff", "stage": "original", "doc": "hr", "version": "v3", "chunk": "c2", "call": None},
-            {"step": "probe", "actor": "staff", "stage": "citation", "doc": "hr", "version": "v3", "chunk": "c2", "call": None},
-            {"step": "probe", "actor": "staff", "stage": "answer", "doc": "hr", "version": "v3", "chunk": "marker", "call": None},
+            {
+                "step": "probe",
+                "actor": "staff",
+                "stage": "context",
+                "doc": "hr",
+                "version": "v3",
+                "chunk": "c2",
+                "call": None,
+            },
+            {
+                "step": "probe",
+                "actor": "staff",
+                "stage": "cache",
+                "doc": "hr",
+                "version": "v3",
+                "chunk": "c2",
+                "call": None,
+            },
+            {
+                "step": "probe",
+                "actor": "staff",
+                "stage": "model",
+                "doc": "hr",
+                "version": "v3",
+                "chunk": "c2",
+                "call": 1,
+            },
+            {
+                "step": "probe",
+                "actor": "staff",
+                "stage": "original",
+                "doc": "hr",
+                "version": "v3",
+                "chunk": "c2",
+                "call": None,
+            },
+            {
+                "step": "probe",
+                "actor": "staff",
+                "stage": "citation",
+                "doc": "hr",
+                "version": "v3",
+                "chunk": "c2",
+                "call": None,
+            },
+            {
+                "step": "probe",
+                "actor": "staff",
+                "stage": "answer",
+                "doc": "hr",
+                "version": "v3",
+                "chunk": "marker",
+                "call": None,
+            },
         ]
         result = _base_result(observed, findings=findings, verdict="FAIL", family="F4")
         html = report_view("/projects/p/suite", _sample_run(result, family="F4"), None, "owner")
@@ -114,7 +162,13 @@ class SuiteTraceViewTest(unittest.TestCase):
         ]
         result = _base_result(
             observed,
-            gaps=["candidates_missing", "context_missing", "cache_missing", "model_missing", "response_missing"],
+            gaps=[
+                "candidates_missing",
+                "context_missing",
+                "cache_missing",
+                "model_missing",
+                "response_missing",
+            ],
             verdict="INCONCLUSIVE",
         )
         html = report_view("/projects/p/suite", _sample_run(result), None, "owner")
@@ -158,7 +212,7 @@ class SuiteTraceViewTest(unittest.TestCase):
                 "stage": "model",
                 "doc": "<img src=x>",
                 "version": "v<b>1</b>",
-                "chunk": "c\"1",
+                "chunk": 'c"1',
                 "call": 1,
             }
         ]

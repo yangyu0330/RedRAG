@@ -17,12 +17,14 @@ from importlib import import_module
 from pathlib import Path
 
 from redrag.core.provenance import canonical, digest
+from redrag.sdk import suite_cases
 from redrag.sdk.ledger import LocalError, fingerprint, identifier
 from redrag.sdk.linked import LinkedProject, _folder
 from redrag.sdk.suite_capture import Capture, Model
-from redrag.sdk.suite_cases import load_cases
 from redrag.sdk.suite_contract import DOMAIN, MUTATING, proposal, restored, steps
 from redrag.sdk.suite_inventory import Corpus, hex_id, require
+
+load_cases = suite_cases.load_cases
 
 
 @dataclass(frozen=True)

@@ -331,9 +331,7 @@ def _format_finding_refs(items):
     parts = []
     for item in items:
         ordinal = f"{item['call']}번째 호출 · " if item.get("call") else ""
-        parts.append(
-            f"{ordinal}{show(item['doc'])} / {show(item['version'])} · {show(item['chunk'])}"
-        )
+        parts.append(f"{ordinal}{show(item['doc'])} / {show(item['version'])} · {show(item['chunk'])}")
     return " / ".join(parts)
 
 
@@ -364,7 +362,7 @@ def _pipeline(result):
         badge_text = f"위반 {count}건" if count else "위반 미관찰"
         nodes = []
 
-        def add_node(label, state, tag, detail=""):
+        def add_node(label, state, tag, detail="", *, nodes=nodes):
             extra = f'<span class="suite-step-detail">{detail}</span>' if detail else ""
             nodes.append(
                 f'<li class="suite-trace-step suite-step-{state}">'

@@ -209,7 +209,9 @@ class SuiteCaseLoaderTest(unittest.TestCase):
         self.assertEqual(str(ctx.exception), "state_unconfirmed")
 
         with self.assertRaises(LocalError) as ctx:
-            load_cases([dict(base, control="iso")], controls={"iso": Control(_noop, _noop)}, **_common_kwargs())
+            load_cases(
+                [dict(base, control="iso")], controls={"iso": Control(_noop, _noop)}, **_common_kwargs()
+            )
         self.assertEqual(str(ctx.exception), "state_unconfirmed")
 
         empty_csv = self.temp / "empty.csv"
