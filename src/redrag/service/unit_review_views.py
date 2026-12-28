@@ -13,6 +13,15 @@ _REASONS = {
     "unit_mismatch": "단위가 기준과 다르거나 중복됐는지 확인하세요. 단위를 임의로 바꾸거나 지우지 않습니다.",
 }
 _RELATIONS = {"equal": "같음", "different": "다름"}
+_TEXT_LABELS = {
+    "extra_text": "추가 설명 확인",
+    "different_code": "식별 코드 불일치",
+    "unapproved_limit": "최대·최소 설정 확인",
+}
+
+
+def _text_notes(context):
+    return [f"{label} {context[key]}건" for key, label in _TEXT_LABELS.items() if context.get(key)]
 
 
 def unit_note(counts):
@@ -33,7 +42,37 @@ def unit_note(counts):
         )
     if counts.get("numeric_version_checks"):
         pieces.append(f"문서 버전 확인 권장 {counts['numeric_version_checks']}건")
-    return " · ".join(pieces)
+    return " · ".join(pieces + _text_notes(counts))
+
+
+def _run_link(base, row, when, details):
+    target = escape(base) + "/runs/" + quote(str(row["run_id"]), safe="") + "#answer-review"
+    title = " · ".join(escape(str(x)) for x in (row["test_name"], row["app"], when(row["created_at"])))
+    return f'<li><a href="{target}">{title}</a><span>{escape(details)}</span></li>'
+
+
+def text_history(base, rows, when):
+    totals = dict.fromkeys(_TEXT_LABELS, 0)
+    items = []
+    for row in rows:
+        context = row.get("answer_review") or {}
+        if row["status"] != "completed" or not context.get("fields_planned"):
+            continue
+        if notes := _text_notes(context):
+            for key in totals:
+                totals[key] += context.get(key, 0)
+            items.append(_run_link(base, row, when, " · ".join(notes)))
+    if not items:
+        return ""
+    cards = "".join(
+        f"<div><dt>{label}</dt><dd>{totals[key]}건</dd></div>" for key, label in _TEXT_LABELS.items()
+    )
+    return (
+        f'<details class="unit-history text-history"><summary>답변 표현을 확인할 검사 {len(items)}건</summary>'
+        "<p>이 페이지에서 아래 사유로 수치 대조를 보류한 답변만 집계합니다. "
+        "검사를 열어 앱의 원답과 등록한 기준을 확인하세요.</p>"
+        f'<dl class="unit-checks">{cards}</dl><ul>{"".join(items)}</ul></details>'
+    )
 
 
 def unit_history(base, rows, when):
@@ -68,9 +107,7 @@ def unit_history(base, rows, when):
             steps.append("생성 지시")
         if context.get("unexpected_units") or context.get("model_unexpected_units"):
             steps.append("단위 설정")
-        target = escape(base) + "/runs/" + quote(str(row["run_id"]), safe="") + "#answer-review"
-        title = " · ".join(escape(str(x)) for x in (row["test_name"], row["app"], when(row["created_at"])))
-        link = f'<li><a href="{target}">{title}</a><span>{" · ".join(steps) or "모델 원답과 입력 기록"}</span></li>'
+        link = _run_link(base, row, when, " · ".join(steps) or "모델 원답과 입력 기록")
         items.append((context.get("numeric_differences", 0), link))
     if not items:
         return ""

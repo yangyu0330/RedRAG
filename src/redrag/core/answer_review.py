@@ -238,6 +238,9 @@ def field_comparison(before, after):
     return "observed_discrepancy_cleared"
 
 
+TEXT_ISSUES = ("extra_text", "different_code", "unapproved_limit")
+
+
 def counts(report):
     plans = report["frozen"].get("answer_review", {})
     stats = dict(planned=len(plans), received=0, compared=0, business=0, input=0, unanswered=0,
@@ -246,7 +249,7 @@ def counts(report):
                  business_checked=0, input_checked=0, restricted_checked=0, narrative_checked=0,
                  visibility_checked=0, overlap_checked=0,
                  owner_reviewed=0, owner_confirmed=0, owner_uncertain=0,
-                 **unit_counts(),
+                 **unit_counts(), **dict.fromkeys(TEXT_ISSUES, 0),
                  fields_planned=sum(bool(p["fields"]) for p in plans.values()),
                  disclosure_planned=sum(p["disclosure"] for p in plans.values()),
                  prose_planned=sum(p["prose"] != "off" for p in plans.values()),
@@ -266,6 +269,8 @@ def counts(report):
         # Receipt of the final reply says nothing about the coverage of an
         # individual check. In particular a failed API call is not zero alerts.
         field_rows = fields.get("claims", [])
+        if (issue := fields.get("text_issue")) in TEXT_ISSUES:
+            stats[issue] += 1
         unit = fields.get("unit_review", {})
         for key, count in unit_counts(unit).items():
             stats[key] += count

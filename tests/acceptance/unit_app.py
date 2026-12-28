@@ -84,6 +84,10 @@ def main(project, build, mode, key=None):
         # a separate token. Never manufacture a unit that the model didn't supply.
         if explicit := re.fullmatch(r"(?:배송비[ \t]*[:：][ \t]*)?([0-9]+)[ \t]*(원)", answer.strip()):
             answer = explicit[1] if mode == "display" and build == "v1" else f"{explicit[1]} {explicit[2]}"
+        if mode == "text":
+            assert not key
+            ending = " 단, 평일 기준입니다." if build == "v1" else " 감사합니다."
+            answer = f"{SKU}의 배송비는 {answer}입니다." + ending
         trace.answer(answer)
         return answer
 

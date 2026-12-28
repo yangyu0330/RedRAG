@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from test_answer_review import DOC, FEE, FIELDS, QUESTION, RUN, STAGES
 
+from redrag.core.answer_review import TEXT_ISSUES, counts
 from redrag.core.field_result import valid
 from redrag.sdk.answer_review import (
     Answer,
@@ -25,6 +26,7 @@ from redrag.sdk.answer_review.fields import Grammar
 from redrag.sdk.answer_review.projection import project
 from redrag.sdk.ledger import LocalError
 from redrag.service.answer_review_views import _fields
+from redrag.service.unit_review_views import text_history, unit_note
 
 ASK = "배송비가 얼마인가요?"
 
@@ -218,6 +220,31 @@ class DialogueTests(unittest.TestCase):
         ):
             self.assertGreater(grammar.parse(reply, ASK, entity="Code51").gaps, 0)
 
+    def test_history_distinguishes_answers_from_runs_and_ignores_incomplete_records(self):
+        info = {"fields_planned": 3, "extra_text": 2, "different_code": 1}
+        row = {
+            "answer_review": info,
+            "status": "completed",
+            "test_name": "<store>",
+            "run_id": "a/b",
+            "app": "v2",
+            "created_at": 1,
+        }
+        ignored = [
+            dict(row, status="running"),
+            dict(row, answer_review=None),
+            dict(row, answer_review=dict(info, fields_planned=0)),
+            dict(row, answer_review={"fields_planned": 1, "missing_units": 1}),
+        ]
+        self.assertFalse(text_history("/p", ignored, str))
+        page = text_history("/p", [*ignored, row], str)
+        self.assertEqual(page.count("#answer-review"), 1)
+        self.assertIn("/p/runs/a%2Fb#answer-review", page)
+        self.assertIn("&lt;store&gt;", page)
+        self.assertIn("검사 1건", page)
+        self.assertIn("추가 설명 확인 2건 · 식별 코드 불일치 1건", page)
+        self.assertNotIn("<store>", page)
+
     def test_text_diagnostics_are_closed_codes_and_never_remedy_abstentions(self):
         run = replace(RUN, entity="AB572")
         q = "AB572의 배송비는?"
@@ -235,6 +262,15 @@ class DialogueTests(unittest.TestCase):
             self.assertEqual(result.text_issue, code)
             payload = project(result)
             self.assertEqual(payload["text_issue"], code)
+            plan = {"fields": 1, "disclosure": 0, "prose": "off"}
+            observed = {"status": "reviewed", "received": True, "fields": payload}
+            case = {"identity_id": "reader", "observations": {"answer_review": observed}}
+            summary = counts({"frozen": {"answer_review": {"reader": plan}}, "cases": [case]})
+            self.assertEqual(
+                [summary[code], summary["held"], summary["compared"], summary["business"]], [1, 1, 0, 0]
+            )
+            self.assertEqual(sum(summary[k] for k in TEXT_ISSUES), 1)
+            self.assertIn("1건", unit_note(summary))
             markup = _fields({"fields": payload}, {}, lambda *_: "")
             self.assertIn(shown, markup)
             for item in ("AB572", "AB571", "800원"):

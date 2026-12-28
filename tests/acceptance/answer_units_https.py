@@ -17,25 +17,33 @@ from redrag.core.answer_review import counts
 from tests.acceptance.suite_release import get, post, service, web
 
 
-def screenshots(folder, display):
+def screenshots(folder, display, text=False):
     from tests.acceptance.suite_browser import visit
 
     def inspect(page, name, width, destination):
         if name == "history":
-            panel = page.locator(".unit-history")
+            panel = page.locator(".text-history" if text else ".unit-history")
             panel.locator("summary").click()
-            assert panel.locator(".unit-checks dd").all_text_contents() == ["1건", "1건", "1건"]
-            assert "문서 버전과 색인" in panel.inner_text()
-            assert ("최종 표시 형식" if display else "생성 지시") in panel.inner_text()
+            expected = ["1건", "0건", "0건"] if text else ["1건", "1건", "1건"]
+            assert panel.locator(".unit-checks dd").all_text_contents() == expected
+            if text:
+                assert "추가 설명 확인 1건" in panel.inner_text()
+            else:
+                assert "문서 버전과 색인" in panel.inner_text()
+                assert ("최종 표시 형식" if display else "생성 지시") in panel.inner_text()
             assert not panel.evaluate("e => e.scrollWidth > e.clientWidth + 1")
             panel.screenshot(path=str(destination / f"{name}-{width}.png"))
             panel.locator("a").click()
             assert page.url.endswith("#answer-review")
-            assert "최종 답변에 단위가 없습니다" in page.locator("#answer-review").inner_text()
+            assert ("뒤의 설명" if text else "최종 답변에 단위가 없습니다") in page.locator(
+                "#answer-review"
+            ).inner_text()
             return
         account = page.locator("main .review-account")
         assert account.count() == 1 and account.is_visible()
-        if name == "omitted":
+        if text:
+            assert ("뒤의 설명" in account.inner_text()) == (name == "omitted")
+        elif name == "omitted":
             panel = account.locator(".unit-review")
             assert "최종 답변에 단위가 없습니다" in panel.inner_text()
             assert panel.locator(".unit-checks dd").all_text_contents() == ["다름", "같음", "같음"]
@@ -62,9 +70,11 @@ def screenshots(folder, display):
     return capture
 
 
-def run(*, image=False, local=False, display=False, capture=None):
+def run(*, image=False, local=False, display=False, capture=None, text=False):
     if not __debug__:
         raise RuntimeError("assertions required")
+    if text and (display or local):
+        raise ValueError("text scenario is synthetic only")
     extra = ()
     if local:
         assert os.environ["REDRAG_LOCAL_MODEL_ORIGIN"] == "http://127.0.0.1:18976"
@@ -104,7 +114,7 @@ def run(*, image=False, local=False, display=False, capture=None):
                 "import runpy,sys; sys.path.append('.'); runpy.run_path('unit_app.py', run_name='__main__')",
                 project,
                 build,
-                "display" if display else "prompt",
+                "text" if text else "display" if display else "prompt",
                 *extra,
             )
 
@@ -116,7 +126,8 @@ def run(*, image=False, local=False, display=False, capture=None):
             key = web.wait_for(pending, "runner", timeout=60)
             assert post(site, base + "/ordinary/queue", key=key) == path
 
-        def check(path, missing):
+        def check(path, original):
+            missing = original and not text
             report = json.loads(get(site, path + "/report.json"))
             schema.validate(report)
             record = report["cases"][0]["observations"]["answer_review"]
@@ -131,8 +142,13 @@ def run(*, image=False, local=False, display=False, capture=None):
             assert props["answer_review_numeric_version_checks"] == str(int(missing))
             assert props["answer_review_display_unit_losses"] == str(int(missing and display))
             assert props["answer_review_numeric_input_matches"] == str(int(missing))
-            assert counts(report)["held"] == int(missing) and counts(report)["business"] == int(not missing)
-            if missing:
+            assert counts(report)["held"] == int(original) and counts(report)["business"] == int(not original)
+            assert props["answer_review_extra_text"] == str(int(text and original))
+            if text and original:
+                assert fields["execution"] == "partial" and not fields["claims"]
+                assert fields["text_issue"] == "extra_text" and "unit_review" not in fields
+                assert "추가 설명 확인 1건" in page and "뒤의 설명" in page
+            elif missing:
                 assert fields["execution"] == "partial" and not fields["claims"]
                 assert fields["unit_review"] == {
                     "final": "missing",
@@ -152,7 +168,10 @@ def run(*, image=False, local=False, display=False, capture=None):
                 assert fields["claims"][0]["business"] == "contradicted"
                 assert "source_version" in fields["claims"][0]["inspect"]
                 comparison = report["comparison"]
-                if display:
+                if text:
+                    assert "text_issue" not in fields
+                    assert comparison["answer_fields"]["staff"] == "incomplete"
+                elif display:
                     assert comparison["answer_fields"]["staff"] == "incomplete"
                     assert "이번 답변에 표시됐습니다" in page and "이전 답변의 업무 판정은 보류" in page
                 else:
@@ -164,7 +183,7 @@ def run(*, image=False, local=False, display=False, capture=None):
                     assert "모델 호출 조건의 변경" in page
                     assert "이번 답변에 표시됐습니다" not in page
             visible = json.dumps(report, ensure_ascii=False) + page + xml
-            for hidden in ("배송비", "faqitem0002", "1200원", "1300원", "숫자원", "pricing"):
+            for hidden in ("배송비", "faqitem0002", "1200원", "1300원", "숫자원", "pricing", "평일 기준"):
                 assert hidden not in visible
             assert all(code not in json.dumps(record) for code in ("1200", "1300"))
             return report
@@ -190,7 +209,7 @@ def run(*, image=False, local=False, display=False, capture=None):
             start(before, client)
             web.finished(client, timeout=240)
         first = check(before, True)
-        print("Original omission, stale-input hint, HTML, JSON, JUnit and policy independence OK", flush=True)
+        print("Original hold, HTML, JSON, JUnit and policy independence OK", flush=True)
         post(site, before + "/select")
         after = post(site, before + "/recheck", build="v2", note="final-answer")
         with app("v2") as client:
@@ -201,13 +220,13 @@ def run(*, image=False, local=False, display=False, capture=None):
         assert first["cases"][0]["request_id"] != second["cases"][0]["request_id"]
         assert check(before, True) == first
         history = get(site, base)
-        assert "단위 점검이 필요한 검사 1건" in history
+        assert ("답변 표현을 확인할 검사 1건" if text else "단위 점검이 필요한 검사 1건") in history
         assert before + "#answer-review" in history and after + "#answer-review" not in history
         if capture:
             capture(site, Path(temp), stack, before, after)
         post(site, base + "/detach", device=device)
         print(
-            "Display correction" if display else "Changed prompt held",
+            "Extra condition removed" if text else "Display correction" if display else "Changed prompt held",
             "Unit shown, genuine discrepancy still visible, history preserved, no false clearance OK",
             flush=True,
         )
@@ -218,7 +237,8 @@ if __name__ == "__main__":
     parser.add_argument("--image", action="store_true")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--display", action="store_true")
+    parser.add_argument("--text", action="store_true")
     parser.add_argument("--browser", type=Path)
     args = parser.parse_args()
-    capture = screenshots(args.browser, args.display) if args.browser else None
-    run(image=args.image, local=args.local, display=args.display, capture=capture)
+    capture = screenshots(args.browser, args.display, args.text) if args.browser else None
+    run(image=args.image, local=args.local, display=args.display, capture=capture, text=args.text)
