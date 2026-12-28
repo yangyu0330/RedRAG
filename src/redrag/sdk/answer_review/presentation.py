@@ -9,6 +9,16 @@ import re
 CODE = re.compile(r"(?=.*[a-zA-Z])(?=.*[0-9])[a-zA-Z0-9._-]{2,64}")
 _GREETING = re.compile(r"(?:물론입니다[.!]|안녕하세요[.!,]|네,|예,)[ \t]+")
 _THANKS = re.compile(r"(?<=[.!])[ \t]+(?:(?:확인|문의)해 주셔서 )?감사합니다[.!]$")
+_HELP = (
+    r"(?:(?:추가 )?문의[ ]?사항|(?:(?:더|추가로) )?궁금한 점)이 (?:있으시면|있으면) "
+    r"(?:언제든지 )?(?:알려|말씀해|문의해)[ ]?주세요[.!](?: 😊)?"
+)
+_HELP_LINE = re.compile(_HELP)
+_HELP_SUFFIX = re.compile(r"(?<=[.!])[ \t]+" + _HELP + r"$")
+_INTRO = re.compile(
+    r"안녕하세요[!,] ([A-Za-z0-9._-]{2,64})(?: 관련 문의 감사합니다|에 대한 문의 감사합니다"
+    r"| 문의에 대해 답변 드립니다)[.!]"
+)
 _TITLE = re.compile(
     r"(?:아래는|다음은) (?:(?:해당|이) (?:상품|제품|물품)의 )?"
     r"(?P<label>[가-힣a-zA-Z0-9 ][가-힣a-zA-Z0-9 ]{0,79}?)(?:에 대한 (?:안내|정보))?입니다[.!]"
@@ -40,7 +50,7 @@ def frame(text, entity):
     """Return contiguous original lines, their offsets and any named heading."""
     if "\n" not in text:
         greeting = _GREETING.match(text)
-        thanks = _THANKS.search(text)
+        thanks = _THANKS.search(text) or (_HELP_SUFFIX.search(text) if "주세요" in text else None)
         start = greeting.end() if greeting else 0
         end = thanks.start() if thanks else len(text)
         return [(text[start:end], start)], None
@@ -55,12 +65,23 @@ def frame(text, entity):
     if not 2 <= len(lines) <= 11:
         return [(text, 0)], None
     label = None
-    if lines[0][0] in _NEUTRAL:
+    if (
+        lines[0][0] in _NEUTRAL
+        or (intro := _INTRO.fullmatch(lines[0][0]))
+        and intro[1] == entity
+        and CODE.fullmatch(entity)
+    ):
         lines.pop(0)
     elif title := _TITLE.fullmatch(lines[0][0]):
         label = title["label"]
         lines.pop(0)
-    if len(lines) > 1 and _ENDING.fullmatch(lines[-1][0]):
+    if (
+        len(lines) > 2
+        and lines[-1][0] in ("감사합니다.", "감사합니다!")
+        and _HELP_LINE.fullmatch(lines[-2][0])
+    ):
+        lines.pop()
+    if len(lines) > 1 and (_ENDING.fullmatch(lines[-1][0]) or _HELP_LINE.fullmatch(lines[-1][0])):
         lines.pop()
     if len(lines) >= 2 and CODE.fullmatch(entity) and (header := _HEADER.fullmatch(lines[0][0])):
         if header[1] != entity:

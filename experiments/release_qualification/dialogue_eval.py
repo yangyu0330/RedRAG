@@ -24,6 +24,7 @@ SERIES = {
     "support_small": ("dialogue-qwen25-support", "support", "redrag-qwen25"),
     "support_large": ("dialogue-qwen3-support", "support", "redrag-qwen3"),
     "guided_small": ("dialogue-qwen25-guided", "guided", "redrag-qwen25"),
+    "guided_large": ("dialogue-qwen3-guided", "guided", "redrag-qwen3"),
 }
 
 
@@ -71,6 +72,30 @@ def _closing(text):
     }
 
 
+def _help(line):
+    value = line.removesuffix(" 😊")
+    if not value.endswith((".", "!")):
+        return False
+    for opening in (
+        "문의 사항",
+        "문의사항",
+        "추가 문의사항",
+        "추가 문의 사항",
+        "궁금한 점",
+        "더 궁금한 점",
+        "추가로 궁금한 점",
+    ):
+        if value.startswith(opening):
+            tail = value[len(opening) : -1].replace(" ", "")
+            return tail in {
+                a + b + c + "주세요"
+                for a in ("이있으면", "이있으시면")
+                for b in ("", "언제든지")
+                for c in ("알려", "말씀해", "문의해")
+            }
+    return False
+
+
 def literal(sku, column, answer, complete):
     if not complete:
         return None
@@ -83,9 +108,16 @@ def literal(sku, column, answer, complete):
     lines = [s.strip() for s in answer.splitlines() if s.strip()]
     if not 1 <= len(lines) <= 4:
         return None
-    if len(lines) > 1 and _intro(lines[0], label):
+    greetings = {
+        f"안녕하세요{punct} {sku}{phrase}."
+        for punct in (",", "!")
+        for phrase in (" 관련 문의 감사합니다", "에 대한 문의 감사합니다", " 문의에 대해 답변 드립니다")
+    }
+    if len(lines) > 1 and (lines[0] in greetings or _intro(lines[0], label)):
         lines.pop(0)
     if len(lines) > 1 and _closing(lines[-1]):
+        lines.pop()
+    if len(lines) > 1 and _help(lines[-1]):
         lines.pop()
     if len(lines) == 2 and lines[0] in {
         f"{a}{b}: {sku}"
@@ -96,12 +128,24 @@ def literal(sku, column, answer, complete):
     if len(lines) != 1:
         return None
     line = lines[0].removeprefix("- ")
-    for prefix in ("안녕하세요, ", "물론입니다. ", "안녕하세요! ", "안녕하세요. ", "네, ", "예, "):
+    for prefix in (
+        "안녕하세요, ",
+        "물론입니다. ",
+        "물론입니다! ",
+        "안녕하세요! ",
+        "안녕하세요. ",
+        "네, ",
+        "예, ",
+    ):
         if line.startswith(prefix):
             line = line[len(prefix) :]
             break
     if line.endswith(" 감사합니다."):
         line = line.removesuffix(" 감사합니다.")
+    for position, ch in enumerate(line):
+        if ch in ".!" and _help(line[position + 1 :].strip()):
+            line = line[: position + 1]
+            break
     code = re.escape(sku)
     named = "|".join([code, f"'{code}'", f'"{code}"', f"‘{code}’", f"“{code}”", f"`{code}`"])
     digits = r"(?:[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|0|[1-9][0-9]{0,14})"
@@ -162,8 +206,8 @@ def compare(left, interim, right):
     old, middle, new = left["summary"], interim["summary"], right["summary"]
     assert [old["grammar"], middle["grammar"], new["grammar"]] == [
         "korean-fields-5",
-        "korean-fields-6",
         "korean-fields-7",
+        "korean-fields-8",
     ]
     for key in set(old) | set(new) | set(middle):
         if key not in {"grammar", "counts"}:
@@ -202,7 +246,7 @@ def main():
         else:
             runs = [
                 json.loads((args.cache / (revision + "-" + name + ".json")).read_text(encoding="utf8"))
-                for revision in ("korean-fields-5", "korean-fields-6", "korean-fields-7")
+                for revision in ("korean-fields-5", "korean-fields-7", "korean-fields-8")
             ]
             output[name] = compare(*runs)
             print(name, output[name]["pairs"])

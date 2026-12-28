@@ -11,7 +11,7 @@ from redrag.sdk.ledger import LocalError, identifier
 
 from . import presentation
 
-GRAMMAR_REVISION = "korean-fields-7"
+GRAMMAR_REVISION = "korean-fields-8"
 _LIMITS = {"maximum": "최대", "minimum": "최소"}
 _FIRST_LINE = re.compile(r"^([^\r\n]{1,512}?[.!])(?=\s+\S)")
 _WITH_ID = re.compile(r"([a-zA-Z0-9._-]{2,64})의?[ \t]+([^\n]+)")

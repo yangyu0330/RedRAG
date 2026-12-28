@@ -165,6 +165,30 @@ class DialogueTests(unittest.TestCase):
             ):
                 self.assertEqual(self.inspect(reply, question).execution, "partial", reply)
 
+    def test_contact_offers_never_mask_substantive_terms_or_other_subjects(self):
+        grammar = Grammar(FIELDS)
+        body = "배송비는 8,200원입니다."
+        ending = "추가 문의사항이 있으시면 언제든지 알려주세요!"
+        named = "안녕하세요, Code51 관련 문의 감사합니다."
+        for response in [
+            f"{body} {ending}",
+            f"{named}\n{body}\n{ending}\n감사합니다.",
+            f"{body}\n{ending} 😊",
+        ]:
+            parsed = grammar.parse(response, ASK, entity="Code51")
+            self.assertEqual(parsed.gaps, 0)
+            (claim,) = parsed.claims
+            self.assertEqual((claim.value, response[claim.start : claim.end]), (8200, body))
+            self.assertGreater(grammar.parse(response).gaps, 0)
+        for reply in (
+            f"{body} 회원에 한합니다. {ending}",
+            f"{body} {ending} 정책이 바뀌었습니다.",
+            f"{body}\n정산이 완료되면 안내해 드립니다.\n{ending}",
+            f"{named.replace('51', '52')}\n{body}\n{ending}",
+            f"{named}\n{body}\n다른 지역은 900원입니다.\n{ending}",
+        ):
+            self.assertGreater(grammar.parse(reply, ASK, entity="Code51").gaps, 0)
+
     def test_text_diagnostics_are_closed_codes_and_never_remedy_abstentions(self):
         run = replace(RUN, entity="AB572")
         q = "AB572의 배송비는?"
