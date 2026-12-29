@@ -1,0 +1,9 @@
+vendor/** text eol=lf
+*.cmd text eol=crlf
+*.py text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.md text eol=lf

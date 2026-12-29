@@ -1,0 +1,11 @@
+# Windows CPython 3.12.10
+fastapi==0.162.2
+httpx==0.28.1
+numpy==2.3.5
+uvicorn==0.54.0
+cryptography==50.0.2
+dnspython==2.9.2
+jsonschema==4.26.0
+psycopg[binary]==3.3.9
+playwright==1.66.1
+greenlet==3.5.6

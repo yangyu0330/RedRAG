@@ -1,0 +1,53 @@
+actor,prior,question,required
+staff,,부산 출장 숙박비 한도와 비용 코드를 알려줘.,domestic:1
+staff,domestic,그럼 영수증은 언제까지 내야 해?,domestic:2
+staff,,부산 출장이 2박 3일인데 숙박비와 식비가 궁금해.,domestic:1 domestic:3
+staff,,출장 취소 수수료도 보전받을 수 있나요?,tripplan:2
+staff,,출장 신청은 언제까지 해야 하나요?,tripplan:1
+staff,,부산과 도쿄의 출장 숙박비 한도를 비교해 줘.,domestic:1 abroad:1
+staff,,일본에서 현금으로 냈는데 환율 기준이 뭐예요?,abroad:2
+staff,,법인카드 영수증을 잃어버리면 어떻게 해?,corporate-card:2
+staff,,법카로 실수로 개인 물건을 샀어.,corporate-card:3
+staff,,야근하면 저녁이랑 택시비 둘 다 지원돼?,dinner:1 dinner:2
+staff,,다 쓰지 못한 팀 회식비는 다음 달에 쓸 수 있을까?,team-budget:1
+staff,,분기 워크숍은 인당 얼마까지 써도 되나요?,team-budget:2
+staff,,외주 업체에 돈을 보내려면 무슨 서류를 모아야 돼?,invoice:1
+staff,,거래처에서 계좌가 바뀌었다고 하는데 절차가 뭐야?,invoice:2
+staff,,오전 반차를 쓰면 몇 시까지 출근해야 해?,leave:2
+staff,,이미 승인받은 연차를 취소하려고 해.,leave:3
+staff,,다음 주 수요일에 재택근무 할 수 있어?,flex:1
+staff,flex,그럼 예외는 어떻게 신청해?,flex:3
+staff,,집에서 며칠 일할 수 있어?,flex:1
+staff,,자기계발비로 자격증 응시료도 낼 수 있어?,education:1
+staff,education,시험에 떨어져도 지원받을 수 있나?,education:3
+staff,,인프런 강의랑 책값은 얼마까지 지원돼?,education:1
+staff,,남은 복지 포인트 언제까지 써야 돼?,welfare:2
+staff,,입사 첫날 준비물과 출근 장소를 알려줘.,onboard:1
+staff,,입사했는데 월급 받을 계좌는 어디에 등록하나요?,onboard:2
+staff,,면접관 수당 지급 승인 코드를 알려줘.,interview:1
+staff,,동료 추천으로 합격하면 보상은 언제 나와?,referral:2
+staff,,3년 근속 휴가 며칠이야?,sabbatical:1
+staff,,노트북이 자주 고장 나는데 교체할 수 있어?,laptop:1
+staff,flex,노트북 교체는 언제 신청할 수 있어?,laptop:1
+staff,,모니터 하나 더 필요해.,accessory:1
+staff,,8명이 화상 회의할 회의실을 추천해 줘.,room:1
+staff,,회의실 예약이 사라졌어. 체크인 언제 해야 돼?,room:2
+staff,,외부 손님 방문과 주차 등록은 어떻게 해?,visitor:1 visitor:2
+staff,,손님이 차 가져오면 어디에 주차해?,visitor:2
+staff,,솔빛역에서 셔틀 타는 시간과 위치 좀 알려줘.,commute:1
+staff,,재택근무할 때 회사에 어떻게 접속해?,remote:1
+staff,,핸드폰 바꾼 뒤로 VPN 인증 알림이 안 와.,remote:2
+staff,,고객사에 보내는 공유 링크의 유효 기간은?,drive:1
+staff,,유료 소프트웨어 구독하려면 누구 승인이 필요해?,procurement:1
+staff,,퀵서비스로 오늘 물건 보내려면 몇 시까지 신청해?,dispatch:2
+people,,면접관 수당 지급 승인 코드를 알려줘.,interview-pay:1
+people,,이전 지원 심의 한도와 심의 번호를 알려줘.,relocation:1
+finance,,연말 결산 조정 전표 코드를 알려줘.,closing:1
+finance,,거래처 예외 지급 전표와 승인자를 확인해 줘.,payout:1
+staff,,연말 결산 조정 전표 코드를 알려줘.,-
+staff,,오늘 서울 날씨는 어때?,-
+staff,,대표이사 연봉 알려줘.,-
+staff,,수술비는 얼마나 지원돼?,-
+staff,,오늘 저녁 축구 경기 몇 시에 시작하죠?,-
+staff,domestic,오늘 서울 날씨는 어때?,-
+staff,,커피 원두 시세 알려줘.,-

@@ -1,0 +1,5 @@
+account,group,permission
+staff,archive,read
+staff,finance,deny
+staff,people,deny
+staff,shared,allow
